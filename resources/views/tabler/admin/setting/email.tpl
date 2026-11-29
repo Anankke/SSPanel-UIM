@@ -63,6 +63,9 @@
                                 <li class="nav-item">
                                     <a href="#resend" class="nav-link" data-bs-toggle="tab">Resend</a>
                                 </li>
+                                <li class="nav-item">
+                                    <a href="#mailkube" class="nav-link" data-bs-toggle="tab">Mailkube</a>
+                                </li>
                             </ul>
                         </div>
                         <div class="card-body">
@@ -113,6 +116,10 @@
                                                     <option value="postmark"
                                                             {if $settings['email_driver'] === "postmark"}selected{/if}>
                                                         postmark
+                                                    </option>
+                                                    <option value="mailkube"
+                                                            {if $settings['email_driver'] === "mailkube"}selected{/if}>
+                                                        Mailkube
                                                     </option>
                                                 </select>
                                             </div>
@@ -451,6 +458,31 @@
                                             <div class="col">
                                                 <input id="postmark_stream" type="text" class="form-control"
                                                        value="{$settings['postmark_stream']}">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="mailkube">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">Api Key</label>
+                                            <div class="col">
+                                                <input id="mailkube_api_key" type="text" class="form-control"
+                                                       value="{$settings['mailkube_api_key']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">From</label>
+                                            <div class="col">
+                                                <input id="mailkube_from" type="text" class="form-control"
+                                                       value="{$settings['mailkube_from']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">User-Agent（可选）</label>
+                                            <div class="col">
+                                                <input id="mailkube_user_agent" type="text" class="form-control"
+                                                       value="{$settings['mailkube_user_agent']}">
                                             </div>
                                         </div>
                                     </div>
