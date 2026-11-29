@@ -144,3 +144,66 @@ function runSqlFile(string $file): void
         $db->exec($statement);
     }
 }
+
+/**
+ * Start the PHP built-in server on a free local port
+ *
+ * @return array{0: resource, 1: array, 2: int} process, pipes and port
+ */
+function startTestServer(string $router): array
+{
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        $port = random_int(20000, 40000);
+        $pipes = [];
+        $process = proc_open(
+            [PHP_BINARY, '-S', '127.0.0.1:' . $port, $router],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+
+        if (! is_resource($process)) {
+            continue;
+        }
+
+        for ($i = 0; $i < 60; $i++) {
+            $socket = testServerConnect($port);
+
+            if ($socket !== false) {
+                fclose($socket);
+
+                return [$process, $pipes, $port];
+            }
+
+            usleep(50000);
+        }
+
+        stopTestServer($process, $pipes);
+    }
+
+    throw new RuntimeException('could not start the PHP built-in server');
+}
+
+function testServerConnect(int $port)
+{
+    set_error_handler(static fn (): bool => true);
+
+    try {
+        return fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
+    } finally {
+        restore_error_handler();
+    }
+}
+
+function stopTestServer(mixed $process, array $pipes): void
+{
+    if (is_resource($process)) {
+        proc_terminate($process);
+        proc_close($process);
+    }
+
+    foreach ($pipes as $pipe) {
+        if (is_resource($pipe)) {
+            fclose($pipe);
+        }
+    }
+}

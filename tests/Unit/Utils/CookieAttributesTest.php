@@ -9,68 +9,8 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    if (is_resource($this->cookieServer)) {
-        proc_terminate($this->cookieServer);
-        proc_close($this->cookieServer);
-    }
-
-    foreach ($this->cookieServerPipes as $pipe) {
-        if (is_resource($pipe)) {
-            fclose($pipe);
-        }
-    }
+    stopTestServer($this->cookieServer, $this->cookieServerPipes);
 });
-
-function cookieTestServer(): array
-{
-    for ($attempt = 0; $attempt < 10; $attempt++) {
-        $port = random_int(20000, 40000);
-        $pipes = [];
-        $process = proc_open(
-            [PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/../../Fixtures/cookie-router.php'],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes
-        );
-
-        if (! is_resource($process)) {
-            continue;
-        }
-
-        for ($i = 0; $i < 60; $i++) {
-            $socket = cookieTestConnect($port);
-
-            if ($socket !== false) {
-                fclose($socket);
-
-                return [$process, $pipes, $port];
-            }
-
-            usleep(50000);
-        }
-
-        proc_terminate($process);
-        proc_close($process);
-
-        foreach ($pipes as $pipe) {
-            if (is_resource($pipe)) {
-                fclose($pipe);
-            }
-        }
-    }
-
-    throw new RuntimeException('could not start the PHP built-in server');
-}
-
-function cookieTestConnect(int $port)
-{
-    set_error_handler(static fn (): bool => true);
-
-    try {
-        return fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
-    } finally {
-        restore_error_handler();
-    }
-}
 
 function cookieTestSetCookies(int $port): array
 {
@@ -104,7 +44,7 @@ function cookieTestHeader(array $headers, string $name): string
 }
 
 it('sets every cookie with SameSite=Lax, Secure and HttpOnly', function () {
-    [$process, $pipes, $port] = cookieTestServer();
+    [$process, $pipes, $port] = startTestServer(__DIR__ . '/../../Fixtures/cookie-router.php');
     $this->cookieServer = $process;
     $this->cookieServerPipes = $pipes;
 
@@ -127,7 +67,7 @@ it('sets every cookie with SameSite=Lax, Secure and HttpOnly', function () {
 });
 
 it('keeps the domain attribute when one is given', function () {
-    [$process, $pipes, $port] = cookieTestServer();
+    [$process, $pipes, $port] = startTestServer(__DIR__ . '/../../Fixtures/cookie-router.php');
     $this->cookieServer = $process;
     $this->cookieServerPipes = $pipes;
 
