@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2b4f8711c896ed4beec66e61a82a4555",
+    "content-hash": "647c8a3ce69010e88c68157c04266bc2",
     "packages": [
         {
             "name": "adbario/php-dot-notation",
@@ -2926,6 +2926,71 @@
                 "source": "https://github.com/mailgun/mailgun-php/tree/v4.3.5"
             },
             "time": "2025-04-06T12:36:45+00:00"
+        },
+        {
+            "name": "mailkube/mailkube-php",
+            "version": "v1.4.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/mailkube/mailkube-php.git",
+                "reference": "eaafdc02f8dcb360decb5794683a07df98f75913"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/mailkube/mailkube-php/zipball/eaafdc02f8dcb360decb5794683a07df98f75913",
+                "reference": "eaafdc02f8dcb360decb5794683a07df98f75913",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.3",
+                "php-http/discovery": "^1.19",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.0",
+                "psr/http-message": "^2.0",
+                "psr/log": "^3.0"
+            },
+            "require-dev": {
+                "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+                "friendsofphp/php-cs-fixer": "^3.64",
+                "guzzlehttp/guzzle": "^7.9 || ^8.0",
+                "nyholm/psr7": "^1.8",
+                "php-http/mock-client": "^1.6",
+                "phpmd/phpmd": "^2.15 || ^3.0",
+                "phpstan/phpstan": "^2.0",
+                "phpstan/phpstan-phpunit": "^2.0",
+                "phpstan/phpstan-strict-rules": "^2.0",
+                "phpunit/phpunit": "^11.0",
+                "slevomat/coding-standard": "^8.15",
+                "squizlabs/php_codesniffer": "^3.10 || ^4.0",
+                "symfony/http-client": "^7.1"
+            },
+            "suggest": {
+                "guzzlehttp/guzzle": "A PSR-18 client, discovered automatically; the SDK applies its timeout to it",
+                "nyholm/psr7": "PSR-7/PSR-17 message and factory implementation, discovered automatically",
+                "symfony/http-client": "A PSR-18 client, discovered automatically; the SDK applies its timeout to it"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Mailkube\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "Apache-2.0"
+            ],
+            "description": "The official PHP SDK for mailkube",
+            "homepage": "https://github.com/mailkube/mailkube-php",
+            "keywords": [
+                "email",
+                "mailkube",
+                "sdk"
+            ],
+            "support": {
+                "issues": "https://github.com/mailkube/mailkube-php/issues",
+                "source": "https://github.com/mailkube/mailkube-php/tree/v1.4.0"
+            },
+            "time": "2026-11-29T17:52:25+00:00"
         },
         {
             "name": "maxmind-db/reader",

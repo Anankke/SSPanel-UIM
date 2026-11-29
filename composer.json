@@ -36,6 +36,7 @@
         "league/html-to-markdown": "^5",
         "mailchimp/transactional": "^1",
         "mailgun/mailgun-php": "^4",
+        "mailkube/mailkube-php": "^1.1",
         "monolog/monolog": "^3",
         "nikolaposa/rate-limit": "^3",
         "openai-php/client": "^0",
