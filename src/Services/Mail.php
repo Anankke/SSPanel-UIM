@@ -8,6 +8,7 @@ use App\Models\Config;
 use App\Services\Mail\AlibabaCloud;
 use App\Services\Mail\Mailchimp;
 use App\Services\Mail\Mailgun;
+use App\Services\Mail\Mailkube;
 use App\Services\Mail\NullMail;
 use App\Services\Mail\Postal;
 use App\Services\Mail\Postmark;
@@ -25,12 +26,13 @@ use Smarty\Smarty;
  */
 final class Mail
 {
-    public static function getClient(): AlibabaCloud|Mailchimp|Mailgun|NullMail|Postal|Postmark|Resend|SendGrid|Ses|Smtp
+    public static function getClient(): AlibabaCloud|Mailchimp|Mailgun|Mailkube|NullMail|Postal|Postmark|Resend|SendGrid|Ses|Smtp
     {
         return match (Config::obtain('email_driver')) {
             'alibabacloud' => new AlibabaCloud(),
             'mailchimp' => new Mailchimp(),
             'mailgun' => new Mailgun(),
+            'mailkube' => new Mailkube(),
             'postal' => new Postal(),
             'resend' => new Resend(),
             'sendgrid' => new SendGrid(),
