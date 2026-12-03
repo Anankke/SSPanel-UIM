@@ -517,7 +517,7 @@
             if (!chartElement || !window.ApexCharts) return;
             
             try {
-                const chart = new ApexCharts(chartElement, getTrafficChartConfig({$traffic_logs|js nofilter}));
+                const chart = new ApexCharts(chartElement, getTrafficChartConfig({$traffic_logs|json_encode nofilter}));
                 chart.render();
             } catch (error) {
                 console.error('流量图表初始化失败:', error);
