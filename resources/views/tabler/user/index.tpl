@@ -119,6 +119,23 @@
 }
 </style>
 
+<style>
+@media (min-width: 992px) {
+    .row-cards:has(> .col-lg-6) {
+        display: block;
+        column-count: 2;
+        column-gap: 1.5rem;
+    }
+
+    .row-cards:has(> .col-lg-6) > .col-lg-6 {
+        width: 100%;
+        display: inline-block;
+        break-inside: avoid;
+        margin-bottom: 1.5rem;
+    }
+}
+</style>
+
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none text-white">
@@ -193,6 +210,7 @@
                                 </p>
                             </div>
 
+                            {if $public_setting['display_clients']}
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 
@@ -280,8 +298,8 @@
                                         </div>
                                     </div>
                                 </div>
-                                
                             </div>
+                            {/if}
                         </div>
                     </div>
                 </div>
@@ -716,20 +734,22 @@
     }
     
     function initClientSelector() {
-        const os = detectOS();
-        document.getElementById('detected-os').textContent = os;
-        
-        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"];
+        const osEl = document.getElementById('detected-os');
         const recommendedContainer = document.getElementById('recommended-clients');
-        
+        const accordionContainer = document.getElementById('platform-accordion');
+
+        if (!osEl && !recommendedContainer && !accordionContainer) return;
+
+        const os = detectOS();
+        if (osEl) osEl.textContent = os;
+
+        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"] || [];
+
         if (recommendedContainer) {
             recommendations.forEach(function(client) {
-                const clientHtml = generateClientHtml(client, true);
-            recommendedContainer.insertAdjacentHTML('beforeend', clientHtml);
+                recommendedContainer.insertAdjacentHTML('beforeend', generateClientHtml(client, true));
             });
         }
-        
-        const accordionContainer = document.getElementById('platform-accordion');
         
         if (accordionContainer) {
             Object.keys(clientRecommendations).forEach(function(platform) {

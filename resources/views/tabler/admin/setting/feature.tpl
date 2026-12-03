@@ -60,6 +60,19 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">显示客户端</label>
+                                            <div class="col">
+                                                <select id="display_clients" class="col form-select"
+                                                        value="{$settings['display_clients']}">
+                                                    <option value="0" {if ! $settings['display_clients']}selected{/if}>
+                                                        关闭
+                                                    </option>
+                                                    <option value="1" {if $settings['display_clients']}selected{/if}>开启
+                                                    </option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">显示文档</label>
                                             <div class="col">
                                                 <select id="display_docs" class="col form-select"
