@@ -533,16 +533,16 @@
     <script>
     window.APP_CONFIG = {
         enableR2Download: {if $config['enable_r2_client_download']}true{else}false{/if},
-        universalSubUrl: {$UniversalSub|js nofilter},
-        appName: {$config['appName']|js nofilter},
+        universalSubUrl: {$UniversalSub|json_encode nofilter},
+        appName: {$config['appName']|json_encode nofilter},
         enableSsSub: {if $public_setting['enable_ss_sub']}true{else}false{/if},
         enableV2Sub: {if $public_setting['enable_v2_sub']}true{else}false{/if},
         enableTrojanSub: {if $public_setting['enable_trojan_sub']}true{else}false{/if}
     };
     
-    const platformIcons = {$platformIcons|js nofilter};
+    const platformIcons = {$platformIcons|json_encode nofilter};
 
-    const clientRecommendations = {$clientData|js nofilter};
+    const clientRecommendations = {$clientData|json_encode nofilter};
     
     {literal}
     function detectOS() {
