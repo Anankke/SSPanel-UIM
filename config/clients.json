@@ -54,7 +54,7 @@
         },
         {
             "name": "sing-box",
-            "tagMethod": "github_release",
+            "tagMethod": "github_pre_release",
             "gitRepo": "SagerNet/sing-box",
             "savePath": "public/clients/",
             "downloads": [
