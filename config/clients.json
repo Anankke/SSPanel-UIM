@@ -47,14 +47,14 @@
             "savePath": "public/clients/",
             "downloads": [
                 {
-                    "sourceName": "cmfa-%tagName1%-meta-universal-release.apk ",
+                    "sourceName": "cmfa-%tagName1%-meta-universal-release.apk",
                     "saveName": "CMFA.apk"
                 }
             ]
         },
         {
             "name": "sing-box",
-            "tagMethod": "github_pre_release",
+            "tagMethod": "github_release",
             "gitRepo": "SagerNet/sing-box",
             "savePath": "public/clients/",
             "downloads": [
@@ -64,10 +64,10 @@
                 },
                 {
                     "sourceName": "SFW-%tagName1%-x64.exe",
-                    "saveName": "SFW-x64.exe"
+                    "saveName": "SFW.exe"
                 },
                 {
-                    "sourceName": "SFM-%tagName1%-universal.pkg",
+                    "sourceName": "SFM-%tagName1%-Universal.pkg",
                     "saveName": "SFM.pkg"
                 }
             ]

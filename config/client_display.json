@@ -1,18 +1,6 @@
 {
   "clients": [
     {
-      "name": "Sing-Box",
-      "description": "sing-box 官方 Windows 客户端",
-      "format": "singbox",
-      "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
-      "platforms": {
-        "Windows": {
-          "ext": "exe",
-          "file": "SFW-x64"
-        }
-      }
-    },
-    {
       "name": "Clash Verge Rev",
       "description": "功能完善的图形化客户端",
       "format": "clash",
@@ -102,13 +90,25 @@
       }
     },
     {
+      "name": "SFW",
+      "description": "sing-box 官方 Windows 客户端",
+      "format": "singbox",
+      "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
+      "platforms": {
+        "Windows": {
+          "ext": "exe",
+          "file": "SFW"
+        }
+      }
+    },
+    {
       "name": "SFM",
       "description": "sing-box 官方 Mac 客户端",
       "format": "singbox",
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
         "macOS": {
-          "ext": "dmg",
+          "ext": "pkg",
           "file": "SFM"
         }
       }

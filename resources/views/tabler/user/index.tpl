@@ -119,23 +119,6 @@
 }
 </style>
 
-<style>
-@media (min-width: 992px) {
-    .row-cards:has(> .col-lg-6) {
-        display: block;
-        column-count: 2;
-        column-gap: 1.5rem;
-    }
-
-    .row-cards:has(> .col-lg-6) > .col-lg-6 {
-        width: 100%;
-        display: inline-block;
-        break-inside: avoid;
-        margin-bottom: 1.5rem;
-    }
-}
-</style>
-
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none text-white">
@@ -229,10 +212,14 @@
                                 </button>
                             </div>
                             
-                            <div class="collapse mt-3" id="all-platforms">
+                            {/if}
+
+                            <div class="{if $public_setting['display_clients']}collapse {/if}mt-3" id="all-platforms">
+                                {if $public_setting['display_clients']}
                                 <div class="accordion" id="platform-accordion">
                                 </div>
-                                
+                                {/if}
+
                                 <div class="mt-3 p-3 bg-secondary-lt rounded">
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
@@ -299,7 +286,6 @@
                                     </div>
                                 </div>
                             </div>
-                            {/if}
                         </div>
                     </div>
                 </div>
@@ -517,7 +503,7 @@
             if (!chartElement || !window.ApexCharts) return;
             
             try {
-                const chart = new ApexCharts(chartElement, getTrafficChartConfig({$traffic_logs|json_encode nofilter}));
+                const chart = new ApexCharts(chartElement, getTrafficChartConfig({$traffic_logs|js nofilter}));
                 chart.render();
             } catch (error) {
                 console.error('流量图表初始化失败:', error);
@@ -533,16 +519,16 @@
     <script>
     window.APP_CONFIG = {
         enableR2Download: {if $config['enable_r2_client_download']}true{else}false{/if},
-        universalSubUrl: {$UniversalSub|json_encode nofilter},
-        appName: {$config['appName']|json_encode nofilter},
+        universalSubUrl: {$UniversalSub|js nofilter},
+        appName: {$config['appName']|js nofilter},
         enableSsSub: {if $public_setting['enable_ss_sub']}true{else}false{/if},
         enableV2Sub: {if $public_setting['enable_v2_sub']}true{else}false{/if},
         enableTrojanSub: {if $public_setting['enable_trojan_sub']}true{else}false{/if}
     };
     
-    const platformIcons = {$platformIcons|json_encode nofilter};
+    const platformIcons = {$platformIcons|js nofilter};
 
-    const clientRecommendations = {$clientData|json_encode nofilter};
+    const clientRecommendations = {$clientData|js nofilter};
     
     {literal}
     function detectOS() {
