@@ -119,6 +119,23 @@
 }
 </style>
 
+<style>
+@media (min-width: 992px) {
+    .row-cards:has(> .col-lg-6) {
+        display: block;
+        column-count: 2;
+        column-gap: 1.5rem;
+    }
+
+    .row-cards:has(> .col-lg-6) > .col-lg-6 {
+        width: 100%;
+        display: inline-block;
+        break-inside: avoid;
+        margin-bottom: 1.5rem;
+    }
+}
+</style>
+
 <div class="page-wrapper">
     <div class="container-xl">
         <div class="page-header d-print-none text-white">
@@ -193,6 +210,7 @@
                                 </p>
                             </div>
 
+                            {if $public_setting['display_clients']}
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 
@@ -280,8 +298,8 @@
                                         </div>
                                     </div>
                                 </div>
-                                
                             </div>
+                            {/if}
                         </div>
                     </div>
                 </div>
@@ -499,7 +517,7 @@
             if (!chartElement || !window.ApexCharts) return;
             
             try {
-                const chart = new ApexCharts(chartElement, getTrafficChartConfig({$traffic_logs|js nofilter}));
+                const chart = new ApexCharts(chartElement, getTrafficChartConfig({$traffic_logs|json_encode nofilter}));
                 chart.render();
             } catch (error) {
                 console.error('流量图表初始化失败:', error);
@@ -515,16 +533,16 @@
     <script>
     window.APP_CONFIG = {
         enableR2Download: {if $config['enable_r2_client_download']}true{else}false{/if},
-        universalSubUrl: {$UniversalSub|js nofilter},
-        appName: {$config['appName']|js nofilter},
+        universalSubUrl: {$UniversalSub|json_encode nofilter},
+        appName: {$config['appName']|json_encode nofilter},
         enableSsSub: {if $public_setting['enable_ss_sub']}true{else}false{/if},
         enableV2Sub: {if $public_setting['enable_v2_sub']}true{else}false{/if},
         enableTrojanSub: {if $public_setting['enable_trojan_sub']}true{else}false{/if}
     };
     
-    const platformIcons = {$platformIcons|js nofilter};
+    const platformIcons = {$platformIcons|json_encode nofilter};
 
-    const clientRecommendations = {$clientData|js nofilter};
+    const clientRecommendations = {$clientData|json_encode nofilter};
     
     {literal}
     function detectOS() {
@@ -716,20 +734,22 @@
     }
     
     function initClientSelector() {
-        const os = detectOS();
-        document.getElementById('detected-os').textContent = os;
-        
-        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"];
+        const osEl = document.getElementById('detected-os');
         const recommendedContainer = document.getElementById('recommended-clients');
-        
+        const accordionContainer = document.getElementById('platform-accordion');
+
+        if (!osEl && !recommendedContainer && !accordionContainer) return;
+
+        const os = detectOS();
+        if (osEl) osEl.textContent = os;
+
+        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"] || [];
+
         if (recommendedContainer) {
             recommendations.forEach(function(client) {
-                const clientHtml = generateClientHtml(client, true);
-            recommendedContainer.insertAdjacentHTML('beforeend', clientHtml);
+                recommendedContainer.insertAdjacentHTML('beforeend', generateClientHtml(client, true));
             });
         }
-        
-        const accordionContainer = document.getElementById('platform-accordion');
         
         if (accordionContainer) {
             Object.keys(clientRecommendations).forEach(function(platform) {

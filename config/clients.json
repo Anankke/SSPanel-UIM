@@ -11,7 +11,7 @@
                     "saveName": "Clash.Nyanpasu.exe"
                 },
                 {
-                    "sourceName": "clash-nyanpasu_%tagName1%_amd64.AppImage",
+                    "sourceName": "Clash.Nyanpasu_%tagName1%_amd64.AppImage",
                     "saveName": "Clash.Nyanpasu.AppImage"
                 },
                 {
@@ -54,7 +54,7 @@
         },
         {
             "name": "sing-box",
-            "tagMethod": "github_release",
+            "tagMethod": "github_pre_release",
             "gitRepo": "SagerNet/sing-box",
             "savePath": "public/clients/",
             "downloads": [
@@ -63,8 +63,12 @@
                     "saveName": "SFA.apk"
                 },
                 {
-                    "sourceName": "SFM-%tagName1%-universal.dmg",
-                    "saveName": "SFM.dmg"
+                    "sourceName": "SFW-%tagName1%-x64.exe",
+                    "saveName": "SFW-x64.exe"
+                },
+                {
+                    "sourceName": "SFM-%tagName1%-universal.pkg",
+                    "saveName": "SFM.pkg"
                 }
             ]
         },
@@ -111,7 +115,7 @@
                     "saveName": "FlClash.deb"
                 },
                 {
-                    "sourceName": "FlClash-%tagName1%-android-arm64-v8a.apk",
+                    "sourceName": "FlClash-%tagName1%-android-arm64.apk",
                     "saveName": "FlClash.apk"
                 }
             ]
