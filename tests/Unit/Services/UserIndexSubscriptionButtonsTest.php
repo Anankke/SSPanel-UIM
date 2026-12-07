@@ -26,12 +26,11 @@ it(
             $smarty->setCompileDir($compileDir);
             $smarty->assign('UniversalSub', 'https://sub.example.invalid/sub/token');
 
-            $publicSetting = [
-                'display_clients' => $displayClients,
-                'enable_ss_sub' => true,
-                'enable_v2_sub' => true,
-                'enable_trojan_sub' => true,
-            ];
+            $publicSetting = [];
+            $publicSetting['display_clients'] = $displayClients;
+            $publicSetting['enable_ss_sub'] = true;
+            $publicSetting['enable_v2_sub'] = true;
+            $publicSetting['enable_trojan_sub'] = true;
             $smarty->assign('public_setting', $publicSetting);
 
             $rendered = $smarty->fetch('string:'.$fragment);
