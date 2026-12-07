@@ -213,7 +213,7 @@
         "is_public": 1,
         "type": "string",
         "default": "",
-        "mark": "PayPal客戶ID"
+        "mark": "PayPal客户ID"
     },
     {
         "item": "paypal_client_secret",
@@ -222,7 +222,7 @@
         "is_public": 0,
         "type": "string",
         "default": "",
-        "mark": "PayPal客戶密钥"
+        "mark": "PayPal客户密钥"
     },
     {
         "item": "paypal_currency",
@@ -1122,7 +1122,7 @@
         "is_public": 0,
         "type": "int",
         "default": "3",
-        "mark": "用戶工单配額（每月）"
+        "mark": "用户工单配额（每月）"
     },
     {
         "item": "reg_mode",
@@ -1176,7 +1176,7 @@
         "is_public": 0,
         "type": "int",
         "default": "0",
-        "mark": "免费用戶的流量重置日"
+        "mark": "免费用户的流量重置日"
     },
     {
         "item": "free_user_reset_bandwidth",
@@ -1321,6 +1321,15 @@
         "type": "bool",
         "default": "1",
         "mark": "显示用户审计记录"
+    },
+    {
+        "item": "display_clients",
+        "value": "1",
+        "class": "feature",
+        "is_public": 1,
+        "type": "bool",
+        "default": "1",
+        "mark": "显示客户端"
     },
     {
         "item": "display_docs",
