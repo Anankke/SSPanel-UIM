@@ -224,6 +224,14 @@
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
                                     <div class="btn-group btn-group-sm flex-wrap">
+                                        {if !$public_setting['display_clients']}
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/clash">
+                                            Clash
+                                        </button>
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox">
+                                            sing-box
+                                        </button>
+                                        {/if}
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/json">
                                             JSON 格式
                                         </button>
