@@ -23,6 +23,7 @@ use Stripe\Webhook;
 use UnexpectedValueException;
 use voku\helper\AntiXSS;
 use function in_array;
+use function mb_trim;
 
 final class Stripe extends Base
 {
@@ -143,7 +144,7 @@ final class Stripe extends Base
             $event = Webhook::constructEvent(
                 $request->getBody()->getContents(),
                 $request->getHeaderLine('Stripe-Signature'),
-                Config::obtain('stripe_endpoint_secret')
+                mb_trim(Config::obtain('stripe_endpoint_secret'))
             );
         } catch (UnexpectedValueException) {
             return $response->withStatus(400)->withJson([

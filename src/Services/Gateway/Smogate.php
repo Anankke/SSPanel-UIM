@@ -64,6 +64,10 @@ final class Smogate extends Base
 
     public function verify($data, $signature)
     {
+        if (mb_trim(Config::obtain('smogate_app_secret')) === '') {
+            return false;
+        }
+
         unset($data['sign']);
         $mySign = $this->sign($this->prepareSign($data));
         return $mySign === $signature;
