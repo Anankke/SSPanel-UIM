@@ -11,6 +11,7 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function is_numeric;
 use function json_decode;
 use function json_encode;
 use function time;
@@ -47,6 +48,18 @@ final class ProductController extends BaseController
         'ip_limit',
         'class_required',
         'node_group_required',
+    ];
+
+    private static array $number_field = [
+        'price',
+        'stock',
+        'time',
+        'bandwidth',
+        'class',
+        'class_time',
+        'node_group',
+        'speed_limit',
+        'ip_limit',
     ];
 
     private static string $invalid_data_msg = '无效商品数据';
@@ -131,7 +144,7 @@ final class ProductController extends BaseController
 
         $product = new Product();
 
-        if ($price < 0) {
+        if (self::hasInvalidNumber($request) || $price < 0) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => self::$invalid_data_msg,
@@ -221,7 +234,7 @@ final class ProductController extends BaseController
         $name = $request->getParam('name') ?? '';
         $price = $request->getParam('price') ?? 0;
         $status = $request->getParam('status') ?? 1;
-        $stock = $request->getParam('stock') ?? -1;
+        $stock = $request->getParam('stock');
         // content
         $time = $request->getParam('time') ?? 0;
         $bandwidth = $request->getParam('bandwidth') ?? 0;
@@ -237,7 +250,7 @@ final class ProductController extends BaseController
 
         $product = (new Product())->find($product_id);
 
-        if ($price < 0) {
+        if (self::hasInvalidNumber($request) || $price < 0) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => self::$invalid_data_msg,
@@ -306,9 +319,14 @@ final class ProductController extends BaseController
         $product->price = $price;
         $product->content = json_encode($content);
         $product->limit = json_encode($limit);
-        $product->stock = $stock;
         $product->status = $status;
         $product->update_time = time();
+
+        // 库存没改时页面不提交它
+        if ($stock !== null && $stock !== '') {
+            $product->stock = $stock;
+        }
+
         $product->save();
 
         return $response->withJson([
@@ -369,5 +387,18 @@ final class ProductController extends BaseController
         return $response->withJson([
             'products' => $products,
         ]);
+    }
+
+    private static function hasInvalidNumber(ServerRequest $request): bool
+    {
+        foreach (self::$number_field as $field) {
+            $value = $request->getParam($field) ?? '';
+
+            if ($value !== '' && ! is_numeric($value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
