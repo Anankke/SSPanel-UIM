@@ -38,7 +38,7 @@ final class Config extends Model
         return match ($config->type) {
             'bool' => (bool) $config->value,
             'int' => (int) $config->value,
-            'array' => json_decode($config->value),
+            'array' => (array) json_decode($config->value),
             default => (string) $config->value,
         };
     }
@@ -52,7 +52,7 @@ final class Config extends Model
             $configs[$config->item] = match ($config->type) {
                 'bool' => (bool) $config->value,
                 'int' => (int) $config->value,
-                'array' => json_decode($config->value),
+                'array' => (array) json_decode($config->value),
                 default => (string) $config->value,
             };
         }
@@ -81,7 +81,7 @@ final class Config extends Model
             $configs[$config->item] = match ($config->type) {
                 'bool' => (bool) $config->value,
                 'int' => (int) $config->value,
-                'array' => json_decode($config->value),
+                'array' => (array) json_decode($config->value),
                 default => (string) $config->value,
             };
         }
