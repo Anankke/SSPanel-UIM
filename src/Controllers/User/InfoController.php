@@ -86,7 +86,7 @@ final class InfoController extends BaseController
             $email_verify_code = $request->getParam('emailcode');
             $email_verify = $redis->get('email_verify:' . $email_verify_code);
 
-            if (! $email_verify) {
+            if ($email_verify !== strtolower($new_email)) {
                 return ResponseHelper::error($response, '你的邮箱验证码不正确');
             }
 

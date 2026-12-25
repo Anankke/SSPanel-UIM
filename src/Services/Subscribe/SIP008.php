@@ -27,7 +27,7 @@ final class SIP008 extends Base
             if ((int) $node_raw->sort === 0) {
                 $plugin = $node_custom_config['plugin'] ?? '';
                 $plugin_option = $node_custom_config['plugin_option'] ?? '';
-                $node = [
+                $nodes[] = [
                     'id' => $node_raw->id,
                     'remarks' => $node_raw->name,
                     'server' => $node_raw->server,
@@ -38,8 +38,6 @@ final class SIP008 extends Base
                     'plugin_opts' => $plugin_option,
                 ];
             }
-
-            $nodes[] = $node;
         }
 
         return json_encode([

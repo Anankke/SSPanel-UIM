@@ -8,6 +8,7 @@ use App\Models\Config;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use function hash_hmac;
+use function is_string;
 use function json_decode;
 
 final class Captcha
@@ -66,8 +67,9 @@ final class Captcha
 
                 break;
             case 'geetest':
-                if (isset($param['geetest'])) {
-                    $geetest = $param['geetest'];
+                $geetest = self::geetestResult($param['geetest'] ?? null);
+
+                if ($geetest !== null) {
                     $captcha_id = Config::obtain('geetest_id');
                     $captcha_key = Config::obtain('geetest_key');
                     $lot_number = $geetest['lot_number'];
@@ -165,5 +167,21 @@ final class Captcha
         }
 
         return $result;
+    }
+
+    private static function geetestResult(mixed $geetest): ?array
+    {
+        // htmx sends the object as JSON text.
+        if (is_string($geetest)) {
+            $geetest = json_decode($geetest, true);
+        }
+
+        foreach (['lot_number', 'captcha_output', 'pass_token', 'gen_time'] as $field) {
+            if (! is_string($geetest[$field] ?? null)) {
+                return null;
+            }
+        }
+
+        return $geetest;
     }
 }

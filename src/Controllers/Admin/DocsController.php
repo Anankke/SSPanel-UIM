@@ -128,6 +128,10 @@ final class DocsController extends BaseController
     {
         $doc = (new Docs())->find($args['id']);
 
+        if ($doc === null) {
+            return $response->withRedirect('/admin/docs');
+        }
+
         return $response->write(
             $this->view()
                 ->assign('doc', $doc)

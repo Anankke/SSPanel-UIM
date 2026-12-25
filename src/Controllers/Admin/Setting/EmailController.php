@@ -7,11 +7,11 @@ namespace App\Controllers\Admin\Setting;
 use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Services\Mail;
+use App\Services\Mail\MailException;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
-use Throwable;
 
 final class EmailController extends BaseController
 {
@@ -63,9 +63,10 @@ final class EmailController extends BaseController
             Mail::send(
                 $to,
                 '测试邮件',
-                'test.tpl'
+                'test.tpl',
+                channel: 'admin'
             );
-        } catch (Throwable $e) {
+        } catch (MailException $e) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '测试邮件发送失败 ' . $e->getMessage(),

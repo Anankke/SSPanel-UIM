@@ -95,19 +95,22 @@
     </script>
 {/if}
 
-{include file='footer.tpl'}
-
 {if $method['fido']}
 <script>
     const { startAuthentication } = SimpleWebAuthnBrowser;
     document.getElementById('webauthnLogin').addEventListener('click', async () => {
         const resp = await fetch('/auth/fido');
         const options = await resp.json();
+        if (options.redir) {
+            window.location.href = options.redir;
+            return;
+        }
         let asseResp;
         try {
             asseResp = await startAuthentication({ optionsJSON: options });
         } catch (error) {
             document.getElementById("fail-message").textContent = error;
+            failDialog.show();
             throw error;
         }
         const verificationResp = await fetch('/auth/fido', {
@@ -121,6 +124,8 @@
         if (verificationJSON.ret === 1) {
             document.getElementById("success-message").textContent = verificationJSON.msg;
             successDialog.show();
+            window.location.href = verificationJSON.redir;
+        } else if (verificationJSON.redir) {
             window.location.href = verificationJSON.redir;
         } else {
             document.getElementById("fail-message").textContent = verificationJSON.msg;

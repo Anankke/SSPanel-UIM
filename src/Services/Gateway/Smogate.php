@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Gateway;
 
 use App\Models\Config;
+use App\Models\Invoice;
 use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\View;
@@ -12,9 +13,15 @@ use App\Services\View;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use voku\helper\AntiXSS;
 
 final class Smogate extends Base
 {
+    public function __construct()
+    {
+        $this->antiXss = new AntiXSS();
+    }
+
     public static function _name(): string
     {
         return 'smogate';
@@ -57,6 +64,10 @@ final class Smogate extends Base
 
     public function verify($data, $signature)
     {
+        if (mb_trim(Config::obtain('smogate_app_secret')) === '') {
+            return false;
+        }
+
         unset($data['sign']);
         $mySign = $this->sign($this->prepareSign($data));
         return $mySign === $signature;
@@ -64,20 +75,29 @@ final class Smogate extends Base
 
     public function purchase(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $amount = $this->antiXss->xss_clean($request->getParam('amount'));
         $invoice_id = $this->antiXss->xss_clean($request->getParam('invoice_id'));
+        $invoice = (new Invoice())->find($invoice_id);
 
-        $user = Auth::getUser();
-        if ($amount === '') {
+        if ($invoice === null) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '订单金额错误：' . $amount,
+                'msg' => 'Invoice not found',
             ]);
         }
 
+        $price = $invoice->price;
+
+        if ($price <= 0) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '非法的金额',
+            ]);
+        }
+
+        $user = Auth::getUser();
         $pl = new Paylist();
         $pl->userid = $user->id;
-        $pl->total = $amount;
+        $pl->total = $price;
         $pl->invoice_id = $invoice_id;
         $pl->tradeno = self::generateGuid();
         $pl->gateway = self::_readableName();
@@ -87,12 +107,12 @@ final class Smogate extends Base
             'method' => 'alipay',
             'app_id' => Config::obtain('smogate_app_id'),
             'out_trade_no' => $pl->tradeno,
-            'total_amount' => (int) ($pl->total * 100),
+            'total_amount' => (int) bcmul((string) $price, '100'),
             'notify_url' => self::getCallbackUrl(),
         ];
         $params = $this->prepareSign($data);
         $data['sign'] = $this->sign($params);
-        $result = json_decode($this->post($data), true);
+        $result = json_decode((string) $this->post($data), true);
 
         if (isset($result['errors'])) {
             return $response->withJson([
@@ -104,6 +124,12 @@ final class Smogate extends Base
             return $response->withJson([
                 'ret' => 0,
                 'msg' => $result['message'],
+            ]);
+        }
+        if (! isset($result['data'])) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '请求支付失败，网关错误',
             ]);
         }
 
@@ -132,6 +158,6 @@ final class Smogate extends Base
 
     private function isMobile()
     {
-        return strpos(strtolower($_SERVER['HTTP_USER_AGENT']), 'mobile') !== false;
+        return strpos(strtolower($_SERVER['HTTP_USER_AGENT'] ?? ''), 'mobile') !== false;
     }
 }

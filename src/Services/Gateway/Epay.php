@@ -26,6 +26,7 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
 use function json_decode;
+use function str_starts_with;
 use function trim;
 
 final class Epay extends Base
@@ -92,7 +93,7 @@ final class Epay extends Base
         $type_text = match ($type) {
             'qqpay' => 'QQ',
             'wxpay' => 'WeChat',
-            'epusdt' => 'USDT',
+            'usdt', 'epusdt' => 'USDT',
             default => 'Alipay',
         };
 
@@ -168,5 +169,10 @@ final class Epay extends Base
     public static function getPurchaseHTML(): string
     {
         return View::getSmarty()->fetch('gateway/epay.tpl');
+    }
+
+    protected static function ownsPayment(string $gateway): bool
+    {
+        return str_starts_with($gateway, self::_readableName() . ' ');
     }
 }

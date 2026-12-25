@@ -9,6 +9,8 @@ use Aws\Ses\SesClient;
 
 final class Ses extends Base
 {
+    private const RETRIES = 2;
+
     private SesClient $ses;
 
     public function __construct()
@@ -22,6 +24,8 @@ final class Ses extends Base
             ],
             'region' => $configs['aws_ses_region'],
             'version' => 'latest',
+            'retries' => self::RETRIES,
+            'http' => ['timeout' => self::TIMEOUT / (self::RETRIES + 1)] + self::HTTP_OPTIONS,
         ]);
 
         $this->ses = $ses;

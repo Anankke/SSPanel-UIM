@@ -16,9 +16,19 @@ use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
 use Stripe\WebhookEndpoint;
 use Throwable;
+use function in_array;
+use function mb_trim;
 
 final class BillingController extends BaseController
 {
+    // 密钥为空时任何人都能伪造到账
+    private const array SIGNING_KEYS = [
+        'epay' => ['epay_key', 'EPay 的商户Key'],
+        'smogate' => ['smogate_app_secret', 'Smogate（支付宝在线充值）的 App Secret'],
+        'stripe' => ['stripe_endpoint_secret', 'Stripe 的 Endpoint Secret'],
+        'cryptomus' => ['cryptomus_api_key', 'Cryptomus 的 Api key'],
+    ];
+
     private array $update_field;
     private array $settings;
 
@@ -51,6 +61,15 @@ final class BillingController extends BaseController
         foreach ($this->returnGatewaysList() as $key => $value) {
             if ($request->getParam($value) === 'true') {
                 $active_gateway[] = $value;
+            }
+        }
+
+        foreach (self::SIGNING_KEYS as $gateway => [$item, $label]) {
+            if (in_array($gateway, $active_gateway, true) && mb_trim((string) $request->getParam($item)) === '') {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => $label . '为空，不能启用该网关，本次设置未保存',
+                ]);
             }
         }
 
@@ -87,7 +106,7 @@ final class BillingController extends BaseController
         Stripe::setApiKey($stripe_api_key);
 
         try {
-            WebhookEndpoint::create([
+            $endpoint = WebhookEndpoint::create([
                 'url' => $_ENV['baseUrl'] . '/payment/notify/stripe',
                 'enabled_events' => [
                     'payment_intent.succeeded',
@@ -100,9 +119,20 @@ final class BillingController extends BaseController
             ]);
         }
 
+        $data = ['stripe_endpoint_secret' => $endpoint->secret];
+
+        if (! Config::set('stripe_endpoint_secret', $endpoint->secret)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => 'Stripe Webhook 已创建，但 Endpoint Secret 没有存下来，请点击「保存」重试',
+                'data' => $data,
+            ]);
+        }
+
         return $response->withJson([
             'ret' => 1,
             'msg' => '设置 Stripe Webhook 成功',
+            'data' => $data,
         ]);
     }
 

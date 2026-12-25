@@ -6,6 +6,11 @@ namespace App\Services\Mail;
 
 use App\Models\Config;
 use MailchimpTransactional\ApiClient;
+use RuntimeException;
+use Throwable;
+use function in_array;
+use function is_array;
+use function json_encode;
 
 final class Mailchimp extends Base
 {
@@ -17,7 +22,17 @@ final class Mailchimp extends Base
     {
         $configs = Config::getClass('email');
 
-        $this->mc = new ApiClient();
+        $this->mc = new class(self::HTTP_OPTIONS) extends ApiClient {
+            public function __construct(private readonly array $options)
+            {
+                parent::__construct();
+            }
+
+            public function getRequestOptions(): array
+            {
+                return $this->options;
+            }
+        };
         $this->mc->setApiKey($configs['mailchimp_key']);
         $this->from_email = $configs['mailchimp_from_email'];
         $this->from_name = $configs['mailchimp_from_name'];
@@ -25,7 +40,7 @@ final class Mailchimp extends Base
 
     public function send($to, $subject, $body): void
     {
-        $this->mc->messages->send([
+        $result = $this->mc->messages->send([
             'message' => [
                 'html' => $body,
                 'subject' => $subject,
@@ -34,5 +49,15 @@ final class Mailchimp extends Base
                 'to' => [['email' => $to]],
             ],
         ]);
+
+        if ($result instanceof Throwable) {
+            throw $result;
+        }
+
+        $status = is_array($result) ? $result[0]->status ?? '' : '';
+
+        if (! in_array($status, ['sent', 'queued', 'scheduled'], true)) {
+            throw new RuntimeException('Mailchimp did not accept the message: ' . json_encode($result));
+        }
     }
 }

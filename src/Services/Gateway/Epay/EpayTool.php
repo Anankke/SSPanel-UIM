@@ -6,6 +6,7 @@ namespace App\Services\Gateway\Epay;
 
 use App\Models\Config;
 use function hash;
+use function mb_trim;
 use function strlen;
 
 final class EpayTool
@@ -19,6 +20,10 @@ final class EpayTool
 
     public static function verify($prestr, $sign, $key): bool
     {
+        if (mb_trim($key) === '') {
+            return false;
+        }
+
         $prestr .= $key;
         $correct_sign = hash(Config::obtain('epay_sign_type'), $prestr);
 

@@ -6,6 +6,7 @@ namespace App\Services\Mail;
 
 use AlibabaCloud\SDK\Dm\V20170622\Dm;
 use AlibabaCloud\SDK\Dm\V20170622\Models\SingleSendMailRequest;
+use AlibabaCloud\Tea\Tea;
 use App\Models\Config;
 use Darabonba\OpenApi\Models\Config as OpenApiConfig;
 
@@ -26,7 +27,11 @@ final class AlibabaCloud extends Base
             'accessKeyId' => $configs['alibabacloud_dm_access_key_id'],
             'accessKeySecret' => $configs['alibabacloud_dm_access_key_secret'],
             'endpoint' => $configs['alibabacloud_dm_endpoint'],
+            // In milliseconds; Tea adds the two up.
+            'connectTimeout' => self::CONNECT_TIMEOUT * 1000,
+            'readTimeout' => (self::TIMEOUT - self::CONNECT_TIMEOUT) * 1000,
         ]));
+        Tea::config(['connect_timeout' => self::CONNECT_TIMEOUT]);
     }
 
     public function send($to, $subject, $body): void

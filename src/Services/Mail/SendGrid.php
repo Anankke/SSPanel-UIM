@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Mail;
 
 use App\Models\Config;
+use RuntimeException;
 use SendGrid as SG;
 use SendGrid\Mail\Mail;
 use SendGrid\Mail\TypeException;
+use const CURLOPT_CONNECTTIMEOUT;
+use const CURLOPT_TIMEOUT;
 
 final class SendGrid extends Base
 {
@@ -21,7 +24,12 @@ final class SendGrid extends Base
     {
         $configs = Config::getClass('email');
 
-        $this->sg = new SG($configs['sendgrid_key']);
+        $this->sg = new SG($configs['sendgrid_key'], [
+            'curl' => [
+                CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT,
+                CURLOPT_TIMEOUT => self::TIMEOUT,
+            ],
+        ]);
         $this->email = new Mail();
         $this->email->setFrom($configs['sendgrid_sender'], $configs['sendgrid_name']);
     }
@@ -35,6 +43,10 @@ final class SendGrid extends Base
         $this->email->addTo($to);
         $this->email->addContent('text/html', $body);
 
-        $this->sg->send($this->email);
+        $response = $this->sg->send($this->email);
+
+        if ($response->statusCode() < 200 || $response->statusCode() >= 300) {
+            throw new RuntimeException('SendGrid HTTP ' . $response->statusCode() . ': ' . $response->body());
+        }
     }
 }

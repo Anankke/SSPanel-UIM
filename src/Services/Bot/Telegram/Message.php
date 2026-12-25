@@ -14,7 +14,6 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use function array_merge;
 use function implode;
 use function in_array;
-use function json_decode;
 use function str_replace;
 use const PHP_EOL;
 
@@ -93,7 +92,7 @@ final class Message
             // 机器人加入新群组
             if (! Config::obtain('allow_to_join_new_groups')
                 &&
-                ! in_array($this->chat_id, json_decode(Config::obtain('group_id_allowed_to_join')))) {
+                ! in_array($this->chat_id, (array) Config::obtain('group_id_allowed_to_join'))) {
                 // 退群
                 $this->bot->leaveChat(
                     [

@@ -169,6 +169,11 @@ final class NodeController extends BaseController
     public function edit(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $node = (new Node())->find($args['id']);
+
+        if ($node === null) {
+            return $response->withRedirect('/admin/node');
+        }
+
         $node->custom_config = json_decode($node->custom_config, true);
 
         $dynamic_rate_config = json_decode($node->dynamic_rate_config);

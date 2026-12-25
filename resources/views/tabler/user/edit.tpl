@@ -79,7 +79,7 @@
                                                         {if $public_setting['reg_email_verify'] && $config['enable_change_email']}
                                                         <button class="btn btn-link"
                                                                 hx-post="/user/edit/send" hx-swap="none"
-                                                                hx-vals='js:{ email: document.getElementById("newemail").value }'>
+                                                                hx-vals='js:{ email: document.getElementById("new-email").value }'>
                                                             获取验证码
                                                         </button>
                                                         <button class="btn btn-primary ms-auto"
@@ -702,7 +702,7 @@
             try {
                 attResp = await startRegistration({ optionsJSON: options });
             } catch (error) {
-                $('#error-message').text(error.message);
+                $('#fail-message').text(error.message);
                 failDialog.show();
                 throw error;
             }
@@ -723,7 +723,7 @@
                     location.reload();
                 }, 1000);
             } else {
-                $('#error-message').text(verificationJSON.msg);
+                $('#fail-message').text(verificationJSON.msg);
                 failDialog.show();
             }
         });
@@ -734,7 +734,7 @@
             try {
                 attResp = await startRegistration({ optionsJSON: options });
             } catch (error) {
-                $('#error-message').text(error.message);
+                $('#fail-message').text(error.message);
                 failDialog.show();
                 throw error;
             }
@@ -754,7 +754,7 @@
                     location.reload();
                 }, 1000);
             } else {
-                $('#error-message').text(verificationJSON.msg);
+                $('#fail-message').text(verificationJSON.msg);
                 failDialog.show();
             }
         });
@@ -830,7 +830,7 @@
                     window.location.replace(data.redir);
                 }
             } else {
-                $('#error-message').text(data.msg);
+                $('#fail-message').text(data.msg);
                 failDialog.show();
             }
         }

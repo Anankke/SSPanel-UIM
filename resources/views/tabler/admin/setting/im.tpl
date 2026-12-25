@@ -389,7 +389,8 @@
                                             <label class="form-label col-3 col-form-label">允许加入的群组 ID</label>
                                             <div class="col">
                                                 <input id="group_id_allowed_to_join" type="text" class="form-control"
-                                                       value="{$settings['group_id_allowed_to_join']}">
+                                                       placeholder="多个 ID 用英文逗号分隔"
+                                                       value="{$settings['group_id_allowed_to_join']|join:','}">
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">

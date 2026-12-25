@@ -2,18 +2,23 @@
 
 declare(strict_types=1);
 
+use Alipay\OpenAPISDK\ApiException;
 use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Order;
 use App\Models\Paylist;
 use App\Models\User;
 use App\Models\UserMoneyLog;
+use App\Services\Cache;
 use App\Services\DB;
+use App\Services\Gateway\AlipayF2F;
 use App\Services\Gateway\Base;
+use App\Services\Gateway\Cryptomus;
 use App\Services\Gateway\Epay;
+use App\Services\Gateway\PayPal;
+use App\Services\Gateway\Smogate;
+use App\Services\Gateway\Stripe;
 use GuzzleHttp\Psr7\HttpFactory;
 use Psr\Http\Message\ResponseInterface;
-use Ramsey\Uuid\Uuid;
 use Slim\Http\Factory\DecoratedResponseFactory;
 use Slim\Http\Factory\DecoratedServerRequestFactory;
 use Slim\Http\Response;
@@ -28,57 +33,17 @@ afterEach(function () {
     DB::connection()->rollBack();
 });
 
-function paymentUser(string $money): User
-{
-    $user = new User();
-    $user->email = 'payment-' . bin2hex(random_bytes(6)) . '@example.com';
-    $user->pass = '';
-    $user->passwd = '';
-    $user->uuid = Uuid::uuid4()->toString();
-    $user->port = random_int(10000, 60000);
-    $user->money = $money;
-    $user->save();
-
-    return $user;
-}
-
-function paymentInvoice(User $user, string $price, string $status = 'unpaid'): Invoice
-{
-    $order = new Order();
-    $order->user_id = $user->id;
-    $order->product_type = 'tabp';
-    $order->price = $price;
-    $order->status = 'pending_payment';
-    $order->save();
-
-    $invoice = new Invoice();
-    $invoice->user_id = $user->id;
-    $invoice->order_id = $order->id;
-    $invoice->content = '[]';
-    $invoice->price = $price;
-    $invoice->status = $status;
-    $invoice->type = 'product';
-    $invoice->save();
-
-    return $invoice;
-}
-
-function paymentAttempt(User $user, Invoice $invoice, string $total): Paylist
+function paymentAttempt(User $user, Invoice $invoice, string $total, string $gateway = 'Test'): Paylist
 {
     $paylist = new Paylist();
     $paylist->userid = $user->id;
     $paylist->total = $total;
     $paylist->invoice_id = $invoice->id;
     $paylist->tradeno = bin2hex(random_bytes(8));
+    $paylist->gateway = $gateway;
     $paylist->save();
 
     return $paylist;
-}
-
-function paymentSetting(string $item, string $value): void
-{
-    (new Config())->where('item', $item)->delete();
-    (new Config())->insert(['item' => $item, 'value' => $value, 'type' => 'string']);
 }
 
 function epayCheckout(User $user, Invoice $invoice): void
@@ -170,7 +135,7 @@ it('records each checkout at the amount due when it starts', function () {
     epayCheckout($user, $invoice);
 
     $attempt = (new Paylist())->where('invoice_id', $invoice->id)->orderByDesc('id')->first();
-    paymentGateway()->postPayment($attempt->tradeno);
+    (new Epay())->postPayment($attempt->tradeno);
 
     expect($attempt->total)->toBe('70.00')
         ->and((new User())->find($user->id)->money)->toBe(0.0)
@@ -192,3 +157,96 @@ it('adds the whole payment to balance once when the invoice no longer takes paym
         ->and($logs[0]->remark)->toContain('#' . $invoice->id)->toContain($paylist->tradeno)
         ->and((new Invoice())->find($invoice->id)->status)->toBe($status);
 })->with(['cancelled', 'paid_gateway', 'refunded_balance']);
+
+/**
+ * paylist.gateway 里各网关已经写过的值
+ */
+function paymentGatewayNames(): array
+{
+    return [
+        AlipayF2F::class => ['Alipay F2F'],
+        Cryptomus::class => ['Cryptomus'],
+        Epay::class => ['EPay Alipay', 'EPay WeChat', 'EPay QQ', 'EPay USDT'],
+        PayPal::class => ['PayPal'],
+        Smogate::class => ['支付宝在线充值'],
+        Stripe::class => ['Stripe'],
+    ];
+}
+
+it('settles payments recorded by the same gateway', function (string $gateway) {
+    importTestSettings();
+    $user = paymentUser('0');
+
+    foreach (paymentGatewayNames()[$gateway] as $name) {
+        $invoice = paymentInvoice($user, '100');
+        $paylist = paymentAttempt($user, $invoice, '100', $name);
+
+        (new $gateway())->postPayment($paylist->tradeno);
+
+        expect((new Paylist())->find($paylist->id)->status)->toBe(1, $name)
+            ->and((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway', $name);
+    }
+})->with(array_keys(paymentGatewayNames()));
+
+it('ignores payments recorded by another gateway', function (string $gateway) {
+    importTestSettings();
+    $names = paymentGatewayNames();
+    unset($names[$gateway]);
+    $user = paymentUser('0');
+
+    foreach ([...array_merge(...array_values($names)), ''] as $name) {
+        $invoice = paymentInvoice($user, '100');
+        $paylist = paymentAttempt($user, $invoice, '150', $name);
+        $before = (new Paylist())->find($paylist->id)->getAttributes();
+
+        (new $gateway())->postPayment($paylist->tradeno);
+
+        expect((new Paylist())->find($paylist->id)->getAttributes())->toBe($before, $name)
+            ->and((new Invoice())->find($invoice->id)->status)->toBe('unpaid', $name)
+            ->and((new User())->find($user->id)->money)->toBe(0.0, $name);
+    }
+})->with(array_keys(paymentGatewayNames()));
+
+it('settles payments started through its own checkout', function (string $gateway, array $params, string $name) {
+    importTestSettings();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $pem);
+    Config::set('f2f_pay_private_key', preg_replace('/-----[^-]+-----|\s/', '', $pem));
+    Config::set('epay_url', 'http://127.0.0.1:9/');
+    Config::set('stripe_api_key', 'sk_test');
+    Config::set('cryptomus_api_key', 'test-key');
+    Config::set('cryptomus_uuid', 'test-uuid');
+    Config::set('paypal_client_id', 'test-id');
+    Config::set('paypal_client_secret', 'test-secret');
+    (new Cache())->initRedis()->setex('exchange_rate:CNY_USD', 60, '0.14');
+    $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+    // 支付记录在请求网关之前写入，出网全部指向本机关闭的端口
+    putenv('HTTPS_PROXY=http://127.0.0.1:9');
+
+    $user = paymentUser('0');
+    $invoice = paymentInvoice($user, '100');
+
+    try {
+        paymentCheckout(new $gateway(), $user, $invoice, $params);
+    } catch (ApiException) {
+    } finally {
+        putenv('HTTPS_PROXY');
+        (new Cache())->initRedis()->del('exchange_rate:CNY_USD');
+    }
+
+    $paylist = (new Paylist())->where('invoice_id', $invoice->id)->sole();
+    (new $gateway())->postPayment($paylist->tradeno);
+
+    expect($paylist->gateway)->toBe($name)
+        ->and((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway');
+})->with([
+    'Alipay F2F' => [AlipayF2F::class, [], 'Alipay F2F'],
+    'Cryptomus' => [Cryptomus::class, [], 'Cryptomus'],
+    'EPay alipay' => [Epay::class, ['type' => 'alipay'], 'EPay Alipay'],
+    'EPay wxpay' => [Epay::class, ['type' => 'wxpay'], 'EPay WeChat'],
+    'EPay qqpay' => [Epay::class, ['type' => 'qqpay'], 'EPay QQ'],
+    'EPay epusdt' => [Epay::class, ['type' => 'epusdt'], 'EPay USDT'],
+    'EPay usdt' => [Epay::class, ['type' => 'usdt'], 'EPay USDT'],
+    'PayPal' => [PayPal::class, [], 'PayPal'],
+    'Smogate' => [Smogate::class, [], '支付宝在线充值'],
+    'Stripe' => [Stripe::class, [], 'Stripe'],
+]);

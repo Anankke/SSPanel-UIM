@@ -12,8 +12,6 @@
 </div>
 
 <script>
-    let f2fQrcode = $('#f2fpay-button');
-
     function f2fpay() {
         $.ajax({
             type: "POST",
@@ -24,8 +22,10 @@
             },
             success: (data) => {
                 if (data.ret === 1) {
-                    f2fQrcode.remove();
-                    f2fQrcode.append('<div class="text-center"><p>手机支付宝扫描支付</p></div>');
+                    $('#f2fpay-button').remove();
+                    $('#f2f-qrcode')
+                        .before('<div class="text-center"><p>手机支付宝扫描支付</p></div>')
+                        .after('<div class="text-center my-3"><p>支付成功后请手动刷新页面</p></div>');
                     new QRCode("f2f-qrcode", {
                         text: data.qrcode,
                         width: 200,
@@ -34,8 +34,6 @@
                         colorLight: '#ffffff',
                         correctLevel: QRCode.CorrectLevel.H,
                     });
-                    f2fQrcode.append('<div class="text-center my-3"><p>支付成功后请手动刷新页面</p></div>');
-                    f2fQrcode.attr('href', data.qrcode);
                 } else {
                     $('#fail-message').text(data.msg);
                     failDialog.show();
