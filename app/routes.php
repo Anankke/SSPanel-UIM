@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Middleware\Admin;
+use App\Middleware\BodyLimit;
 use App\Middleware\Guest;
 use App\Middleware\NodeToken;
+use App\Middleware\SameOrigin;
 use App\Middleware\User;
 use Slim\Routing\RouteCollectorProxy;
 
@@ -20,8 +22,11 @@ return static function (Slim\App $app): void {
     // Bot Callback
     $app->post('/callback/{type}', App\Controllers\CallbackController::class . ':index');
     // OAuth
-    $app->post('/oauth/{type}', App\Controllers\OAuthController::class . ':index');
-    $app->get('/oauth/{type}', App\Controllers\OAuthController::class . ':index');
+    $app->group('/oauth', static function (RouteCollectorProxy $group): void {
+        $group->post('/{type}', App\Controllers\OAuthController::class . ':index');
+        // Slack 与 Discord 跳回来是 GET，Telegram 由页面 POST
+        $group->get('/{type:slack|discord}', App\Controllers\OAuthController::class . ':index');
+    })->add(new User())->add(new SameOrigin());
     // 通用订阅
     $app->get('/sub/{token}/{subtype}', App\Controllers\SubController::class . ':index');
     // User
@@ -108,7 +113,7 @@ return static function (Slim\App $app): void {
         $group->get('/clients/{name}', App\Controllers\User\ClientController::class . ':getClients');
         // 登出
         $group->get('/logout', App\Controllers\UserController::class . ':logout');
-    })->add(new User());
+    })->add(new User())->add(new BodyLimit())->add(new SameOrigin());
 
     $app->group('/payment', static function (RouteCollectorProxy $group): void {
         $group->get('/notify/{type}', App\Services\Payment::class . ':notify');
@@ -128,14 +133,14 @@ return static function (Slim\App $app): void {
         $group->post('/totp', App\Controllers\AuthController::class . ':totpHandle');
         $group->get('/fido', App\Controllers\AuthController::class . ':fidoRequest');
         $group->post('/fido', App\Controllers\AuthController::class . ':fidoHandle');
-    })->add(new Guest());
+    })->add(new Guest())->add(new BodyLimit());
     // Password
     $app->group('/password', static function (RouteCollectorProxy $group): void {
         $group->get('/reset', App\Controllers\PasswordController::class . ':reset');
         $group->post('/reset', App\Controllers\PasswordController::class . ':handleReset');
         $group->get('/token/{token}', App\Controllers\PasswordController::class . ':token');
         $group->post('/token', App\Controllers\PasswordController::class . ':handleToken');
-    })->add(new Guest());
+    })->add(new Guest())->add(new BodyLimit());
     // Admin
     $app->group('/admin', static function (RouteCollectorProxy $group): void {
         $group->get('', App\Controllers\AdminController::class . ':index');
@@ -313,7 +318,7 @@ return static function (Slim\App $app): void {
         $group->get('/invoice/{id:[0-9]+}/view', App\Controllers\Admin\InvoiceController::class . ':detail');
         $group->post('/invoice/{id:[0-9]+}/mark_paid', App\Controllers\Admin\InvoiceController::class . ':markPaid');
         $group->post('/invoice/ajax', App\Controllers\Admin\InvoiceController::class . ':ajax');
-    })->add(new Admin());
+    })->add(new Admin())->add(new SameOrigin());
     // WebAPI
     $app->group('/mod_mu', static function (RouteCollectorProxy $group): void {
         // 节点
