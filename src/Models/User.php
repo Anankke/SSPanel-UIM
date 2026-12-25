@@ -13,6 +13,7 @@ use Illuminate\Database\Query\Builder;
 use Ramsey\Uuid\Uuid;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function date;
+use function error_log;
 use function hash;
 use function round;
 use const PHP_EOL;
@@ -277,16 +278,16 @@ final class User extends Model
 
     public function unbindIM(): bool
     {
-        $this->im_type = ImType::None->value;
-        $this->im_value = '';
-
         if ($this->im_type === ImType::Telegram->value && Config::obtain('telegram_unbind_kick_member')) {
             try {
                 (new Telegram())->banGroupMember((int) $this->im_value);
-            } catch (TelegramSDKException) {
-                return false;
+            } catch (TelegramSDKException $e) {
+                error_log($e->getMessage());
             }
         }
+
+        $this->im_type = ImType::None->value;
+        $this->im_value = '';
 
         return $this->save();
     }

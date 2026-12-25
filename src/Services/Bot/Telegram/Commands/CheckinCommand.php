@@ -69,7 +69,7 @@ final class CheckinCommand extends Command
             $traffic = Reward::issueCheckinReward($user->id);
 
             if ($traffic === false) {
-                $msg = '你今天已经签到过了';
+                $msg = '暂时还不能签到';
             } else {
                 $msg = '获得了 ' . $traffic . 'MB 流量';
             }

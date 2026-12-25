@@ -10,6 +10,7 @@ use Illuminate\Database\Query\Builder;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function date;
+use function error_log;
 use function time;
 
 /**
@@ -68,7 +69,7 @@ final class LoginIp extends Model
                         '你的账号于 ' . date('Y-m-d H:i:s') . ' 通过 ' . $this->ip . ' 地址登录了用户面板',
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                    echo $e->getMessage();
+                    error_log($e->getMessage());
                 }
             }
 

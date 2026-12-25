@@ -54,7 +54,7 @@ final class Callback
     /**
      * 回调数据内容
      */
-    private ?string $callback_data;
+    private string $callback_data;
 
     /**
      * 消息会话 ID
@@ -88,7 +88,7 @@ final class Callback
         $this->chat_id = $callback->message->chat->id;
         $this->callback = $callback;
         $this->message_id = $callback->message->messageId;
-        $this->callback_data = $callback->data;
+        $this->callback_data = (string) $callback->data;
         $this->allow_edit_message = time() < $callback->message->date + 172800;
 
         if ($this->chat_id < 0 && Config::obtain('telegram_group_quiet')) {
@@ -201,17 +201,18 @@ final class Callback
      */
     public function userCallback(): void
     {
-        if ($this->user === null && $this->chat_id < 0) {
-            // 群组内提示
+        if ($this->user === null) {
             $this->answerCallbackQuery([
                 'text' => '你好，你尚未绑定账户，无法进行操作。',
                 'show_alert' => true,
             ]);
+
+            return;
         }
 
         $CallbackDataExplode = explode('|', $this->callback_data);
         $Operate = explode('.', $CallbackDataExplode[0]);
-        $op_1 = $Operate[1];
+        $op_1 = $Operate[1] ?? '';
 
         switch ($op_1) {
             case 'edit':
@@ -228,11 +229,13 @@ final class Callback
                 break;
             case 'checkin':
                 // 签到
-                if ((int) $Operate[2] !== $this->trigger_user['id']) {
+                if ((int) ($Operate[2] ?? 0) !== $this->trigger_user['id']) {
                     $this->answerCallbackQuery([
                         'text' => '你好，你无法操作他人的账户。',
                         'show_alert' => true,
                     ]);
+
+                    return;
                 }
                 $this->userCheckin();
                 break;
@@ -510,6 +513,8 @@ final class Callback
                 'text' => '无法在群组中进行该操作。',
                 'show_alert' => true,
             ]);
+
+            return;
         }
 
         $back = [
@@ -968,7 +973,7 @@ final class Callback
         $traffic = Reward::issueCheckinReward($this->user->id);
 
         if ($traffic === false) {
-            $msg = '你今天已经签到过了';
+            $msg = '暂时还不能签到';
         } else {
             $msg = '获得了 ' . $traffic . 'MB 流量';
         }

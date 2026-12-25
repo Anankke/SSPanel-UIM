@@ -35,7 +35,10 @@ final class CallbackController extends BaseController
      */
     public function telegram(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $token = $request->getQueryParam('token');
+        // Webhooks set by earlier versions have no such header until they are set again.
+        $token = $request->hasHeader('X-Telegram-Bot-Api-Secret-Token') ?
+            $request->getHeaderLine('X-Telegram-Bot-Api-Secret-Token') :
+            $request->getQueryParam('token');
         $bot_token = Config::obtain('telegram_token');
         $webhook_token = Config::obtain('telegram_webhook_token');
 

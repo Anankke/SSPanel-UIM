@@ -26,6 +26,7 @@ final class ImControllerTest extends TestCase
         TelegramApiSpy::$constructed = false;
         TelegramApiSpy::$constructorToken = null;
         TelegramApiSpy::$webhookUrl = null;
+        TelegramApiSpy::$webhookSecret = null;
 
         $this->database = new Manager();
         $this->database->addConnection([
@@ -117,10 +118,8 @@ final class ImControllerTest extends TestCase
 
         self::assertTrue(TelegramApiSpy::$constructed);
         self::assertSame('configured-bot-token', TelegramApiSpy::$constructorToken);
-        self::assertSame(
-            'https://example.com/callback/telegram?token=webhook-secret',
-            TelegramApiSpy::$webhookUrl,
-        );
+        self::assertSame('https://example.com/callback/telegram', TelegramApiSpy::$webhookUrl);
+        self::assertSame('webhook-secret', TelegramApiSpy::$webhookSecret);
         self::assertSame(1, $this->json($response)['ret']);
     }
 
@@ -158,6 +157,7 @@ final class TelegramApiSpy
     public static bool $constructed = false;
     public static mixed $constructorToken = null;
     public static ?string $webhookUrl = null;
+    public static ?string $webhookSecret = null;
 
     public function __construct(mixed $token)
     {
@@ -173,6 +173,7 @@ final class TelegramApiSpy
     public function setWebhook(array $params): void
     {
         self::$webhookUrl = $params['url'];
+        self::$webhookSecret = $params['secret_token'] ?? null;
     }
 
     public function getMe(): object

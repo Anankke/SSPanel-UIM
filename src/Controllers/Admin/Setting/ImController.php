@@ -6,6 +6,7 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
+use App\Services\Bot\Telegram\HttpClient;
 use App\Services\I18n;
 use App\Services\IM\Discord;
 use App\Services\IM\Slack;
@@ -124,12 +125,13 @@ final class ImController extends BaseController
                 ]);
             }
 
-            $webhook_url = $_ENV['baseUrl'] . '/callback/telegram?token=' . $webhook_token;
-
             try {
-                $telegram = new Api($request->getParam('bot_token'));
+                $telegram = new Api($request->getParam('bot_token'), false, new HttpClient());
                 $telegram->removeWebhook();
-                $telegram->setWebhook(['url' => $webhook_url]);
+                $telegram->setWebhook([
+                    'url' => $_ENV['baseUrl'] . '/callback/telegram',
+                    'secret_token' => $webhook_token,
+                ]);
 
                 return $response->withJson([
                     'ret' => 1,

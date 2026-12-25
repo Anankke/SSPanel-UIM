@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\IM;
 
 use App\Models\Config;
+use App\Services\Bot\Telegram\HttpClient;
 use Telegram\Bot\Api;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function str_replace;
@@ -19,7 +20,7 @@ final class Telegram extends Base
      */
     public function __construct()
     {
-        $this->bot = new Api(Config::obtain('telegram_token'));
+        $this->bot = new Api(Config::obtain('telegram_token'), false, new HttpClient());
     }
 
     /**
