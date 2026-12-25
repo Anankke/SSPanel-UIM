@@ -147,9 +147,15 @@ final class AnnController extends BaseController
      */
     public function edit(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $ann = (new Ann())->find($args['id']);
+
+        if ($ann === null) {
+            return $response->withRedirect('/admin/announcement');
+        }
+
         return $response->write(
             $this->view()
-                ->assign('ann', (new Ann())->find($args['id']))
+                ->assign('ann', $ann)
                 ->assign('update_field', self::$update_field)
                 ->fetch('admin/announcement/edit.tpl')
         );
