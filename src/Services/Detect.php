@@ -119,8 +119,7 @@ final class Detect
 
         foreach ($new_logs as $log) {
             // 分类各个用户的记录数量
-            $user_logs[$log->user_id] = 0;
-            $user_logs[$log->user_id]++;
+            $user_logs[$log->user_id] = ($user_logs[$log->user_id] ?? 0) + 1;
             $log->status = 1;
             $log->save();
         }

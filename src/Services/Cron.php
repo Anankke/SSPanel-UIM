@@ -432,6 +432,11 @@ final class Cron
             ->get();
 
         foreach ($orders as $order) {
+            if (! (new User())->where('id', $order->user_id)->exists()) {
+                echo "充值订单 #{$order->id} 的账户已不存在，没有入账。\n";
+                continue;
+            }
+
             $activated = DB::connection()->transaction(static function () use ($order): bool {
                 $locked_order = (new Order())->lockForUpdate()->find($order->id);
 

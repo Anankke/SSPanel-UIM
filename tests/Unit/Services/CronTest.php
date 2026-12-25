@@ -73,3 +73,18 @@ it('adds the stored value on top of the current database value', function () {
     expect(User::find($user->id)->transfer_enable)->toBe(500 + Tools::gbToB(1))
         ->and(Order::find($order->id)->status)->toBe('activated');
 });
+
+it('credits the other top-ups when the account of one is gone', function () {
+    $user = cronTestUser();
+    $orphan = cronTestOrder($user->id + 1000, 'topup', ['amount' => 5]);
+    $order = cronTestOrder($user->id, 'topup', ['amount' => 7]);
+
+    ob_start();
+    Cron::processTopupOrderActivation();
+    $output = ob_get_clean();
+
+    expect(Order::find($order->id)->status)->toBe('activated')
+        ->and(User::find($user->id)->money)->toBe(7.0)
+        ->and(Order::find($orphan->id)->status)->toBe('pending_activation')
+        ->and($output)->toContain('#' . $orphan->id);
+});

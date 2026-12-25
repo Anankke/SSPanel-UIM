@@ -82,13 +82,13 @@ it('adds the number of new detect logs to the user', function () {
 
     detectTestRun();
 
-    expect(User::find($user->id)->all_detect_number)->toBe(1)
+    expect(User::find($user->id)->all_detect_number)->toBe(3)
         ->and(DetectLog::where('user_id', $user->id)->where('status', 0)->count())->toBe(0)
         ->and(User::find($user->id)->is_banned)->toBe(0);
 });
 
 it('bans the user once the threshold is reached in one run', function () {
-    $_ENV['auto_detect_ban_number'] = 1;
+    $_ENV['auto_detect_ban_number'] = 2;
     $user = detectTestUser();
     detectTestLog($user->id);
     detectTestLog($user->id);
@@ -98,10 +98,20 @@ it('bans the user once the threshold is reached in one run', function () {
     $after = User::find($user->id);
     $banLog = DetectBanLog::where('user_id', $user->id)->first();
 
-    expect($after->all_detect_number)->toBe(1)
+    expect($after->all_detect_number)->toBe(2)
         ->and($after->is_banned)->toBe(1)
         ->and($after->banned_reason)->toBe('DetectBan')
         ->and($banLog)->not->toBeNull()
-        ->and((int) $banLog->all_detect_number)->toBe(1)
-        ->and((int) $banLog->detect_number)->toBe(1);
+        ->and((int) $banLog->all_detect_number)->toBe(2)
+        ->and((int) $banLog->detect_number)->toBe(2);
+});
+
+it('counts the logs of each user separately', function () {
+    [$first, $second] = [detectTestUser(), detectTestUser()];
+    array_map(detectTestLog(...), [$first->id, $second->id, $first->id]);
+
+    detectTestRun();
+
+    expect(User::find($first->id)->all_detect_number)->toBe(2)
+        ->and(User::find($second->id)->all_detect_number)->toBe(1);
 });
