@@ -169,7 +169,7 @@ final class FIDO
                 $publicKeyCredential->response,
                 $publicKeyCredentialRequestOptions,
                 Tools::getSiteDomain(),
-                $user->uuid,
+                $publicKeyCredentialSource_body->userHandle,
             );
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => $e->getMessage()];

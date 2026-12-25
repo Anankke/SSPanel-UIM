@@ -138,13 +138,18 @@ final class PasswordController extends BaseController
         }
         // reset password
         $hashPassword = Hash::passwordHash($password);
+        $forced_replacement = Config::obtain('enable_forced_replacement');
+
+        if ($forced_replacement) {
+            $user->renewConnection();
+        }
         $user->pass = $hashPassword;
 
         if (! $user->save()) {
             return ResponseHelper::error($response, '重置失败，请重试');
         }
 
-        if (Config::obtain('enable_forced_replacement')) {
+        if ($forced_replacement) {
             $user->removeLink();
         }
 

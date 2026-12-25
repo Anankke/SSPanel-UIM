@@ -10,6 +10,7 @@ use App\Services\IM\Telegram;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
+use Ramsey\Uuid\Uuid;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function date;
 use function hash;
@@ -228,6 +229,15 @@ final class User extends Model
     public function isNewUser(): bool
     {
         return ! (new Order())->where('user_id', $this->id)->exists();
+    }
+
+    /**
+     * 更换节点认的凭据，连接密码和 UUID 要一起换，各协议认的不是同一个
+     */
+    public function renewConnection(): void
+    {
+        $this->passwd = Tools::genRandomChar(16);
+        $this->uuid = Uuid::uuid4()->toString();
     }
 
     /**

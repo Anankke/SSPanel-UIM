@@ -385,6 +385,18 @@ describe('second factor of a login', function () {
             ->and(secondFactorIsLoggedIn($jar, $user))->toBeTrue();
     });
 
+    it('accepts a security key after the UUID of the user has changed', function () {
+        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+        secondFactorRegisterKey($user, $key, '/user/fido');
+        $user->uuid = Uuid::uuid4()->toString();
+        $user->save();
+
+        secondFactorPassword($jar, $user);
+        $options = secondFactorRequest($jar, 'GET', '/auth/fido')['json'];
+
+        expect(secondFactorRequest($jar, 'POST', '/auth/fido', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['msg'])->toBe('登录成功');
+    });
+
     it('treats a malformed cookie as none', function (string $value, string $name = 'mfa_login') {
         $jar = [$name => $value];
 
@@ -510,6 +522,16 @@ describe('registering a second factor', function () {
     it('keeps the secrets of two users apart', function () {
         [$alice, $bob] = [secondFactorUser(), secondFactorUser()];
         [$aliceJar, $bobJar] = [[], []];
+    it('works after the UUID of the user has changed', function () {
+        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+        secondFactorRegisterKey($user, $key, '/user/webauthn');
+        $user->uuid = Uuid::uuid4()->toString();
+        $user->save();
+        $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
+
+        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['msg'])->toBe('登录成功');
+    });
+
         secondFactorPassword($aliceJar, $alice);
         secondFactorPassword($bobJar, $bob);
         $aliceSecret = secondFactorRequest($aliceJar, 'GET', '/user/totp')['json']['token'];

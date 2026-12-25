@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Config;
+use App\Models\User;
 use App\Services\Cache;
 use App\Services\DB;
 use Tests\Fixtures\MailLab;
@@ -38,3 +39,26 @@ it('sends the reset link to the address on the account', function (string $writt
         ->and(array_map($redis->get(...), $links))->toBe([$address])
         ->and($this->lab->events($this->port))->toBe(['connection', "delivered {$address}"]);
 })->with(['example.com', 'EXAMPLE.com', 'exámple.com']);
+
+it('replaces the connection password and UUID together with the subscription link', function (bool $forced) {
+    Config::set('enable_forced_replacement', (int) $forced);
+    $user = paymentUser('0');
+    $user->passwd = bin2hex(random_bytes(8));
+    $user->save();
+    $token = bin2hex(random_bytes(32));
+    $redis = (new Cache())->initRedis();
+    $redis->setex('password_reset:' . $token, 60, $user->email);
+    $reset = fn (): array => json_decode((string) $this->post('/password/token', [
+        'token' => $token,
+        'password' => 'a new password',
+        'confirm_password' => 'a new password',
+    ])->getBody(), true);
+
+    expect($reset()['ret'])->toBe(1)
+        ->and($reset()['ret'])->toBe(0);
+
+    $after = User::find($user->id);
+
+    expect($after->passwd !== $user->passwd)->toBe($forced)
+        ->and($after->uuid !== $user->uuid)->toBe($forced);
+})->with(['replacement on' => true, 'replacement off' => false]);
