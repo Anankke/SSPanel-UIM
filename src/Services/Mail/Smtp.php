@@ -7,6 +7,7 @@ namespace App\Services\Mail;
 use App\Models\Config;
 use Exception;
 use PHPMailer\PHPMailer\PHPMailer;
+use function error_log;
 
 final class Smtp extends Base
 {
@@ -19,8 +20,10 @@ final class Smtp extends Base
     {
         $configs = Config::getClass('email');
 
-        $mail = new PHPMailer();
+        $mail = new PHPMailer(true);
         $mail->isSMTP();
+        $mail->Timeout = self::CONNECT_TIMEOUT;
+        $mail->setSMTPInstance(new SmtpConnection(self::TIMEOUT));
         $mail->Host = $configs['smtp_host'];
         $mail->Port = $configs['smtp_port'];
         $mail->SMTPAuth = ! ($configs['smtp_username'] === '' && $configs['smtp_password'] === '');
@@ -34,7 +37,11 @@ final class Smtp extends Base
         }
 
         if ($configs['smtp_bbc'] !== '') {
-            $mail->addBCC($configs['smtp_bbc']);
+            try {
+                $mail->addBCC($configs['smtp_bbc']);
+            } catch (Exception $e) {
+                error_log($e->getMessage());
+            }
         }
 
         $this->mail = $mail;

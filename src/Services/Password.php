@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Config;
+use App\Services\Mail\MailException;
 use App\Utils\Tools;
-use Psr\Http\Client\ClientExceptionInterface;
 use RedisException;
 
 final class Password
 {
     /**
-     * @throws ClientExceptionInterface
+     * @throws MailException
      * @throws RedisException
      */
     public static function sendResetEmail($email): void
@@ -31,7 +31,8 @@ final class Password
             'password_reset.tpl',
             [
                 'resetUrl' => $resetUrl,
-            ]
+            ],
+            'auth'
         );
     }
 }

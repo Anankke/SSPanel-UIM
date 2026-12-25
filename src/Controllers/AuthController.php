@@ -14,6 +14,7 @@ use App\Services\Captcha;
 use App\Services\Filter;
 use App\Services\IM\ImType;
 use App\Services\Mail;
+use App\Services\Mail\MailException;
 use App\Services\MFA\FIDO;
 use App\Services\MFA\PendingLogin;
 use App\Services\MFA\TOTP;
@@ -25,7 +26,6 @@ use App\Utils\Hash;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Exception;
-use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use Ramsey\Uuid\Uuid;
 use RedisException;
@@ -204,9 +204,10 @@ final class AuthController extends BaseController
                     [
                         'code' => $email_code,
                         'expire' => date('Y-m-d H:i:s', time() + Config::obtain('email_verify_code_ttl')),
-                    ]
+                    ],
+                    'auth'
                 );
-            } catch (Exception|ClientExceptionInterface) {
+            } catch (MailException) {
                 return ResponseHelper::error($response, '邮件发送失败，请联系网站管理员。');
             }
 

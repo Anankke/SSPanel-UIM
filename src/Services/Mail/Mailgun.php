@@ -6,6 +6,8 @@ namespace App\Services\Mail;
 
 use App\Models\Config;
 use Exception;
+use GuzzleHttp\Client;
+use Mailgun\HttpClient\HttpClientConfigurator;
 use Mailgun\Mailgun as MG;
 use Psr\Http\Client\ClientExceptionInterface;
 
@@ -19,7 +21,11 @@ final class Mailgun extends Base
     {
         $configs = Config::getClass('email');
 
-        $this->mg = MG::create($configs['mailgun_key']);
+        $this->mg = new MG(
+            (new HttpClientConfigurator())
+                ->setApiKey($configs['mailgun_key'])
+                ->setHttpClient(new Client(self::HTTP_OPTIONS))
+        );
         $this->domain = $configs['mailgun_domain'];
         $this->sender = $configs['mailgun_sender_name'] . ' <' . $configs['mailgun_sender'] . '>';
     }

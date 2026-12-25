@@ -8,16 +8,17 @@ use App\Models\Config;
 use App\Models\User;
 use App\Services\Cache;
 use App\Services\Captcha;
+use App\Services\Mail\MailException;
 use App\Services\Password;
 use App\Services\RateLimit;
 use App\Utils\Hash;
 use App\Utils\ResponseHelper;
-use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
+use function error_log;
 use function strlen;
 use function strtolower;
 
@@ -64,17 +65,20 @@ final class PasswordController extends BaseController
         }
 
         $user = (new User())->where('email', $email)->first();
-        $msg = '如果你的账户存在于我们的数据库中，那么重置密码的链接将会发送到你账户所对应的邮箱';
 
         if ($user !== null) {
             try {
                 Password::sendResetEmail($email);
-            } catch (ClientExceptionInterface|RedisException) {
-                $msg = '邮件发送失败';
+            } catch (MailException|RedisException $e) {
+                error_log($e->getMessage());
             }
         }
 
-        return ResponseHelper::success($response, $msg);
+        // Must not tell whether the address has an account.
+        return ResponseHelper::success(
+            $response,
+            '如果你的账户存在于我们的数据库中，那么重置密码的链接将会发送到你账户所对应的邮箱，如果长时间没有收到，请联系网站管理员'
+        );
     }
 
     /**
