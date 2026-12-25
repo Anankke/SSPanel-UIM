@@ -68,7 +68,7 @@ final class PasswordController extends BaseController
 
         if ($user !== null) {
             try {
-                Password::sendResetEmail($email);
+                Password::sendResetEmail($user->email);
             } catch (MailException|RedisException $e) {
                 error_log($e->getMessage());
             }

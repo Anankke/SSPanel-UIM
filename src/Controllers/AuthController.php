@@ -374,7 +374,7 @@ final class AuthController extends BaseController
             $email_verify_code = trim($this->antiXss->xss_clean($request->getParam('emailcode')));
             $email_verify = $redis->get('email_verify:' . $email_verify_code);
 
-            if (! $email_verify) {
+            if ($email_verify !== $email) {
                 return ResponseHelper::error($response, '你的邮箱验证码不正确');
             }
 
