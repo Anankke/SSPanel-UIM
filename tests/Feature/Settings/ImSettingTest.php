@@ -111,3 +111,9 @@ it('reads the active payment gateways as they were saved', function (array $gate
     'two gateways' => [['f2f', 'epay']],
     'none' => [[]],
 ]);
+
+it('reads the Slack channel ID as it was saved', function () {
+    Config::set('slack_channel_id', 'C0123ABCD');
+
+    expect(Config::obtain('slack_channel_id'))->toBe('C0123ABCD');
+});
