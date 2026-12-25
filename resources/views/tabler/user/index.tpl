@@ -193,6 +193,7 @@
                                 </p>
                             </div>
 
+                            {if $public_setting['display_clients']}
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 
@@ -211,14 +212,26 @@
                                 </button>
                             </div>
                             
-                            <div class="collapse mt-3" id="all-platforms">
+                            {/if}
+
+                            <div class="{if $public_setting['display_clients']}collapse {/if}mt-3" id="all-platforms">
+                                {if $public_setting['display_clients']}
                                 <div class="accordion" id="platform-accordion">
                                 </div>
-                                
+                                {/if}
+
                                 <div class="mt-3 p-3 bg-secondary-lt rounded">
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
                                     <div class="btn-group btn-group-sm flex-wrap">
+                                        {if !$public_setting['display_clients']}
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/clash">
+                                            Clash
+                                        </button>
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox">
+                                            sing-box
+                                        </button>
+                                        {/if}
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/json">
                                             JSON 格式
                                         </button>
@@ -280,7 +293,6 @@
                                         </div>
                                     </div>
                                 </div>
-                                
                             </div>
                         </div>
                     </div>
@@ -716,20 +728,22 @@
     }
     
     function initClientSelector() {
-        const os = detectOS();
-        document.getElementById('detected-os').textContent = os;
-        
-        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"];
+        const osEl = document.getElementById('detected-os');
         const recommendedContainer = document.getElementById('recommended-clients');
-        
+        const accordionContainer = document.getElementById('platform-accordion');
+
+        if (!osEl && !recommendedContainer && !accordionContainer) return;
+
+        const os = detectOS();
+        if (osEl) osEl.textContent = os;
+
+        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"] || [];
+
         if (recommendedContainer) {
             recommendations.forEach(function(client) {
-                const clientHtml = generateClientHtml(client, true);
-            recommendedContainer.insertAdjacentHTML('beforeend', clientHtml);
+                recommendedContainer.insertAdjacentHTML('beforeend', generateClientHtml(client, true));
             });
         }
-        
-        const accordionContainer = document.getElementById('platform-accordion');
         
         if (accordionContainer) {
             Object.keys(clientRecommendations).forEach(function(platform) {

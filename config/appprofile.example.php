@@ -200,6 +200,7 @@ $_ENV['SingBox_Config'] = [
             ],
             'auto_route' => true,
             'strict_route' => true,
+            'mtu' => 1400,
             'udp_timeout' => 60,
             //'stack' => 'mixed',
         ],
