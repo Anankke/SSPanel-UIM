@@ -1,3 +1,5 @@
+<script src="//{$config['jsdelivr_url']}/npm/jquery/dist/jquery.min.js"></script>
+
 <div class="card-inner">
     <h4>
         支付宝当面付
@@ -29,16 +31,15 @@
                 if (data.ret === 1) {
                     pid = data.pid;
                     paymentButton.remove();
-                    paymentButton.append('<div class="text-center"><p>支付宝扫描支付</p></div>');
+                    $('#smogate-qrcode')
+                        .before('<div class="text-center"><p>支付宝扫描支付</p></div>')
+                        .after('<div class="text-center my-3"><p>支付成功后请手动刷新页面</p></div>');
                     new QRCode("smogate-qrcode", {
                         render: "canvas",
                         width: 200,
                         height: 200,
                         text: encodeURI(data.qrcode)
                     });
-                    
-                    paymentButton.append('<div class="text-center my-3"><p>支付成功后请手动刷新页面</p></div>');
-                    paymentButton.attr('href', data.qrcode);
                 } else {
                     $('#fail-message').text(data.msg);
                     failDialog.show();

@@ -245,7 +245,7 @@ it('settles payments started through its own checkout', function (string $gatewa
     'EPay wxpay' => [Epay::class, ['type' => 'wxpay'], 'EPay WeChat'],
     'EPay qqpay' => [Epay::class, ['type' => 'qqpay'], 'EPay QQ'],
     'EPay epusdt' => [Epay::class, ['type' => 'epusdt'], 'EPay USDT'],
-    'EPay usdt' => [Epay::class, ['type' => 'usdt'], 'EPay Alipay'],
+    'EPay usdt' => [Epay::class, ['type' => 'usdt'], 'EPay USDT'],
     'PayPal' => [PayPal::class, [], 'PayPal'],
     'Smogate' => [Smogate::class, [], '支付宝在线充值'],
     'Stripe' => [Stripe::class, [], 'Stripe'],

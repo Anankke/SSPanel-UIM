@@ -21,7 +21,14 @@
                 }),
             })
                 .then((response) => response.json())
-                .then((order) => order.id);
+                .then((order) => {
+                    if (order.ret === 0) {
+                        document.getElementById('fail-message').textContent = order.msg;
+                        failDialog.show();
+                        throw new Error(order.msg);
+                    }
+                    return order.id;
+                });
         },
         onApprove() {
             window.setTimeout(location.href = '/user/invoice', {$config['jump_delay']});

@@ -106,7 +106,7 @@ final class BillingController extends BaseController
         Stripe::setApiKey($stripe_api_key);
 
         try {
-            WebhookEndpoint::create([
+            $endpoint = WebhookEndpoint::create([
                 'url' => $_ENV['baseUrl'] . '/payment/notify/stripe',
                 'enabled_events' => [
                     'payment_intent.succeeded',
@@ -119,9 +119,20 @@ final class BillingController extends BaseController
             ]);
         }
 
+        $data = ['stripe_endpoint_secret' => $endpoint->secret];
+
+        if (! Config::set('stripe_endpoint_secret', $endpoint->secret)) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => 'Stripe Webhook 已创建，但 Endpoint Secret 没有存下来，请点击「保存」重试',
+                'data' => $data,
+            ]);
+        }
+
         return $response->withJson([
             'ret' => 1,
             'msg' => '设置 Stripe Webhook 成功',
+            'data' => $data,
         ]);
     }
 

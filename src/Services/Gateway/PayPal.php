@@ -10,6 +10,7 @@ use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\Exchange;
 use App\Services\View;
+use DomainException;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
@@ -24,7 +25,7 @@ final class PayPal extends Base
 {
     protected array $gateway_config;
 
-    public function __construct()
+    public function __construct(private readonly Exchange $exchange = new Exchange())
     {
         $this->antiXss = new AntiXSS();
         $configs = Config::getClass('billing');
@@ -85,6 +86,24 @@ final class PayPal extends Base
             ]);
         }
 
+        try {
+            $exchange_amount = $this->exchange->exchange(
+                (float) $price,
+                'CNY',
+                Config::obtain('paypal_currency')
+            );
+        } catch (DomainException $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        } catch (GuzzleException|RedisException) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '汇率获取失败',
+            ]);
+        }
+
         $user = Auth::getUser();
         $pl = new Paylist();
         $pl->userid = $user->id;
@@ -94,19 +113,6 @@ final class PayPal extends Base
 
         $pl->gateway = self::_readableName();
         $pl->save();
-
-        try {
-            $exchange_amount = (new Exchange())->exchange(
-                (float) $price,
-                'CNY',
-                Config::obtain('paypal_currency')
-            );
-        } catch (GuzzleException|RedisException) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '汇率获取失败',
-            ]);
-        }
 
         $order_data = [
             'intent' => 'CAPTURE',

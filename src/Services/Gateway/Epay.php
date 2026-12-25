@@ -93,7 +93,7 @@ final class Epay extends Base
         $type_text = match ($type) {
             'qqpay' => 'QQ',
             'wxpay' => 'WeChat',
-            'epusdt' => 'USDT',
+            'usdt', 'epusdt' => 'USDT',
             default => 'Alipay',
         };
 
