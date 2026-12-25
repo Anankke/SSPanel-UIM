@@ -13,7 +13,8 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
 use function array_keys;
-use function strlen;
+use function mb_strlen;
+use function mb_substr;
 
 final class SysLogController extends BaseController
 {
@@ -104,8 +105,8 @@ final class SysLogController extends BaseController
         foreach ($syslogs as $log) {
             $log->op =
                 '<a class="btn btn-primary" href="/admin/syslog/' . $log->id . '/view">查看</a>';
-            $log->message = strlen($log->message) > 25 ?
-                substr($log->message, 0, 25) . '...' : $log->message;
+            $log->message = mb_strlen($log->message, 'UTF-8') > 25 ?
+                mb_substr($log->message, 0, 25, 'UTF-8') . '...' : $log->message;
             $log->level = $log->level();
             $log->channel = $log->channel();
             $log->datetime = Tools::toDateTime($log->datetime);
