@@ -20,7 +20,6 @@ use Slim\Http\ServerRequest;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function in_array;
 use function strip_tags;
-use function strlen;
 use function time;
 use const PHP_EOL;
 
