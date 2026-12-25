@@ -14,14 +14,15 @@ describe('Hash::cookieHash', function () {
     it('generates consistent hash for cookie authentication', function () {
         $_ENV['key'] = 'cookie_key';
         $passHash = 'password';
+        $uid = 69;
         $expire_in = 69420;
         
-        $result = Hash::cookieHash($passHash, $expire_in);
+        $result = Hash::cookieHash($passHash, $uid, $expire_in);
         
         expect($result)
             ->toBeString()
             ->and(strlen($result))->toBe(45)
-            ->and($result)->toBe('e91053c4a7d6cc7fa5eb900b1ad96df484483ceace12a');
+            ->and($result)->toBe('f4ab3f22433765c74ff10a002d759b28417d5639125a9');
     });
 });
 

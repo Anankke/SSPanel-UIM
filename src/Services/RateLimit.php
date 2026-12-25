@@ -12,6 +12,9 @@ use Redis;
 
 final class RateLimit
 {
+    private const LOGIN_PREFIX = 'sspanel_login:';
+    private const LOGIN_INTERVAL = 600;
+
     private Redis $redis;
 
     public function __construct()
@@ -35,6 +38,7 @@ final class RateLimit
             'email_request_ip' => $this->getEmailIpLimiter(),
             'email_request_address' => $this->getEmailAddressLimiter(),
             'ticket' => $this->getTicketLimiter(),
+            'login' => $this->getLoginLimiter(),
             default => null,
         };
 
@@ -49,6 +53,11 @@ final class RateLimit
         }
 
         return true;
+    }
+
+    public function forgetLoginAttempts(string $value): void
+    {
+        $this->redis->del(self::LOGIN_PREFIX . $value . ':' . self::LOGIN_INTERVAL);
     }
 
     public function getSubIpLimiter(): RedisRateLimiter
@@ -166,5 +175,10 @@ final class RateLimit
             $this->redis,
             'sspanel_ticket:'
         );
+    }
+
+    public function getLoginLimiter(): RedisRateLimiter
+    {
+        return new RedisRateLimiter(Rate::custom(10, self::LOGIN_INTERVAL), $this->redis, self::LOGIN_PREFIX);
     }
 }

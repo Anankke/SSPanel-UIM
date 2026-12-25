@@ -34,6 +34,7 @@ use Slim\Http\ServerRequest;
 use function array_rand;
 use function date;
 use function explode;
+use function hash;
 use function is_string;
 use function strlen;
 use function strtolower;
@@ -44,6 +45,8 @@ final class AuthController extends BaseController
 {
     private const MFA_COOKIE = 'mfa_login';
     private const WEBAUTHN_COOKIE = 'webauthn_login';
+
+    private static string $too_many_logins_msg = '登录失败次数过多，请十分钟后再试';
 
     /**
      * @throws Exception
@@ -77,6 +80,13 @@ final class AuthController extends BaseController
         $redir = $this->antiXss->xss_clean(Cookie::get('redir')) ?: '/user';
         $user = (new User())->where('email', $email)->first();
         $loginIp = new LoginIp();
+
+        if (! self::takeLoginAttempt($user->id ?? hash('sha256', $email))) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => self::$too_many_logins_msg,
+            ]);
+        }
 
         if ($user === null) {
             $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 1);
@@ -115,6 +125,7 @@ final class AuthController extends BaseController
 
         $time = $rememberMe ? 86400 * ($_ENV['rememberMeDuration'] ?? 7) : 3600; // Cookie 过期时间
 
+        self::forgetLoginAttempts($user->id);
         Auth::login($user->id, $time);
         // 记录登录成功
         $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
@@ -463,6 +474,11 @@ final class AuthController extends BaseController
         $token = Cookie::getToken(self::MFA_COOKIE);
         $login = PendingLogin::find($token);
         $user = $login === null ? null : (new User())->where('id', $login['userid'])->first();
+
+        if ($user !== null && ! self::takeLoginAttempt($user->id)) {
+            return $response->withJson(['ret' => 0, 'msg' => self::$too_many_logins_msg]);
+        }
+
         $attemptsLeft = $user === null ? null : PendingLogin::takeAttempt($token);
         if ($attemptsLeft === null) {
             return $this->loginExpired($response);
@@ -480,6 +496,7 @@ final class AuthController extends BaseController
             return $this->loginExpired($response);
         }
         Cookie::forget(self::MFA_COOKIE);
+        self::forgetLoginAttempts($user->id);
         $time = $login['remember_me'] ? 86400 * ($_ENV['rememberMeDuration'] ?? 7) : 3600;
         Auth::login($user->id, $time);
         (new LoginIp())->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
@@ -488,6 +505,20 @@ final class AuthController extends BaseController
         return $response
             ->withHeader('HX-Redirect', $login['redir'])
             ->withJson(['ret' => 1, 'msg' => '登录成功', 'redir' => $login['redir']]);
+    }
+
+    /**
+     * Counts passwords and second factors together.
+     */
+    private static function takeLoginAttempt(int|string $account): bool
+    {
+        return ! $_ENV['enable_rate_limit'] ||
+            (new RateLimit())->checkRateLimit('login', $account . '|' . $_SERVER['REMOTE_ADDR']);
+    }
+
+    private static function forgetLoginAttempts(int $account): void
+    {
+        (new RateLimit())->forgetLoginAttempts($account . '|' . $_SERVER['REMOTE_ADDR']);
     }
 
     private function loginExpired(Response $response): ResponseInterface

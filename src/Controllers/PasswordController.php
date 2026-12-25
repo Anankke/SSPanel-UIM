@@ -121,8 +121,7 @@ final class PasswordController extends BaseController
         $redis = (new Cache())->initRedis();
 
         try {
-            $email = $redis->get('password_reset:' . $token);
-            $redis->del('password_reset:' . $token);
+            [$email] = $redis->multi()->get('password_reset:' . $token)->del('password_reset:' . $token)->exec();
         } catch (RedisException) {
             return ResponseHelper::error($response, '链接无效');
         }
@@ -138,12 +137,12 @@ final class PasswordController extends BaseController
         }
         // reset password
         $hashPassword = Hash::passwordHash($password);
+        $user->pass = $hashPassword;
         $forced_replacement = Config::obtain('enable_forced_replacement');
 
         if ($forced_replacement) {
             $user->renewConnection();
         }
-        $user->pass = $hashPassword;
 
         if (! $user->save()) {
             return ResponseHelper::error($response, '重置失败，请重试');

@@ -434,6 +434,71 @@ describe('second factor of a login', function () {
     });
 });
 
+describe('failed logins', function () {
+    $wrong = static fn (User $user): array => ['email' => $user->email, 'password' => 'wrong', 'remember_me' => 'false'];
+
+    it('close the account to the address after ten of them', function () use ($wrong) {
+        [$user, $other, $jar] = [secondFactorUser(), secondFactorUser(), []];
+
+        for ($i = 1; $i <= 10; $i++) {
+            expect(secondFactorRequest($jar, 'POST', '/auth/login', $wrong($user))['json']['msg'])->toBe('邮箱或者密码错误');
+        }
+
+        $eleventh = secondFactorPassword($jar, $user);
+
+        expect($eleventh['redirect'])->toBeNull()
+            ->and($eleventh['json']['ret'])->toBe(0)
+            ->and(secondFactorPassword($jar, $other)['redirect'])->toBe('/user');
+    });
+
+    it('do not tell whether the address has an account', function () use ($wrong) {
+        [$user, $jar] = [secondFactorUser(), []];
+        $nobody = clone $user;
+        $nobody->email = 'secondfactor' . bin2hex(random_bytes(6)) . '@example.invalid';
+        $answers = static fn (User $who): array => array_map(
+            static fn (): string => secondFactorRequest($jar, 'POST', '/auth/login', $wrong($who))['json']['msg'],
+            range(1, 11)
+        );
+
+        expect($answers($nobody))->toBe($answers($user));
+    });
+
+    it('count wrong codes too', function () {
+        [$user, $jar] = [secondFactorUser(), []];
+        $secret = secondFactorTotp($user);
+
+        for ($i = 1; $i <= 2; $i++) {
+            secondFactorPassword($jar, $user);
+
+            for ($j = 1; $j <= 4; $j++) {
+                secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorWrongCode($secret)]);
+            }
+        }
+
+        $response = secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
+
+        expect($response['json']['ret'])->toBe(0)
+            ->and(secondFactorIsLoggedIn($jar, $user))->toBeFalse();
+    });
+
+    it('are forgotten after a login', function () use ($wrong) {
+        [$user, $plain] = [secondFactorUser(), secondFactorUser()];
+        $secret = secondFactorTotp($user);
+
+        for ($i = 1; $i <= 12; $i++) {
+            $jar = [];
+            secondFactorRequest($jar, 'POST', '/auth/login', $wrong($plain));
+            expect(secondFactorPassword($jar, $plain)['redirect'])->toBe('/user');
+        }
+
+        for ($i = 1; $i <= 6; $i++) {
+            $jar = [];
+            secondFactorPassword($jar, $user);
+            expect(secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)])['json']['ret'])->toBe(1);
+        }
+    });
+});
+
 describe('passkey login', function () {
     it('keeps the challenges of two visitors apart and uses each once', function () {
         [$alice, $bob] = [secondFactorUser(), secondFactorUser()];
@@ -455,6 +520,16 @@ describe('passkey login', function () {
             ->and(secondFactorIsLoggedIn($aliceJar, $alice))->toBeTrue()
             ->and(secondFactorIsLoggedIn($bobJar, $bob))->toBeTrue()
             ->and(secondFactorRequest($before, 'POST', '/auth/webauthn', $answer)['json'])->toBe(['ret' => 0, 'msg' => '验证请求已过期，请重试']);
+    });
+
+    it('works after the UUID of the user has changed', function () {
+        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+        secondFactorRegisterKey($user, $key, '/user/webauthn');
+        $user->uuid = Uuid::uuid4()->toString();
+        $user->save();
+        $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
+
+        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['msg'])->toBe('登录成功');
     });
 
     it('explains a missing challenge', function (array $jar) {
@@ -522,16 +597,6 @@ describe('registering a second factor', function () {
     it('keeps the secrets of two users apart', function () {
         [$alice, $bob] = [secondFactorUser(), secondFactorUser()];
         [$aliceJar, $bobJar] = [[], []];
-    it('works after the UUID of the user has changed', function () {
-        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
-        secondFactorRegisterKey($user, $key, '/user/webauthn');
-        $user->uuid = Uuid::uuid4()->toString();
-        $user->save();
-        $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
-
-        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['msg'])->toBe('登录成功');
-    });
-
         secondFactorPassword($aliceJar, $alice);
         secondFactorPassword($bobJar, $bob);
         $aliceSecret = secondFactorRequest($aliceJar, 'GET', '/user/totp')['json']['token'];
