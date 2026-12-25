@@ -16,6 +16,7 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
 use function json_decode;
+use function mb_trim;
 use function trim;
 
 final class Cryptomus extends Base
@@ -189,7 +190,7 @@ final class Cryptomus extends Base
      */
     private function hashEqual($data): bool
     {
-        $paymentKey = trim($this->cryptomus['cryptomus_api_key']);
+        $paymentKey = mb_trim($this->cryptomus['cryptomus_api_key']);
 
         if (! $paymentKey) {
             return false;

@@ -170,6 +170,29 @@ final class CallbackControllerTest extends TestCase
         self::assertSame(204, $response->getStatusCode());
     }
 
+    public static function headerTokens(): iterable
+    {
+        yield 'match' => ['webhook-secret', [], true];
+        yield 'mismatch' => ['wrong-secret', [], false];
+        yield 'mismatch beside a match in the query' => ['wrong-secret', ['token' => 'webhook-secret'], false];
+    }
+
+    #[DataProvider('headerTokens')]
+    public function testTelegramReadsTheWebhookTokenFromTheHeader(string $token, array $query, bool $dispatched): void
+    {
+        $this->setConfig('telegram_token', 'configured-bot-token');
+        $this->setConfig('telegram_webhook_token', 'webhook-secret');
+
+        $response = $this->controller()->telegram(
+            $this->requestWithQueryParams($query)->withHeader('X-Telegram-Bot-Api-Secret-Token', $token),
+            $this->response(),
+            [],
+        );
+
+        self::assertSame($dispatched, TelegramProcessSpy::$called);
+        self::assertSame($dispatched ? 204 : 400, $response->getStatusCode());
+    }
+
     private function setConfig(string $item, string $value, string $type = 'string'): void
     {
         Config::query()->create([

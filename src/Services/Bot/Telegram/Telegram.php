@@ -17,7 +17,7 @@ final class Telegram
      */
     public static function process(RequestInterface $request): void
     {
-        $bot = new Api(Config::obtain('telegram_token'));
+        $bot = new Api(Config::obtain('telegram_token'), false, new HttpClient());
 
         $bot->addCommands([
             new Commands\MyCommand(),

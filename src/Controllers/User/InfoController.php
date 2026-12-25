@@ -17,7 +17,6 @@ use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
-use Ramsey\Uuid\Uuid;
 use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
@@ -86,7 +85,7 @@ final class InfoController extends BaseController
             $email_verify_code = $request->getParam('emailcode');
             $email_verify = $redis->get('email_verify:' . $email_verify_code);
 
-            if (! $email_verify) {
+            if ($email_verify !== strtolower($new_email)) {
                 return ResponseHelper::error($response, '你的邮箱验证码不正确');
             }
 
@@ -180,8 +179,7 @@ final class InfoController extends BaseController
     public function resetPasswd(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $user = $this->user;
-        $user->passwd = Tools::genRandomChar(16);
-        $user->uuid = Uuid::uuid4();
+        $user->renewConnection();
 
         if (! $user->save()) {
             return ResponseHelper::error($response, '重置失败');
@@ -215,11 +213,11 @@ final class InfoController extends BaseController
         $method = strtolower($this->antiXss->xss_clean($request->getParam('method')));
 
         if ($method === '') {
-            ResponseHelper::error($response, '非法输入');
+            return ResponseHelper::error($response, '非法输入');
         }
 
         if (! Tools::isParamValidate('method', $method)) {
-            ResponseHelper::error($response, '加密无效');
+            return ResponseHelper::error($response, '加密无效');
         }
 
         $user->method = $method;
@@ -281,6 +279,10 @@ final class InfoController extends BaseController
 
         if ($theme === '') {
             return ResponseHelper::error($response, '主题不能为空');
+        }
+
+        if (! in_array($theme, Tools::getDir(BASE_PATH . '/resources/views'), true)) {
+            return ResponseHelper::error($response, '主题不存在');
         }
 
         $user->theme = $theme;

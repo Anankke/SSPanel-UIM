@@ -3,7 +3,7 @@
     <script>
         function refreshCaptcha() {
             if (window.turnstile) {
-                turnstile.render('#turnstile');
+                turnstile.reset();
             }
         }
     </script>
@@ -11,6 +11,7 @@
 {if $public_setting['captcha_provider'] === 'geetest'}
     <script src="https://static.geetest.com/v4/gt4.js"></script>
     <script>
+        let geetest_captcha = null;
         let geetest_result = '';
         initGeetest4({
             captchaId: {$captcha['geetest_id']|js nofilter},
@@ -18,6 +19,7 @@
             language: "zho",
             riskType: 'slide'
         }, function (geetest) {
+            geetest_captcha = geetest;
             geetest.appendTo("#geetest");
             geetest.onSuccess(function () {
                 geetest_result = geetest.getValidate();
@@ -25,8 +27,9 @@
         });
 
         function refreshCaptcha() {
-            if (window.geetest) {
-                geetest.reset();
+            if (geetest_captcha) {
+                geetest_captcha.reset();
+                geetest_result = '';
             }
         }
     </script>
@@ -59,8 +62,14 @@
 {/if}
 <script>
     htmx.on("htmx:afterRequest", function (evt) {
+        if (evt.detail.xhr.getResponseHeader('HX-Refresh') === 'true' ||
+            evt.detail.xhr.getResponseHeader('HX-Redirect') !== null)
+        {
+            return;
+        }
+
         let res = JSON.parse(evt.detail.xhr.response);
-        if (res.ret === 0) {
+        if (res.ret === 0 && evt.detail.requestConfig.formData.has({$public_setting['captcha_provider']|js nofilter})) {
             refreshCaptcha();
         }
     });

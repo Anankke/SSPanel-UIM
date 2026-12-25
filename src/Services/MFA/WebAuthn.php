@@ -39,6 +39,8 @@ use Webauthn\PublicKeyCredentialUserEntity;
 
 final class WebAuthn
 {
+    public const CHALLENGE_TTL = 300;
+
     public static int $timeout = 30_000;
 
     public static function registerRequest(User $user): array
@@ -63,7 +65,7 @@ final class WebAuthn
                 );
             $serializer = self::getSerializer();
             $jsonObject = $serializer->serialize($publicKeyCredentialCreationOptions, 'json');
-            $redis->setex('webauthn_register_' . session_id(), 300, $jsonObject);
+            $redis->setex('webauthn_register_' . $user->id, self::CHALLENGE_TTL, $jsonObject);
             return json_decode($jsonObject, true);
         } catch (Exception $e) {
             return [
@@ -115,14 +117,14 @@ final class WebAuthn
         return $factory->create();
     }
 
-    public static function assertRequest(): array
+    public static function assertRequest(string $token): array
     {
         try {
             $publicKeyCredentialRequestOptions = self::getPublicKeyCredentialRequestOptions();
             $serializer = self::getSerializer();
             $jsonObject = $serializer->serialize($publicKeyCredentialRequestOptions, 'json');
             $redis = (new Cache())->initRedis();
-            $redis->setex('webauthn_assertion_' . session_id(), 300, $jsonObject);
+            $redis->setex('webauthn_assertion_' . $token, self::CHALLENGE_TTL, $jsonObject);
             return json_decode($jsonObject, true);
         } catch (Exception $e) {
             return [
@@ -142,10 +144,18 @@ final class WebAuthn
         );
     }
 
-    public static function assertHandle(array $data): array
+    public static function assertHandle(?string $token, array $data): array
     {
+        $requestOptions = $token === null ? false : self::takeRequestOptions($token);
+        if ($requestOptions === false) {
+            return ['ret' => 0, 'msg' => '验证请求已过期，请重试'];
+        }
         $serializer = self::getSerializer();
-        $publicKeyCredential = $serializer->deserialize(json_encode($data), PublicKeyCredential::class, 'json');
+        try {
+            $publicKeyCredential = $serializer->deserialize(json_encode($data), PublicKeyCredential::class, 'json');
+        } catch (Exception $e) {
+            return ['ret' => 0, 'msg' => $e->getMessage()];
+        }
         if (! $publicKeyCredential->response instanceof AuthenticatorAssertionResponse) {
             return ['ret' => 0, 'msg' => '验证失败'];
         }
@@ -160,10 +170,9 @@ final class WebAuthn
         if ($user === null) {
             return ['ret' => 0, 'msg' => '用户不存在'];
         }
-        $redis = (new Cache())->initRedis();
         try {
             $publicKeyCredentialRequestOptions = $serializer->deserialize(
-                $redis->get('webauthn_assertion_' . session_id()),
+                $requestOptions,
                 PublicKeyCredentialRequestOptions::class,
                 'json'
             );
@@ -174,7 +183,7 @@ final class WebAuthn
                 $publicKeyCredential->response,
                 $publicKeyCredentialRequestOptions,
                 Tools::getSiteDomain(),
-                $user->uuid,
+                $publicKeyCredentialSource_body->userHandle,
             );
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => $e->getMessage()];
@@ -182,7 +191,6 @@ final class WebAuthn
         $publicKeyCredentialSource->body = $serializer->serialize($result, 'json');
         $publicKeyCredentialSource->used_at = date('Y-m-d H:i:s');
         $publicKeyCredentialSource->save();
-        $redis->del('webauthn_assertion_' . session_id());
         return ['ret' => 1, 'msg' => '验证成功', 'user' => $user];
     }
 
@@ -212,8 +220,12 @@ final class WebAuthn
                 return ['ret' => 0, 'msg' => '密钥类型错误'];
             }
             $redis = (new Cache())->initRedis();
+            $creationOptions = $redis->get('webauthn_register_' . $user->id);
+            if ($creationOptions === false) {
+                return ['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试'];
+            }
             $publicKeyCredentialCreationOptions = $serializer->deserialize(
-                $redis->get('webauthn_register_' . session_id()),
+                $creationOptions,
                 PublicKeyCredentialCreationOptions::class,
                 'json'
             );
@@ -240,7 +252,7 @@ final class WebAuthn
             $webauthn->name = $data['name'] === '' ? null : $data['name'];
             $webauthn->type = 'passkey';
             $webauthn->save();
-            $redis->del('webauthn_register_' . session_id());
+            $redis->del('webauthn_register_' . $user->id);
             return ['ret' => 1, 'msg' => '注册成功'];
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => '请求失败: ' . $e->getMessage()];
@@ -254,5 +266,12 @@ final class WebAuthn
         return AuthenticatorAttestationResponseValidator::create(
             ceremonyStepManager: $creationCSM
         );
+    }
+
+    private static function takeRequestOptions(string $token): string|false
+    {
+        $key = 'webauthn_assertion_' . $token;
+
+        return (new Cache())->initRedis()->multi()->get($key)->del($key)->exec()[0];
     }
 }

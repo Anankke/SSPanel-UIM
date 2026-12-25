@@ -15,17 +15,27 @@ use App\Models\OnlineLog;
 use App\Models\Order;
 use App\Models\Paylist;
 use App\Models\SubscribeLog;
+use App\Models\SysLog;
 use App\Models\User;
+use App\Services\Mail\MailException;
 use App\Utils\Tools;
 use DateTime;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
-use function array_map;
+use function array_chunk;
+use function array_diff_key;
+use function array_keys;
+use function array_push;
+use function array_values;
+use function count;
 use function date;
+use function implode;
 use function in_array;
 use function json_decode;
+use function json_encode;
+use function microtime;
 use function str_replace;
 use function strtotime;
 use function time;
@@ -33,6 +43,13 @@ use const PHP_EOL;
 
 final class Cron
 {
+    // A round of the queue ends after this many failures, or seconds lost on them, without a mail sent in between.
+    private const EMAIL_FAILURES_IN_A_ROW = 20;
+    private const EMAIL_SECONDS_LOST = 30;
+    // In seconds, doubled on every retry. The grace is for cron runs that start a bit early.
+    private const EMAIL_RETRY_AFTER = 300;
+    private const EMAIL_RETRY_GRACE = 60;
+
     public static function cleanDb(): void
     {
         (new SubscribeLog())->where(
@@ -46,7 +63,6 @@ final class Cron
             date('Y-m-d', time() - 86400 * Config::obtain('traffic_log_retention_days'))
         )->delete();
         (new DetectLog())->where('datetime', '<', time() - 86400 * 3)->delete();
-        (new EmailQueue())->where('time', '<', time() - 86400)->delete();
         (new OnlineLog())->where('last_time', '<', time() - 86400)->delete();
 
         echo Tools::toDateTime(time()) . ' 数据库清理完成' . PHP_EOL;
@@ -184,53 +200,97 @@ final class Cron
 
     public static function processEmailQueue(): void
     {
-        if ((new EmailQueue())->count() === 0) {
-            echo Tools::toDateTime(time()) . ' 邮件队列为空' . PHP_EOL;
-        } else {
-            //记录当前时间戳
-            $timestamp = time();
-            //邮件队列处理
-            while (true) {
-                if (time() - $timestamp > 299) {
-                    echo Tools::toDateTime(time()) . '邮件队列处理超时，已跳过' . PHP_EOL;
-                    break;
-                }
+        self::dropExpiredEmails();
 
-                DB::beginTransaction();
-                $email_queues_raw = DB::select('SELECT * FROM email_queue LIMIT 1 FOR UPDATE SKIP LOCKED');
+        // From the start of the cron run, so that slow jobs before the queue do not delay a retry.
+        $run = (int) $_SERVER['REQUEST_TIME'];
+        $ids = (new EmailQueue())->whereRaw("COALESCE(CAST(JSON_EXTRACT(`array`, '$._retry.due') AS UNSIGNED), 0) <= ?", [$run])
+            ->orderBy('id')
+            ->pluck('id')
+            ->all();
 
-                if (count($email_queues_raw) === 0) {
-                    DB::commit();
-                    break;
-                }
+        if ($ids === []) {
+            echo Tools::toDateTime(time()) . ' 邮件队列里没有要发的邮件' . PHP_EOL;
+            return;
+        }
 
-                $email_queues = array_map(static function ($value) {
-                    return (array) $value;
-                }, $email_queues_raw);
-                $email_queue = $email_queues[0];
-                echo '发送邮件至 ' . $email_queue['to_email'] . PHP_EOL;
-                DB::delete('DELETE FROM email_queue WHERE id = ?', [$email_queue['id']]);
+        $timestamp = time();
+        $malformed = [];
+        $failed = 0;
+        $reason = '';
+        $failed_in_a_row = 0;
+        $seconds_lost = 0;
 
-                if (Tools::isEmail($email_queue['to_email'])) {
-                    try {
-                        Mail::send(
-                            $email_queue['to_email'],
-                            $email_queue['subject'],
-                            $email_queue['template'],
-                            json_decode($email_queue['array'])
-                        );
-                    } catch (Exception|ClientExceptionInterface $e) {
-                        echo $e->getMessage();
-                    }
-                } else {
-                    echo $email_queue['to_email'] . ' 邮箱格式错误，已跳过' . PHP_EOL;
-                }
-
-                DB::commit();
+        foreach ($ids as $id) {
+            if (time() - $timestamp > 299) {
+                echo Tools::toDateTime(time()) . '邮件队列处理超时，已跳过' . PHP_EOL;
+                break;
             }
 
-            echo Tools::toDateTime(time()) . ' 邮件队列处理完成' . PHP_EOL;
+            if ($failed_in_a_row >= self::EMAIL_FAILURES_IN_A_ROW || $seconds_lost >= self::EMAIL_SECONDS_LOST) {
+                echo Tools::toDateTime(time()) . ' 邮件接连发送失败，剩下的留到下一轮' . PHP_EOL;
+                break;
+            }
+
+            DB::beginTransaction();
+            $email_queues = DB::select('SELECT * FROM email_queue WHERE id = ? FOR UPDATE SKIP LOCKED', [$id]);
+
+            if ($email_queues === []) {
+                DB::commit();
+                continue;
+            }
+
+            $email_queue = (array) $email_queues[0];
+            $array = (object) json_decode($email_queue['array']);
+            $tries = $array->_retry->tries ?? 0;
+            unset($array->_retry);
+            echo '发送邮件至 ' . $email_queue['to_email'] . PHP_EOL;
+
+            if (Tools::isEmail($email_queue['to_email'])) {
+                $started = microtime(true);
+
+                try {
+                    Mail::send(
+                        $email_queue['to_email'],
+                        $email_queue['subject'],
+                        $email_queue['template'],
+                        $array,
+                        null
+                    );
+                    $failed_in_a_row = 0;
+                    $seconds_lost = 0;
+                } catch (MailException $e) {
+                    echo $e->getMessage() . PHP_EOL;
+                    $failed++;
+                    $failed_in_a_row++;
+                    $seconds_lost += microtime(true) - $started;
+                    $reason = $email_queue['to_email'] . ': ' . $e->getMessage();
+                    $array->_retry = [
+                        'tries' => $tries + 1,
+                        'due' => $run + self::EMAIL_RETRY_AFTER * 2 ** $tries - self::EMAIL_RETRY_GRACE,
+                    ];
+                    $email_queue['array'] = json_encode($array);
+                    // To the back of the queue, so that failing mails do not hold up the others.
+                    (new EmailQueue())->insert(array_diff_key($email_queue, ['id' => null]));
+                }
+            } else {
+                echo $email_queue['to_email'] . ' 邮箱格式错误，已跳过' . PHP_EOL;
+                $malformed[] = $email_queue['to_email'];
+            }
+
+            DB::delete('DELETE FROM email_queue WHERE id = ?', [$id]);
+            DB::commit();
         }
+
+        if ($malformed !== []) {
+            Mail::log('cron', '邮件队列丢弃了 ' . count($malformed) . ' 封地址格式不对的信: ' . implode(', ', $malformed));
+        }
+
+        if ($failed > 0) {
+            self::logEmailFailure("这一轮 {$failed} 封，最近一封 {$reason}");
+        }
+
+        echo Tools::toDateTime(time()) . ' 邮件队列处理完成' . PHP_EOL;
     }
 
     public static function processTabpOrderActivation(): void
@@ -372,6 +432,11 @@ final class Cron
             ->get();
 
         foreach ($orders as $order) {
+            if (! (new User())->where('id', $order->user_id)->exists()) {
+                echo "充值订单 #{$order->id} 的账户已不存在，没有入账。\n";
+                continue;
+            }
+
             $activated = DB::connection()->transaction(static function () use ($order): bool {
                 $locked_order = (new Order())->lockForUpdate()->find($order->id);
 
@@ -690,5 +755,36 @@ final class Cron
         }
 
         echo Tools::toDateTime(time()) . ' 更新节点 IP 完成' . PHP_EOL;
+    }
+
+    private static function dropExpiredEmails(): void
+    {
+        $expired = (new EmailQueue())->where('time', '<', time() - 86400)->pluck('id')->all();
+        $dropped = [];
+
+        foreach (array_chunk($expired, 1000) as $ids) {
+            DB::beginTransaction();
+            $emails = (new EmailQueue())->whereIn('id', $ids)->lock('FOR UPDATE SKIP LOCKED')->pluck('to_email', 'id')->all();
+            (new EmailQueue())->whereIn('id', array_keys($emails))->delete();
+            DB::commit();
+            array_push($dropped, ...array_values($emails));
+        }
+
+        if ($dropped !== []) {
+            Mail::log('cron', '邮件队列丢弃了 ' . count($dropped) . ' 封 24 小时没发出去的信: ' . implode(', ', $dropped));
+        }
+    }
+
+    private static function logEmailFailure(string $detail): void
+    {
+        $title = '邮件队列有信没发出去，会再试，满 24 小时丢弃。';
+        $logged = (new SysLog())->where('channel', 'cron')
+            ->where('message', 'LIKE', $title . '%')
+            ->where('datetime', '>', time() - 3600)
+            ->exists();
+
+        if (! $logged) {
+            Mail::log('cron', $title . $detail);
+        }
     }
 }

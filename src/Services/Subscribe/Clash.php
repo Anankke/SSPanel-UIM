@@ -7,8 +7,10 @@ namespace App\Services\Subscribe;
 use App\Services\Subscribe;
 use App\Utils\Tools;
 use function array_merge;
+use function hash_hmac;
 use function is_array;
 use function json_decode;
+use function substr;
 use function yaml_emit;
 use const YAML_UTF8_ENCODING;
 
@@ -21,6 +23,10 @@ final class Clash extends Base
         $clash_group_indexes = $_ENV['Clash_Group_Indexes'];
         $clash_group_config = $_ENV['Clash_Group_Config'];
         $nodes_raw = Subscribe::getUserNodes($user);
+
+        if (isset($clash_config['external-controller']) && ($clash_config['secret'] ?? '') === '') {
+            $clash_config['secret'] = substr(hash_hmac('sha256', 'clash-controller', $user->uuid), 0, 32);
+        }
 
         foreach ($nodes_raw as $node_raw) {
             $node_custom_config = json_decode($node_raw->custom_config, true);

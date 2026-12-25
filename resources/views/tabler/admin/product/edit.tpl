@@ -232,16 +232,23 @@
             $("#fail-message").text("请填写所有必要栏位");
             failDialog.show();
         } else {
+            const data = {
+                {foreach $update_field as $key}
+                {$key}: $('#{$key}').val(),
+                {/foreach}
+                new_user_required: $("#new_user_required").is(":checked"),
+            };
+
+            // 没改过的库存不提交，页面打开以后卖掉的才不会被写回去
+            if (data.stock === $("#stock").prop("defaultValue")) {
+                delete data.stock;
+            }
+
             $.ajax({
                 url: '/admin/product/{$product->id}',
                 type: 'PUT',
                 dataType: "json",
-                data: {
-                    {foreach $update_field as $key}
-                    {$key}: $('#{$key}').val(),
-                    {/foreach}
-                    new_user_required: $("#new_user_required").is(":checked"),
-                },
+                data: data,
                 success: function (data) {
                     if (data.ret === 1) {
                         $('#success-message').text(data.msg);

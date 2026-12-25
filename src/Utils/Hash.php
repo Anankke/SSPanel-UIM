@@ -15,9 +15,9 @@ use const PASSWORD_BCRYPT;
 
 final class Hash
 {
-    public static function cookieHash($pass, $expire_in): string
+    public static function cookieHash($pass, $uid, $expire_in): string
     {
-        return substr(hash('sha3-256', $pass . $_ENV['key'] . $expire_in), 5, 45);
+        return substr(hash('sha3-256', $pass . $_ENV['key'] . $uid . '|' . $expire_in), 5, 45);
     }
 
     public static function ipHash($ip, $uid, $expire_in): string

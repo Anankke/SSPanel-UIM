@@ -10,6 +10,7 @@ use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\Exchange;
 use App\Services\View;
+use DomainException;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
@@ -23,10 +24,12 @@ use Stripe\Webhook;
 use UnexpectedValueException;
 use voku\helper\AntiXSS;
 use function in_array;
+use function mb_trim;
+use function round;
 
 final class Stripe extends Base
 {
-    public function __construct()
+    public function __construct(private readonly Exchange $exchange = new Exchange())
     {
         $this->antiXss = new AntiXSS();
     }
@@ -69,6 +72,22 @@ final class Stripe extends Base
             ]);
         }
 
+        $stripe_currency = Config::obtain('stripe_currency');
+
+        try {
+            $exchange_amount = $this->exchange->exchange((float) $price, 'CNY', $stripe_currency);
+        } catch (DomainException $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        } catch (GuzzleException|RedisException) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '汇率获取失败',
+            ]);
+        }
+
         $user = Auth::getUser();
         $pl = new Paylist();
         $pl->userid = $user->id;
@@ -79,25 +98,17 @@ final class Stripe extends Base
         $pl->gateway = self::_readableName();
         $pl->save();
 
-        $stripe_currency = Config::obtain('stripe_currency');
-
-        try {
-            $exchange_amount = (new Exchange())->exchange((float) $price, 'CNY', $stripe_currency);
-        } catch (GuzzleException|RedisException) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '汇率获取失败',
-            ]);
-        }
         // https://docs.stripe.com/currencies?presentment-currency=US#zero-decimal
-        // UGX 属 zero-decimal，但 charge 仍要求两位表示（5 UGX 传 500），故从下表移除；ISK 有同样要求，本就不在表内
-        if (! in_array(
+        // ISK、UGX 不收小数，但金额仍按两位小数表示（5 UGX 传 500），必须是 100 的整数倍
+        if (in_array($stripe_currency, ['ISK', 'UGX'])) {
+            $exchange_amount = (int) $exchange_amount * 100;
+        } elseif (! in_array(
             $stripe_currency,
             ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW',
                 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
             ]
         )) {
-            $exchange_amount *= 100;
+            $exchange_amount = round($exchange_amount * 100);
         }
 
         $stripe = new StripeClient(Config::obtain('stripe_api_key'));
@@ -143,7 +154,7 @@ final class Stripe extends Base
             $event = Webhook::constructEvent(
                 $request->getBody()->getContents(),
                 $request->getHeaderLine('Stripe-Signature'),
-                Config::obtain('stripe_endpoint_secret')
+                mb_trim(Config::obtain('stripe_endpoint_secret'))
             );
         } catch (UnexpectedValueException) {
             return $response->withStatus(400)->withJson([

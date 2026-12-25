@@ -59,6 +59,7 @@ function rewardTestUser(int $transferEnable = 0): User
 
 describe('Reward::issueCheckinReward', function () {
     beforeEach(function () {
+        rewardTestConfig('enable_checkin', '1');
         rewardTestConfig('checkin_min', '5');
         rewardTestConfig('checkin_max', '5');
     });
@@ -89,6 +90,15 @@ describe('Reward::issueCheckinReward', function () {
         User::where('id', $user->id)->update(['last_check_in_time' => strtotime('yesterday 12:00')]);
 
         expect(Reward::issueCheckinReward($user->id))->toBe(5);
+    });
+
+    it('refuses everyone while check-in is off', function () {
+        rewardTestConfig('enable_checkin', '0');
+        $user = rewardTestUser();
+        $before = (int) User::find($user->id)->transfer_enable;
+
+        expect(Reward::issueCheckinReward($user->id))->toBeFalse()
+            ->and(User::find($user->id)->transfer_enable)->toBe($before);
     });
 
     it('refuses a shadow banned user', function () {

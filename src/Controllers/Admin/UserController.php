@@ -93,6 +93,28 @@ final class UserController extends BaseController
         'remark',
     ];
 
+    private static array $columns = [
+        'email',
+        'user_name',
+        'ref_by',
+        'port',
+        'method',
+        'transfer_enable',
+        'node_group',
+        'class',
+        'class_expire',
+        'auto_reset_day',
+        'auto_reset_bandwidth',
+        'node_speedlimit',
+        'node_iplimit',
+        'locale',
+        'is_admin',
+        'is_shadow_banned',
+        'is_banned',
+        'banned_reason',
+        'remark',
+    ];
+
     /**
      * @throws Exception
      */
@@ -165,6 +187,11 @@ final class UserController extends BaseController
     public function edit(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $user = (new User())->find($args['id']);
+
+        if ($user === null) {
+            return $response->withRedirect('/admin/user');
+        }
+
         $user->last_use_time = Tools::toDateTime($user->last_use_time);
         $user->last_check_in_time = Tools::toDateTime($user->last_check_in_time);
         $user->last_login_time = Tools::toDateTime($user->last_login_time);
@@ -227,25 +254,20 @@ final class UserController extends BaseController
             }
         }
 
-        $user->email = $request->getParam('email');
-        $user->user_name = $request->getParam('user_name');
-        $user->ref_by = $request->getParam('ref_by');
-        $user->port = $request->getParam('port');
-        $user->method = $request->getParam('method');
-        $user->transfer_enable = Tools::autoBytesR($request->getParam('transfer_enable'));
-        $user->node_group = $request->getParam('node_group');
-        $user->class = $request->getParam('class');
-        $user->class_expire = $request->getParam('class_expire');
-        $user->auto_reset_day = $request->getParam('auto_reset_day');
-        $user->auto_reset_bandwidth = $request->getParam('auto_reset_bandwidth');
-        $user->node_speedlimit = $request->getParam('node_speedlimit');
-        $user->node_iplimit = $request->getParam('node_iplimit');
-        $user->locale = $request->getParam('locale');
-        $user->is_admin = $request->getParam('is_admin') === 'true' ? 1 : 0;
-        $user->is_shadow_banned = $request->getParam('is_shadow_banned') === 'true' ? 1 : 0;
-        $user->is_banned = $request->getParam('is_banned') === 'true' ? 1 : 0;
-        $user->banned_reason = $request->getParam('banned_reason');
-        $user->remark = $request->getParam('remark');
+        // 页面只提交改过的字段，没提交的不写，打开页面以后付款、上报流量、封禁改过的值才不会被盖掉
+        foreach (self::$columns as $column) {
+            $value = $request->getParam($column);
+
+            if ($value === null) {
+                continue;
+            }
+
+            $user->$column = match ($column) {
+                'transfer_enable' => Tools::autoBytesR($value),
+                'is_admin', 'is_shadow_banned', 'is_banned' => $value === 'true' ? 1 : 0,
+                default => $value,
+            };
+        }
 
         if (! $user->save()) {
             return $response->withJson([

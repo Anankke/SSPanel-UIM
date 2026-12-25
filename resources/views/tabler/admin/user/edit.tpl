@@ -255,15 +255,14 @@
                             <div class="form-group mb-3 col-12">
                                 <span class="form-label col-12 col-form-label">手动封禁理由</span>
                                 <span class="col-auto">
-                                    <textarea id="banned_reason" class="form-control"
-                                              value="{$edit_user->banned_reason}"></textarea>
+                                    <textarea id="banned_reason" class="form-control">{$edit_user->banned_reason}</textarea>
                                 </span>
                             </div>
                             <div class="form-group mb-3 col-12">
                                 <label class="form-label col-12 col-form-label">账户备注</label>
                                 <div class="col">
-                                    <textarea id="remark" class="form-control" value="{$edit_user->remark}"
-                                              placeholder="仅管理员可见"></textarea>
+                                    <textarea id="remark" class="form-control"
+                                              placeholder="仅管理员可见">{$edit_user->remark}</textarea>
                                 </div>
                             </div>
                         </div>
@@ -275,19 +274,44 @@
 </div>
 
 <script>
+    // 只提交改过的：没改的值在页面打开以后可能已经被付款、流量上报或封禁改掉
+    function changedFields(names) {
+        const data = { };
+
+        names.forEach(function (name) {
+            const field = document.getElementById(name);
+
+            if (field.type === 'checkbox') {
+                if (field.checked !== field.defaultChecked) {
+                    data[name] = field.checked;
+                }
+            } else if (field.tagName === 'SELECT') {
+                const opened = Array.from(field.options).findIndex(option => option.defaultSelected);
+
+                if (field.selectedIndex !== Math.max(opened, 0)) {
+                    data[name] = field.value;
+                }
+            } else if (field.value !== field.defaultValue) {
+                data[name] = field.value;
+            }
+        });
+
+        return data;
+    }
+
     $("#save_changes").click(function () {
         $.ajax({
             url: '/admin/user/{$edit_user->id}',
             type: 'PUT',
             dataType: "json",
-            data: {
+            data: changedFields([
                 {foreach $update_field as $key}
-                {$key}: $('#{$key}').val(),
+                '{$key}',
                 {/foreach}
-                is_admin: $("#is_admin").is(":checked"),
-                is_shadow_banned: $("#is_shadow_banned").is(":checked"),
-                is_banned: $("#is_banned").is(":checked"),
-            },
+                'is_admin',
+                'is_shadow_banned',
+                'is_banned',
+            ]),
             success: function (data) {
                 if (data.ret === 1) {
                     $('#success-message').text(data.msg);

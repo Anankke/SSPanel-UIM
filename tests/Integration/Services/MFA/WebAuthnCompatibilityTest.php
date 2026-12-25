@@ -24,6 +24,8 @@ final class WebAuthnCompatibilityTest extends TestCase
 
     private Redis $redis;
 
+    private string $token;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -51,12 +53,7 @@ final class WebAuthnCompatibilityTest extends TestCase
             $table->string('type');
         });
 
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
-        session_id('webauthn2562' . bin2hex(random_bytes(8)));
-        session_start();
-
+        $this->token = bin2hex(random_bytes(32));
         $this->hadBaseUrl = array_key_exists('baseUrl', $_ENV);
         $this->originalBaseUrl = $_ENV['baseUrl'] ?? null;
         $_ENV['baseUrl'] = 'https://localhost';
@@ -65,12 +62,8 @@ final class WebAuthnCompatibilityTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->redis->del('webauthn_register_' . session_id());
-        $this->redis->del('webauthn_assertion_' . session_id());
-
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_destroy();
-        }
+        $this->redis->del('webauthn_register_101');
+        $this->redis->del('webauthn_assertion_' . $this->token);
 
         if ($this->hadBaseUrl) {
             $_ENV['baseUrl'] = $this->originalBaseUrl;
@@ -106,7 +99,7 @@ final class WebAuthnCompatibilityTest extends TestCase
         $user->uuid = '101';
         $user->save();
         $this->redis->set(
-            'webauthn_register_' . session_id(),
+            'webauthn_register_101',
             WebAuthnV524Fixture::REGISTRATION_OPTIONS_JSON
         );
         $response = json_decode(
@@ -136,10 +129,10 @@ final class WebAuthnCompatibilityTest extends TestCase
     public function testPasswordlessAssertionUpdatesTheLegacyCredentialAndConsumesItsChallenge(): void
     {
         $credential = $this->createLegacyCredential();
-        $challengeKey = 'webauthn_assertion_' . session_id();
+        $challengeKey = 'webauthn_assertion_' . $this->token;
         $this->redis->set($challengeKey, WebAuthnV524Fixture::ASSERTION_REQUEST_OPTIONS_JSON);
 
-        $result = WebAuthn::assertHandle(json_decode(
+        $result = WebAuthn::assertHandle($this->token, json_decode(
             WebAuthnV524Fixture::ASSERTION_RESPONSE_JSON,
             true,
             flags: JSON_THROW_ON_ERROR
@@ -158,16 +151,16 @@ final class WebAuthnCompatibilityTest extends TestCase
         self::assertFalse($this->redis->get($challengeKey));
     }
 
-    public function testWrongChallengeRejectsWithoutMutatingDatabaseOrRedis(): void
+    public function testWrongChallengeRejectsWithoutMutatingTheCredential(): void
     {
         $credential = $this->createLegacyCredential();
-        $challengeKey = 'webauthn_assertion_' . session_id();
+        $challengeKey = 'webauthn_assertion_' . $this->token;
         $this->redis->set(
             $challengeKey,
             WebAuthnV524Fixture::WRONG_CHALLENGE_REQUEST_OPTIONS_JSON
         );
 
-        $result = WebAuthn::assertHandle(json_decode(
+        $result = WebAuthn::assertHandle($this->token, json_decode(
             WebAuthnV524Fixture::ASSERTION_RESPONSE_JSON,
             true,
             flags: JSON_THROW_ON_ERROR
@@ -177,10 +170,7 @@ final class WebAuthnCompatibilityTest extends TestCase
         $stored = (new MFADevice())->findOrFail($credential->id);
         self::assertSame(WebAuthnV524Fixture::LEGACY_CREDENTIAL_SOURCE_JSON, $stored->body);
         self::assertNull($stored->used_at);
-        self::assertSame(
-            WebAuthnV524Fixture::WRONG_CHALLENGE_REQUEST_OPTIONS_JSON,
-            $this->redis->get($challengeKey)
-        );
+        self::assertFalse($this->redis->get($challengeKey));
     }
 
     private function createLegacyCredential(): MFADevice

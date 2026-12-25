@@ -8,6 +8,7 @@ use App\Models\Node;
 use App\Models\User;
 use App\Utils\Cookie as CookieUtils;
 use App\Utils\Hash;
+use function hash_equals;
 use function time;
 
 final class Cookie extends Base
@@ -20,7 +21,7 @@ final class Cookie extends Base
         CookieUtils::setWithDomain([
             'uid' => (string) $uid,
             'email' => $user->email,
-            'key' => Hash::cookieHash($user->pass, $expire_in),
+            'key' => Hash::cookieHash($user->pass, $user->id, $expire_in),
             'ip' => Hash::ipHash($_SERVER['REMOTE_ADDR'], $uid, $expire_in),
             'device' => Hash::deviceHash($_SERVER['HTTP_USER_AGENT'], $uid, $expire_in),
             'expire_in' => (string) $expire_in,
@@ -84,7 +85,7 @@ final class Cookie extends Base
             return $user;
         }
 
-        if (Hash::cookieHash($user->pass, $expire_in) !== $key) {
+        if (! hash_equals(Hash::cookieHash($user->pass, $user->id, $expire_in), $key)) {
             $user = new User();
             $user->isLogin = false;
             return $user;

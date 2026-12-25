@@ -6,6 +6,7 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
+use App\Services\Bot\Telegram\HttpClient;
 use App\Services\I18n;
 use App\Services\IM\Discord;
 use App\Services\IM\Slack;
@@ -18,6 +19,10 @@ use Slim\Http\ServerRequest;
 use Smarty\Exception;
 use Telegram\Bot\Api;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use function explode;
+use function filter_var;
+use function trim;
+use const FILTER_VALIDATE_INT;
 
 final class ImController extends BaseController
 {
@@ -48,8 +53,29 @@ final class ImController extends BaseController
 
     public function save(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $group_ids = [];
+
+        foreach (explode(',', (string) $request->getParam('group_id_allowed_to_join')) as $group_id) {
+            $group_id = trim($group_id);
+
+            if ($group_id === '') {
+                continue;
+            }
+
+            if (filter_var($group_id, FILTER_VALIDATE_INT) === false) {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => '允许加入的群组 ID 必须是整数：' . $group_id,
+                ]);
+            }
+
+            $group_ids[] = (int) $group_id;
+        }
+
         foreach ($this->update_field as $item) {
-            if (! Config::set($item, $request->getParam($item))) {
+            $value = $item === 'group_id_allowed_to_join' ? $group_ids : $request->getParam($item);
+
+            if (! Config::set($item, $value)) {
                 return $response->withJson([
                     'ret' => 0,
                     'msg' => '保存 ' . $item . ' 时出错',
@@ -99,12 +125,13 @@ final class ImController extends BaseController
                 ]);
             }
 
-            $webhook_url = $_ENV['baseUrl'] . '/callback/telegram?token=' . $webhook_token;
-
             try {
-                $telegram = new Api($request->getParam('bot_token'));
+                $telegram = new Api($request->getParam('bot_token'), false, new HttpClient());
                 $telegram->removeWebhook();
-                $telegram->setWebhook(['url' => $webhook_url]);
+                $telegram->setWebhook([
+                    'url' => $_ENV['baseUrl'] . '/callback/telegram',
+                    'secret_token' => $webhook_token,
+                ]);
 
                 return $response->withJson([
                     'ret' => 1,

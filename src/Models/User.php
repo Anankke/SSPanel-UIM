@@ -10,8 +10,10 @@ use App\Services\IM\Telegram;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
+use Ramsey\Uuid\Uuid;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function date;
+use function error_log;
 use function hash;
 use function round;
 use const PHP_EOL;
@@ -231,6 +233,15 @@ final class User extends Model
     }
 
     /**
+     * 更换节点认的凭据，连接密码和 UUID 要一起换，各协议认的不是同一个
+     */
+    public function renewConnection(): void
+    {
+        $this->passwd = Tools::genRandomChar(16);
+        $this->uuid = Uuid::uuid4()->toString();
+    }
+
+    /**
      * 删除用户的订阅链接
      */
     public function removeLink(): void
@@ -267,16 +278,16 @@ final class User extends Model
 
     public function unbindIM(): bool
     {
-        $this->im_type = ImType::None->value;
-        $this->im_value = '';
-
         if ($this->im_type === ImType::Telegram->value && Config::obtain('telegram_unbind_kick_member')) {
             try {
                 (new Telegram())->banGroupMember((int) $this->im_value);
-            } catch (TelegramSDKException) {
-                return false;
+            } catch (TelegramSDKException $e) {
+                error_log($e->getMessage());
             }
         }
+
+        $this->im_type = ImType::None->value;
+        $this->im_value = '';
 
         return $this->save();
     }

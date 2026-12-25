@@ -12,6 +12,7 @@ use Exception;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAttestationResponse;
 use Webauthn\AuthenticatorSelectionCriteria;
+use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 use Webauthn\PublicKeyCredentialDescriptor;
@@ -38,7 +39,7 @@ final class FIDO
         $serializer = WebAuthn::getSerializer();
         $jsonObject = $serializer->serialize($publicKeyCredentialCreationOptions, 'json');
         $redis = (new Cache())->initRedis();
-        $redis->setex('fido_register_' . session_id(), 300, $jsonObject);
+        $redis->setex('fido_register_' . $user->id, 300, $jsonObject);
         return json_decode($jsonObject, true);
     }
 
@@ -58,8 +59,12 @@ final class FIDO
             return ['ret' => 0, 'msg' => '密钥类型错误'];
         }
         $redis = (new Cache())->initRedis();
+        $creationOptions = $redis->get('fido_register_' . $user->id);
+        if ($creationOptions === false) {
+            return ['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试'];
+        }
         $publicKeyCredentialCreationOptions = $serializer->deserialize(
-            $redis->get('fido_register_' . session_id()),
+            $creationOptions,
             PublicKeyCredentialCreationOptions::class,
             'json'
         );
@@ -85,11 +90,16 @@ final class FIDO
         $mfaCredential->name = $data['name'] === '' ? null : $data['name'];
         $mfaCredential->type = 'fido';
         $mfaCredential->save();
-        $redis->del('fido_register_' . session_id());
+        $redis->del('fido_register_' . $user->id);
         return ['ret' => 1, 'msg' => '注册成功'];
     }
 
-    public static function assertRequest(User $user): array
+    public static function getAssertionKey(string $token): string
+    {
+        return 'fido_assertion_' . $token;
+    }
+
+    public static function assertRequest(User $user, string $token): array
     {
         try {
             $serializer = WebAuthn::getSerializer();
@@ -102,7 +112,7 @@ final class FIDO
                 $credentials[] = $serializer->deserialize($credential->body, PublicKeyCredentialSource::class, 'json');
             }
             $allowedCredentials = array_map(
-                static function (PublicKeyCredentialSource $credential): PublicKeyCredentialDescriptor {
+                static function (CredentialRecord $credential): PublicKeyCredentialDescriptor {
                     return $credential->getPublicKeyCredentialDescriptor();
                 },
                 $credentials
@@ -116,17 +126,21 @@ final class FIDO
             );
             $jsonObject = $serializer->serialize($publicKeyCredentialRequestOptions, 'json');
             $redis = (new Cache())->initRedis();
-            $redis->setex('fido_assertion_' . session_id(), 300, $jsonObject);
+            $redis->setex(self::getAssertionKey($token), PendingLogin::TTL, $jsonObject);
             return json_decode($jsonObject, true);
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => '请求失败: ' . $e->getMessage()];
         }
     }
 
-    public static function assertHandle(?User $user, array $data): array
+    public static function assertHandle(User $user, string $token, array $data): array
     {
         $serializer = WebAuthn::getSerializer();
-        $publicKeyCredential = $serializer->deserialize(json_encode($data), PublicKeyCredential::class, 'json');
+        try {
+            $publicKeyCredential = $serializer->deserialize(json_encode($data), PublicKeyCredential::class, 'json');
+        } catch (Exception $e) {
+            return ['ret' => 0, 'msg' => $e->getMessage()];
+        }
         if (! $publicKeyCredential->response instanceof AuthenticatorAssertionResponse) {
             return ['ret' => 0, 'msg' => '验证失败'];
         }
@@ -138,10 +152,13 @@ final class FIDO
         if ($publicKeyCredentialSource === null) {
             return ['ret' => 0, 'msg' => '设备未注册'];
         }
-        $redis = (new Cache())->initRedis();
+        $requestOptions = (new Cache())->initRedis()->get(self::getAssertionKey($token));
+        if ($requestOptions === false) {
+            return ['ret' => 0, 'msg' => '验证请求已过期，请重试'];
+        }
         try {
             $publicKeyCredentialRequestOptions = $serializer->deserialize(
-                $redis->get('fido_assertion_' . session_id()),
+                $requestOptions,
                 PublicKeyCredentialRequestOptions::class,
                 'json'
             );
@@ -152,7 +169,7 @@ final class FIDO
                 $publicKeyCredential->response,
                 $publicKeyCredentialRequestOptions,
                 Tools::getSiteDomain(),
-                $user->uuid,
+                $publicKeyCredentialSource_body->userHandle,
             );
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => $e->getMessage()];
@@ -160,7 +177,6 @@ final class FIDO
         $publicKeyCredentialSource->body = $serializer->serialize($result, 'json');
         $publicKeyCredentialSource->used_at = date('Y-m-d H:i:s');
         $publicKeyCredentialSource->save();
-        $redis->del('fido_assertion_' . session_id());
         return ['ret' => 1, 'msg' => '验证成功', 'userid' => $user->id];
     }
 }

@@ -458,7 +458,7 @@ $_ENV['Clash_Config'] = [
     'ipv6' => true,
     'log-level' => 'error',
     'tcp-concurrent' => $_ENV['tcp_concurrent'],
-    'external-controller' => '0.0.0.0:9091',
+    'external-controller' => '127.0.0.1:9091',
 ];
 
 // Clash group indexes to be inserted node names

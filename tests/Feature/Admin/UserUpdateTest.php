@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Services\View;
 
 const USER_UPDATE_EMAIL_PATTERN = 'userupdate%@example.invalid';
 
@@ -94,5 +95,44 @@ describe('admin user update', function () {
         $this->targetUser->refresh();
 
         expect($this->targetUser->remark)->toBe($remark);
+    });
+
+    it('writes only the fields that were sent', function () {
+        $opened = $this->targetUser->refresh();
+        User::where('id', $opened->id)->update([
+            'transfer_enable' => 123456789012,
+            'class' => 3,
+            'class_expire' => '2099-01-02 03:04:05',
+            'is_banned' => 1,
+            'banned_reason' => 'DetectBan',
+        ]);
+        $before = User::find($opened->id)->getAttributes();
+
+        $response = $this->put('/admin/user/' . $opened->id, ['remark' => 'vip']);
+
+        expect(json_decode((string) $response->getBody(), true)['ret'])->toBe(1)
+            ->and(User::find($opened->id)->getAttributes())->toEqual(['remark' => 'vip'] + $before);
+    });
+
+    it('converts the traffic and the switches that were sent', function () {
+        $this->put('/admin/user/' . $this->targetUser->id, ['transfer_enable' => '2GB', 'is_banned' => 'true', 'is_admin' => 'false']);
+        $user = User::find($this->targetUser->id);
+
+        expect($user->transfer_enable)->toBe(2147483648)
+            ->and($user->is_banned)->toBe(1)
+            ->and($user->is_admin)->toBe(0);
+    });
+
+    it('shows the remark and the reason of a ban on the edit page', function () {
+        View::$beginTime = microtime(true);
+        $GLOBALS['user']->theme = 'tabler';
+        $GLOBALS['user']->email = 'admin@example.com';
+        $this->targetUser->remark = 'paid by bank';
+        $this->targetUser->banned_reason = 'too many devices';
+        $this->targetUser->save();
+        $page = (string) $this->get('/admin/user/' . $this->targetUser->id . '/edit')->getBody();
+
+        expect($page)->toMatch('~<textarea[^>]*id="remark"[^>]*>paid by bank</textarea>~')
+            ->and($page)->toMatch('~<textarea[^>]*id="banned_reason"[^>]*>too many devices</textarea>~');
     });
 });

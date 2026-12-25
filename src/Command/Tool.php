@@ -108,9 +108,13 @@ EOL;
                 continue;
             }
 
-            // class and is_public are owned by settings.json, value stays as configured by the site
-            if ($query->class !== $item['class'] || (int) $query->is_public !== (int) $item['is_public']) {
+            // class, type and is_public are owned by settings.json, value stays as configured by the site
+            if ($query->class !== $item['class'] ||
+                $query->type !== $item['type'] ||
+                (int) $query->is_public !== (int) $item['is_public']
+            ) {
                 $query->class = $item['class'];
+                $query->type = $item['type'];
                 $query->is_public = $item['is_public'];
                 $query->save();
                 echo '更新数据库设置：' . $item_name . PHP_EOL;

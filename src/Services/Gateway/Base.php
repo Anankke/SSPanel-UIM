@@ -55,9 +55,9 @@ abstract class Base
 
     public function postPayment(string $trade_no): void
     {
-        $attempt = (new Paylist())->where('tradeno', $trade_no)->first(['id', 'invoice_id']);
+        $attempt = (new Paylist())->where('tradeno', $trade_no)->first(['id', 'invoice_id', 'gateway']);
 
-        if ($attempt === null) {
+        if ($attempt === null || ! static::ownsPayment($attempt->gateway)) {
             return;
         }
 
@@ -108,6 +108,11 @@ abstract class Base
     public static function generateGuid(): string
     {
         return Tools::genRandomChar();
+    }
+
+    protected static function ownsPayment(string $gateway): bool
+    {
+        return $gateway === static::_readableName();
     }
 
     protected static function getCallbackUrl(): string

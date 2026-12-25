@@ -6,13 +6,14 @@ namespace App\Services\Mail;
 
 use App\Models\Config;
 use GuzzleHttp\Client;
+use RuntimeException;
 
 final class Postmark extends Base
 {
     public function send($to, $subject, $body): void
     {
         $configs = Config::getClass('email');
-        $client = new Client();
+        $client = new Client(self::HTTP_OPTIONS);
         $res = $client->post('https://api.postmarkapp.com/email', [
             'headers' => [
                 'Content-Type' => 'application/json',
@@ -28,7 +29,7 @@ final class Postmark extends Base
         ]);
 
         if ($res->getStatusCode() !== 200) {
-            throw new Exception($msg_response->getBody()->getContents());
+            throw new RuntimeException('Postmark HTTP ' . $res->getStatusCode() . ': ' . $res->getBody());
         }
     }
 }

@@ -172,4 +172,23 @@ describe('SS subscription output', function () {
 
         expect($content)->not->toContain($this->ssVmess);
     });
+
+    it('lists each Shadowsocks node once and no other node in SIP008', function () {
+        $servers = json_decode(Subscribe::getContent($this->ssUser, 'sip008'), true)['servers'];
+        $counts = array_count_values(array_column($servers, 'remarks'));
+
+        expect($counts[$this->ssPlain])->toBe(1)
+            ->and($counts[$this->ssObfs])->toBe(1)
+            ->and($counts[$this->ssPluginOnly])->toBe(1)
+            ->and($counts[$this->ssIpv6])->toBe(1)
+            ->and($counts)->not->toHaveKey($this->ssVmess);
+    });
+
+    it('does not start SIP008 with an empty server when the first node is not Shadowsocks', function () {
+        $this->ssNodes[] = ssSubCreateNode('0-trojan-' . substr($this->ssPlain, -8), 'trojan.example.com', '{}', 14);
+
+        $servers = json_decode(Subscribe::getContent($this->ssUser, 'sip008'), true)['servers'];
+
+        expect($servers)->not->toContain(null);
+    });
 });

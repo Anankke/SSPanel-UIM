@@ -8,16 +8,17 @@ use App\Models\Config;
 use App\Models\User;
 use App\Services\Cache;
 use App\Services\Captcha;
+use App\Services\Mail\MailException;
 use App\Services\Password;
 use App\Services\RateLimit;
 use App\Utils\Hash;
 use App\Utils\ResponseHelper;
-use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
+use function error_log;
 use function strlen;
 use function strtolower;
 
@@ -64,17 +65,20 @@ final class PasswordController extends BaseController
         }
 
         $user = (new User())->where('email', $email)->first();
-        $msg = '如果你的账户存在于我们的数据库中，那么重置密码的链接将会发送到你账户所对应的邮箱';
 
         if ($user !== null) {
             try {
-                Password::sendResetEmail($email);
-            } catch (ClientExceptionInterface|RedisException) {
-                $msg = '邮件发送失败';
+                Password::sendResetEmail($user->email);
+            } catch (MailException|RedisException $e) {
+                error_log($e->getMessage());
             }
         }
 
-        return ResponseHelper::success($response, $msg);
+        // Must not tell whether the address has an account.
+        return ResponseHelper::success(
+            $response,
+            '如果你的账户存在于我们的数据库中，那么重置密码的链接将会发送到你账户所对应的邮箱，如果长时间没有收到，请联系网站管理员'
+        );
     }
 
     /**
@@ -117,8 +121,7 @@ final class PasswordController extends BaseController
         $redis = (new Cache())->initRedis();
 
         try {
-            $email = $redis->get('password_reset:' . $token);
-            $redis->del('password_reset:' . $token);
+            [$email] = $redis->multi()->get('password_reset:' . $token)->del('password_reset:' . $token)->exec();
         } catch (RedisException) {
             return ResponseHelper::error($response, '链接无效');
         }
@@ -135,12 +138,17 @@ final class PasswordController extends BaseController
         // reset password
         $hashPassword = Hash::passwordHash($password);
         $user->pass = $hashPassword;
+        $forced_replacement = Config::obtain('enable_forced_replacement');
+
+        if ($forced_replacement) {
+            $user->renewConnection();
+        }
 
         if (! $user->save()) {
             return ResponseHelper::error($response, '重置失败，请重试');
         }
 
-        if (Config::obtain('enable_forced_replacement')) {
+        if ($forced_replacement) {
             $user->removeLink();
         }
 

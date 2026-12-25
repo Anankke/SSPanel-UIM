@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
+use function array_diff;
 
 final class CronController extends BaseController
 {
@@ -19,7 +20,7 @@ final class CronController extends BaseController
     public function __construct()
     {
         parent::__construct();
-        $this->update_field = Config::getItemListByClass('cron');
+        $this->update_field = array_diff(Config::getItemListByClass('cron'), ['last_daily_job_time']);
         $this->settings = Config::getClass('cron');
     }
 

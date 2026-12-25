@@ -99,6 +99,10 @@ final class Reward
 
     public static function issueCheckinReward($user_id): int|false
     {
+        if (! Config::obtain('enable_checkin')) {
+            return false;
+        }
+
         $checkin_min = Config::obtain('checkin_min');
         $checkin_max = Config::obtain('checkin_max');
 

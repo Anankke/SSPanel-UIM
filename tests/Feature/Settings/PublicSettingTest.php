@@ -68,13 +68,14 @@ describe('public settings in views', function () {
 });
 
 describe('Tool importSetting', function () {
-    it('syncs class and is_public from settings.json and keeps stored values', function () {
+    it('syncs class, type and is_public from settings.json and keeps stored values', function () {
         publicSettingImport();
         $file = publicSettingFileItems();
 
         foreach (Config::all() as $row) {
             $row->is_public = 1 - $file[$row->item]['is_public'];
             $row->class = 'other';
+            $row->type = 'other';
             $row->value = 'site-value-' . $row->item;
             $row->save();
         }
@@ -87,6 +88,7 @@ describe('Tool importSetting', function () {
         foreach ($rows as $row) {
             expect((int) $row->is_public)->toBe($file[$row->item]['is_public'])
                 ->and($row->class)->toBe($file[$row->item]['class'])
+                ->and($row->type)->toBe($file[$row->item]['type'])
                 ->and($row->value)->toBe('site-value-' . $row->item);
         }
     });
