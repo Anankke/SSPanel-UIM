@@ -612,15 +612,6 @@
         "mark": "Mailkube From"
     },
     {
-        "item": "mailkube_user_agent",
-        "value": "",
-        "class": "email",
-        "is_public": 0,
-        "type": "string",
-        "default": "",
-        "mark": "Mailkube User-Agent，留空时为 sspanel-uim/<版本号>"
-    },
-    {
         "item": "email_verify_code_ttl",
         "value": "3600",
         "class": "email",

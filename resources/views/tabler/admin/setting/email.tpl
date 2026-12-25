@@ -496,13 +496,6 @@
                                                        value="{$settings['mailkube_from']}">
                                             </div>
                                         </div>
-                                        <div class="form-group mb-3 row">
-                                            <label class="form-label col-3 col-form-label">User-Agent（可选）</label>
-                                            <div class="col">
-                                                <input id="mailkube_user_agent" type="text" class="form-control"
-                                                       value="{$settings['mailkube_user_agent']}">
-                                            </div>
-                                        </div>
                                     </div>
                                 </div>
                             </div>

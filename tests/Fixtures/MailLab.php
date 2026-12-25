@@ -31,6 +31,10 @@ final class MailLab
             'mailgun_sender' => 'panel@example.com',
             'mailgun_sender_name' => 'Lab',
         ],
+        'mailkube' => [
+            'mailkube_api_key' => 'lab-mailkube-key',
+            'mailkube_from' => 'panel@example.com',
+        ],
         'postal' => [
             'postal_host' => 'https://postal.example.com',
             'postal_key' => 'lab-postal-key',
@@ -74,6 +78,7 @@ final class MailLab
         'alibabacloud' => ['body' => '{"EnvId":"1","RequestId":"1"}'],
         'mailchimp' => ['body' => '[{"email":"user@example.com","status":"sent","_id":"1"}]'],
         'mailgun' => ['body' => '{"id":"<1@example.com>","message":"Queued. Thank you."}'],
+        'mailkube' => ['body' => '{"id":"1"}'],
         'postal' => [
             'body' => '{"status":"success","data":{"message_id":"1","messages":{"user@example.com":{"id":1,"token":"1"}}}}',
         ],
@@ -91,6 +96,7 @@ final class MailLab
         'alibabacloud' => ['status' => 400, 'body' => '{"Code":"InvalidMailAddress.NotFound","Message":"no such sender"}'],
         'mailchimp' => ['body' => '[{"email":"user@example.com","status":"rejected","reject_reason":"hard-bounce"}]'],
         'mailgun' => ['status' => 401, 'body' => 'Forbidden', 'content_type' => 'text/plain'],
+        'mailkube' => ['status' => 403, 'body' => '{"message":"invalid API key"}'],
         'postal' => ['body' => '{"status":"error","data":{"code":"InvalidServerAPIKey","message":"no such key"}}'],
         'postmark' => ['status' => 202, 'body' => '{"ErrorCode":406,"Message":"inactive recipient"}'],
         'resend' => ['status' => 403, 'body' => '{"statusCode":403,"name":"invalid_api_key","message":"API key is invalid"}'],
@@ -103,8 +109,8 @@ final class MailLab
     ];
 
     private const HOSTS = [
-        'dm.aliyuncs.com', 'mandrillapp.com', 'api.mailgun.net', 'postal.example.com', 'api.postmarkapp.com',
-        'api.resend.com', 'api.sendgrid.com', 'email.us-east-1.amazonaws.com',
+        'dm.aliyuncs.com', 'mandrillapp.com', 'api.mailgun.net', 'api.mailkube.com', 'postal.example.com',
+        'api.postmarkapp.com', 'api.resend.com', 'api.sendgrid.com', 'email.us-east-1.amazonaws.com',
     ];
 
     private string $dir;

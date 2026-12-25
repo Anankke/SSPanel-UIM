@@ -31,7 +31,7 @@ afterEach(function () {
 it('keeps the Mailkube settings out of the public config', function () {
     expect(array_intersect(
         array_keys(Config::getPublicConfig()),
-        ['mailkube_api_key', 'mailkube_from', 'mailkube_user_agent']
+        ['mailkube_api_key', 'mailkube_from']
     ))->toBeEmpty();
 });
 
@@ -40,7 +40,6 @@ it('saves the Mailkube settings from the email settings page', function () {
         'email_driver' => 'mailkube',
         'mailkube_api_key' => 'mk_test_key',
         'mailkube_from' => 'Panel <panel@example.com>',
-        'mailkube_user_agent' => 'my-panel/2.0',
     ];
     // The page posts every email setting as the string its input holds.
     $form = array_map(
