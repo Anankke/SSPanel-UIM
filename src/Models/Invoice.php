@@ -78,13 +78,16 @@ final class Invoice extends Model
                 return;
             }
 
-            Wallet::credit($invoice->user_id, (string) $invoice->price, '账单 #' . $invoice->id . ' 退款至账户余额');
+            // 先用余额付过一部分的，账单金额里已经减掉了那部分
+            $paid = (string) (new Order())->find($invoice->order_id)->price;
+
+            Wallet::credit($invoice->user_id, $paid, '账单 #' . $invoice->id . ' 退款至账户余额');
 
             $content = json_decode($invoice->content, true);
             $content[] = [
                 'content_id' => count($content),
                 'name' => '退款至账户余额',
-                'price' => '-' . $invoice->price,
+                'price' => '-' . $paid,
             ];
 
             $invoice->content = json_encode($content);
