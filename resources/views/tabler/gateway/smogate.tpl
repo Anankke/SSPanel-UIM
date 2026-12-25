@@ -3,7 +3,6 @@
         支付宝当面付
     </h4>
     <p class="card-heading"></p>
-    <input hidden id="amount-smogate" name="amount-smogate" value="{$invoice->price}">
     <input hidden id="invoice_id" name="invoice_id" value="{$invoice->id}">
     <div id="smogate-qrcode"></div>
     <button class="btn btn-flat waves-attach" id="smogate-button" type="button" onclick="smogate();">
@@ -23,7 +22,6 @@
             url: "/user/payment/purchase/smogate",
             dataType: "json",
             data: {
-                amount: $('#amount-smogate').val(),
                 invoice_id: $('#invoice_id').val(),
             },
             success: (data) => {

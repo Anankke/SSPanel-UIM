@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Order;
 use App\Models\Paylist;
 use App\Models\User;
 use App\Models\UserMoneyLog;
@@ -13,7 +11,6 @@ use App\Services\Gateway\Base;
 use App\Services\Gateway\Epay;
 use GuzzleHttp\Psr7\HttpFactory;
 use Psr\Http\Message\ResponseInterface;
-use Ramsey\Uuid\Uuid;
 use Slim\Http\Factory\DecoratedResponseFactory;
 use Slim\Http\Factory\DecoratedServerRequestFactory;
 use Slim\Http\Response;
@@ -28,41 +25,6 @@ afterEach(function () {
     DB::connection()->rollBack();
 });
 
-function paymentUser(string $money): User
-{
-    $user = new User();
-    $user->email = 'payment-' . bin2hex(random_bytes(6)) . '@example.com';
-    $user->pass = '';
-    $user->passwd = '';
-    $user->uuid = Uuid::uuid4()->toString();
-    $user->port = random_int(10000, 60000);
-    $user->money = $money;
-    $user->save();
-
-    return $user;
-}
-
-function paymentInvoice(User $user, string $price, string $status = 'unpaid'): Invoice
-{
-    $order = new Order();
-    $order->user_id = $user->id;
-    $order->product_type = 'tabp';
-    $order->price = $price;
-    $order->status = 'pending_payment';
-    $order->save();
-
-    $invoice = new Invoice();
-    $invoice->user_id = $user->id;
-    $invoice->order_id = $order->id;
-    $invoice->content = '[]';
-    $invoice->price = $price;
-    $invoice->status = $status;
-    $invoice->type = 'product';
-    $invoice->save();
-
-    return $invoice;
-}
-
 function paymentAttempt(User $user, Invoice $invoice, string $total): Paylist
 {
     $paylist = new Paylist();
@@ -73,12 +35,6 @@ function paymentAttempt(User $user, Invoice $invoice, string $total): Paylist
     $paylist->save();
 
     return $paylist;
-}
-
-function paymentSetting(string $item, string $value): void
-{
-    (new Config())->where('item', $item)->delete();
-    (new Config())->insert(['item' => $item, 'value' => $value, 'type' => 'string']);
 }
 
 function epayCheckout(User $user, Invoice $invoice): void

@@ -144,3 +144,79 @@ function runSqlFile(string $file): void
         $db->exec($statement);
     }
 }
+
+function paymentUser(string $money): \App\Models\User
+{
+    $user = new \App\Models\User();
+    $user->email = 'payment-' . bin2hex(random_bytes(6)) . '@example.com';
+    $user->pass = '';
+    $user->passwd = '';
+    $user->uuid = \Ramsey\Uuid\Uuid::uuid4()->toString();
+    $user->port = random_int(10000, 60000);
+    $user->money = $money;
+    $user->save();
+
+    return $user;
+}
+
+function paymentInvoice(\App\Models\User $user, string $price, string $status = 'unpaid'): \App\Models\Invoice
+{
+    $order = new \App\Models\Order();
+    $order->user_id = $user->id;
+    $order->product_type = 'tabp';
+    $order->price = $price;
+    $order->status = 'pending_payment';
+    $order->save();
+
+    $invoice = new \App\Models\Invoice();
+    $invoice->user_id = $user->id;
+    $invoice->order_id = $order->id;
+    $invoice->content = '[]';
+    $invoice->price = $price;
+    $invoice->status = $status;
+    $invoice->type = 'product';
+    $invoice->save();
+
+    return $invoice;
+}
+
+function paymentSetting(string $item, string $value): void
+{
+    (new \App\Models\Config())->where('item', $item)->delete();
+    (new \App\Models\Config())->insert(['item' => $item, 'value' => $value, 'type' => 'string']);
+}
+
+/**
+ * Import config/settings.json into the config table
+ */
+function importTestSettings(): void
+{
+    ob_start();
+    (new \App\Command\Tool(['xcat', 'Tool', 'importSetting']))->importSetting();
+    ob_end_clean();
+}
+
+function paymentCheckout(
+    \App\Services\Gateway\Base $gateway,
+    \App\Models\User $user,
+    \App\Models\Invoice $invoice,
+    array $params = []
+): \Psr\Http\Message\ResponseInterface {
+    $factory = new \GuzzleHttp\Psr7\HttpFactory();
+    $request = (new \Slim\Http\Factory\DecoratedServerRequestFactory($factory))
+        ->createServerRequest('POST', '/user/payment/purchase/' . $gateway::_name())
+        ->withParsedBody(['invoice_id' => (string) $invoice->id, ...$params]);
+
+    $previousUser = $GLOBALS['user'] ?? null;
+    $GLOBALS['user'] = $user;
+
+    try {
+        return $gateway->purchase(
+            $request,
+            (new \Slim\Http\Factory\DecoratedResponseFactory($factory, $factory))->createResponse(),
+            []
+        );
+    } finally {
+        $GLOBALS['user'] = $previousUser;
+    }
+}
