@@ -594,6 +594,24 @@
         "mark": "Resend From"
     },
     {
+        "item": "mailkube_api_key",
+        "value": "",
+        "class": "email",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "Mailkube API Key"
+    },
+    {
+        "item": "mailkube_from",
+        "value": "",
+        "class": "email",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "Mailkube From"
+    },
+    {
         "item": "email_verify_code_ttl",
         "value": "3600",
         "class": "email",
