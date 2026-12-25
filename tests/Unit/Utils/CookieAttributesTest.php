@@ -24,7 +24,8 @@ afterEach(function () {
 function cookieTestServer(): array
 {
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        $port = random_int(20000, 40000);
+        // Below the ephemeral ports: a connection to one of those that nobody listens on can end up at itself.
+        $port = random_int(20000, 32767);
         $pipes = [];
         $process = proc_open(
             [PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/../../Fixtures/cookie-router.php'],
@@ -36,13 +37,17 @@ function cookieTestServer(): array
             continue;
         }
 
-        for ($i = 0; $i < 60; $i++) {
+        for ($i = 0; $i < 60 && proc_get_status($process)['running']; $i++) {
             $socket = cookieTestConnect($port);
 
             if ($socket !== false) {
                 fclose($socket);
+                // Time for a server that found the port taken to exit, it was another one that answered then.
+                usleep(50000);
 
-                return [$process, $pipes, $port];
+                if (proc_get_status($process)['running']) {
+                    return [$process, $pipes, $port];
+                }
             }
 
             usleep(50000);

@@ -27,7 +27,7 @@ final class MFAController extends BaseController
     public function webauthnRegisterHandle(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         try {
-            return $response->withJson(WebAuthn::registerHandle($this->user, $this->antiXss->xss_clean($request)));
+            return $response->withJson(WebAuthn::registerHandle($this->user, $this->antiXss->xss_clean((array) $request->getParsedBody())));
         } catch (Exception $e) {
             return $response->withJson(['ret' => 0, 'msg' => '请求失败: ' . $e->getMessage()]);
         }

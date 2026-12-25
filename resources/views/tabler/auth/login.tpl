@@ -82,6 +82,7 @@
                 asseResp = await startAuthentication({ optionsJSON: options });
             } catch (error) {
                 document.getElementById("fail-message").textContent = error;
+                failDialog.show();
                 throw error;
             }
             const verificationResp = await fetch('/auth/webauthn', {

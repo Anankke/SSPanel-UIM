@@ -95,8 +95,6 @@
     </script>
 {/if}
 
-{include file='footer.tpl'}
-
 {if $method['fido']}
 <script>
     const { startAuthentication } = SimpleWebAuthnBrowser;
@@ -112,6 +110,7 @@
             asseResp = await startAuthentication({ optionsJSON: options });
         } catch (error) {
             document.getElementById("fail-message").textContent = error;
+            failDialog.show();
             throw error;
         }
         const verificationResp = await fetch('/auth/fido', {

@@ -19,7 +19,8 @@ const SECOND_FACTOR_PASSWORD = 'correct horse battery';
 function secondFactorServer(): array
 {
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        $port = random_int(20000, 40000);
+        // Below the ephemeral ports: a connection to one of those that nobody listens on can end up at itself.
+        $port = random_int(20000, 32767);
         $null = ['file', '/dev/null', 'w'];
         $process = proc_open(
             [PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/../../Fixtures/panel-router.php'],
@@ -32,8 +33,12 @@ function secondFactorServer(): array
 
             if ($socket !== false) {
                 fclose($socket);
+                // Time for a server that found the port taken to exit, it was another one that answered then.
+                usleep(50000);
 
-                return [$process, $port];
+                if (proc_get_status($process)['running']) {
+                    return [$process, $port];
+                }
             }
 
             usleep(50000);
@@ -82,7 +87,13 @@ function secondFactorRequest(array &$jar, string $method, string $path, ?array $
     }
 
     curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
-    [$head, $content] = explode("\r\n\r\n", (string) curl_exec($curl), 2) + ['', ''];
+    $answer = curl_exec($curl);
+
+    if ($answer === false) {
+        throw new RuntimeException("{$method} {$path}: " . curl_error($curl));
+    }
+
+    [$head, $content] = explode("\r\n\r\n", $answer, 2) + ['', ''];
     $response = [
         'status' => curl_getinfo($curl, CURLINFO_HTTP_CODE),
         'location' => null,
@@ -187,6 +198,15 @@ function secondFactorKeys(): array
     $redis = (new Cache())->initRedis();
 
     return array_merge($redis->keys('mfa_login_*'), $redis->keys('fido_assertion_*'), $redis->keys('webauthn_assertion_*'));
+}
+
+function secondFactorRegisterKey(User $user, SoftwareSecurityKey $key, string $path): array
+{
+    $jar = [];
+    secondFactorPassword($jar, $user);
+    $options = secondFactorRequest($jar, 'GET', $path)['json'];
+
+    return secondFactorRequest($jar, 'POST', $path, $key->register($options, SECOND_FACTOR_ORIGIN, 'test key'));
 }
 
 beforeEach(function () {
@@ -309,7 +329,7 @@ describe('second factor of a login', function () {
         $secret = secondFactorTotp($user);
         $redis = (new Cache())->initRedis();
         $jar = [];
-        secondFactorPassword($jar, $user);
+        expect(secondFactorPassword($jar, $user)['redirect'])->toBe('/auth/mfa');
         [$key] = secondFactorKeys();
         $redis->expire($key, 100);
         secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorWrongCode($secret)]);
@@ -348,6 +368,22 @@ describe('second factor of a login', function () {
         ['GET', '/auth/fido'],
         ['POST', '/auth/fido'],
     ]);
+
+    it('accepts a registered security key', function () {
+        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+        expect(secondFactorRegisterKey($user, $key, '/user/fido')['json'])->toBe(['ret' => 1, 'msg' => '注册成功']);
+
+        secondFactorPassword($jar, $user);
+        $options = secondFactorRequest($jar, 'GET', '/auth/fido');
+
+        expect($options['status'])->toBe(200)
+            ->and($options['json']['allowCredentials'])->toHaveCount(1);
+
+        $response = secondFactorRequest($jar, 'POST', '/auth/fido', $key->sign($options['json'], SECOND_FACTOR_ORIGIN));
+
+        expect($response['json']['msg'])->toBe('登录成功')
+            ->and(secondFactorIsLoggedIn($jar, $user))->toBeTrue();
+    });
 
     it('treats a malformed cookie as none', function (string $value, string $name = 'mfa_login') {
         $jar = [$name => $value];
@@ -417,7 +453,60 @@ describe('passkey login', function () {
     })->with([[[]], [['webauthn_login' => '*']]]);
 });
 
+describe('page opened after signing in', function () {
+    it('is the user centre unless another page was asked for', function (array $jar, string $page) {
+        $user = secondFactorUser();
+
+        expect(secondFactorPassword($jar, $user)['redirect'])->toBe($page);
+    })->with([
+        'nothing asked for' => [[], '/user'],
+        'empty cookie' => [['redir' => ''], '/user'],
+        'an order page' => [['redir' => '/user/order/create?product_id=1'], '/user/order/create?product_id=1'],
+    ]);
+
+    it('is the user centre after a second factor', function () {
+        [$user, $jar] = [secondFactorUser(), []];
+        $secret = secondFactorTotp($user);
+        secondFactorPassword($jar, $user);
+        $response = secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
+
+        expect($response['json']['redir'])->toBe('/user')
+            ->and($response['redirect'])->toBe('/user');
+    });
+
+    it('is the user centre after a passkey', function () {
+        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+        secondFactorRegisterKey($user, $key, '/user/webauthn');
+        $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
+
+        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['redir'])->toBe('/user');
+    });
+});
+
+describe('second factor page', function () {
+    it('has each dialog once', function () {
+        [$user, $jar] = [secondFactorUser(), []];
+        secondFactorTotp($user);
+        secondFactorPassword($jar, $user);
+        $page = secondFactorRequest($jar, 'GET', '/auth/mfa')['body'];
+
+        expect(substr_count($page, 'id="success-dialog"'))->toBe(1)
+            ->and(substr_count($page, 'id="fail-dialog"'))->toBe(1);
+    });
+});
+
 describe('registering a second factor', function () {
+    it('registers a passkey that can log in', function () {
+        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+
+        expect(secondFactorRegisterKey($user, $key, '/user/webauthn')['json'])->toBe(['ret' => 1, 'msg' => '注册成功']);
+
+        $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
+
+        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['msg'])->toBe('登录成功')
+            ->and(secondFactorIsLoggedIn($jar, $user))->toBeTrue();
+    });
+
     it('keeps the secrets of two users apart', function () {
         [$alice, $bob] = [secondFactorUser(), secondFactorUser()];
         [$aliceJar, $bobJar] = [[], []];
@@ -440,5 +529,5 @@ describe('registering a second factor', function () {
 
         expect($response['status'])->toBe(200)
             ->and($response['json'])->toBe(['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试']);
-    })->with(['/user/totp', '/user/fido']);
+    })->with(['/user/totp', '/user/fido', '/user/webauthn']);
 });

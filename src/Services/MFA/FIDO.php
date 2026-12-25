@@ -12,6 +12,7 @@ use Exception;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAttestationResponse;
 use Webauthn\AuthenticatorSelectionCriteria;
+use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 use Webauthn\PublicKeyCredentialDescriptor;
@@ -111,7 +112,7 @@ final class FIDO
                 $credentials[] = $serializer->deserialize($credential->body, PublicKeyCredentialSource::class, 'json');
             }
             $allowedCredentials = array_map(
-                static function (PublicKeyCredentialSource $credential): PublicKeyCredentialDescriptor {
+                static function (CredentialRecord $credential): PublicKeyCredentialDescriptor {
                     return $credential->getPublicKeyCredentialDescriptor();
                 },
                 $credentials
