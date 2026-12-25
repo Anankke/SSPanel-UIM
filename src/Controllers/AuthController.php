@@ -15,6 +15,7 @@ use App\Services\Filter;
 use App\Services\IM\ImType;
 use App\Services\Mail;
 use App\Services\MFA\FIDO;
+use App\Services\MFA\PendingLogin;
 use App\Services\MFA\TOTP;
 use App\Services\MFA\WebAuthn;
 use App\Services\RateLimit;
@@ -33,6 +34,7 @@ use Slim\Http\ServerRequest;
 use function array_rand;
 use function date;
 use function explode;
+use function is_string;
 use function strlen;
 use function strtolower;
 use function time;
@@ -40,6 +42,9 @@ use function trim;
 
 final class AuthController extends BaseController
 {
+    private const MFA_COOKIE = 'mfa_login';
+    private const WEBAUTHN_COOKIE = 'webauthn_login';
+
     /**
      * @throws Exception
      */
@@ -93,13 +98,12 @@ final class AuthController extends BaseController
 
         $mfaStatus = $user->checkMfaStatus();
         if ($mfaStatus['require']) {
-            $redis = (new Cache())->initRedis();
-            $redis->setex('mfa_login_' . session_id(), 300, json_encode([
+            PendingLogin::create(Cookie::setToken(self::MFA_COOKIE, PendingLogin::TTL), [
                 'userid' => $user->id,
                 'method' => $mfaStatus,
                 'redir' => $redir,
                 'remember_me' => $rememberMe,
-            ]));
+            ]);
 
             return $response
                 ->withHeader('HX-Redirect', '/auth/mfa')
@@ -122,16 +126,15 @@ final class AuthController extends BaseController
 
     public function mfaPage(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        $redis = (new Cache())->initRedis();
-        $mfa_session = $redis->get('mfa_login_' . session_id());
-        if ($mfa_session === false) {
+        $login = PendingLogin::find(Cookie::getToken(self::MFA_COOKIE));
+        if ($login === null) {
+            Cookie::forget(self::MFA_COOKIE);
             return $response->withStatus(302)->withHeader('Location', '/auth/login');
         }
-        $mfa_session = json_decode($mfa_session, true);
         return $response->write(
             $this->view()
                 ->assign('base_url', $_ENV['baseUrl'])
-                ->assign('method', $mfa_session['method'])
+                ->assign('method', $login['method'])
                 ->fetch('auth/mfa.tpl')
         );
     }
@@ -389,14 +392,18 @@ final class AuthController extends BaseController
 
     public function webauthnRequest(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        return $response->withJson(WebAuthn::assertRequest());
+        $token = Cookie::setToken(self::WEBAUTHN_COOKIE, WebAuthn::CHALLENGE_TTL);
+
+        return $response->withJson(WebAuthn::assertRequest($token));
     }
 
     public function webauthnHandle(ServerRequest $request, Response $response, $next): ResponseInterface
     {
         $data = $this->antiXss->xss_clean((array) $request->getParsedBody());
         $redir = $this->antiXss->xss_clean(Cookie::get('redir')) ?? '/user';
-        $result = WebAuthn::assertHandle($data);
+        $token = Cookie::getToken(self::WEBAUTHN_COOKIE);
+        Cookie::forget(self::WEBAUTHN_COOKIE);
+        $result = WebAuthn::assertHandle($token, $data);
         if ($result['ret'] === 1) {
             $user = $result['user'];
             if ($user === null) {
@@ -423,74 +430,71 @@ final class AuthController extends BaseController
 
     public function totpHandle(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        $redis = (new Cache())->initRedis();
-        $login_session = $redis->get('mfa_login_' . session_id());
-        if ($login_session === false) {
-            return $response->withJson(['ret' => 0, 'msg' => '登录会话已过期'])->withHeader('HX-Redirect', '/auth/login');
-        }
-        $login_session = json_decode($login_session, true);
-        $code = $this->antiXss->xss_clean($request->getParam('code'));
-        $user = (new User())->where('id', $login_session['userid'])->first();
-        if ($user === null) {
-            return $response->withJson(['ret' => 0, 'msg' => '用户不存在'])->withHeader('HX-Redirect', '/auth/login');
-        }
-        $result = TOTP::assertHandle($user, $code);
-        if ($result['ret'] === 1) {
-            $redis->del('mfa_login_' . session_id());
-            $rememberMe = $login_session['remember_me'];
-            $time = $rememberMe ? 86400 * ($_ENV['rememberMeDuration'] ?? 7) : 3600;
-            Auth::login($user->id, $time);
-            $loginIp = new LoginIp();
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
-            $user->last_login_time = time();
-            $user->save();
-            return $response
-                ->withHeader('HX-Redirect', $login_session['redir'])
-                ->withJson(['ret' => 1, 'msg' => '登录成功']);
-        }
-        return $response->withJson($result);
+        $code = $request->getParam('code');
+        $code = is_string($code) ? $this->antiXss->xss_clean($code) : '';
+
+        return $this->finishLogin($response, static fn (User $user): array => TOTP::assertHandle($user, $code));
     }
 
     public function fidoRequest(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        $redis = (new Cache())->initRedis();
-        $login_session = $redis->get('mfa_login_' . session_id());
-        if ($login_session === false) {
-            return $response->withJson(['ret' => 0, 'msg' => '登录会话已过期'])->withHeader('HX-Redirect', '/auth/login');
-        }
-        $login_session = json_decode($login_session, true);
-        $user = (new User())->where('id', $login_session['userid'])->first();
+        $token = Cookie::getToken(self::MFA_COOKIE);
+        $login = PendingLogin::find($token);
+        $user = $login === null ? null : (new User())->where('id', $login['userid'])->first();
         if ($user === null) {
-            return $response->withJson(['ret' => 0, 'msg' => '用户不存在'])->withHeader('HX-Redirect', '/auth/login');
+            return $this->loginExpired($response);
         }
-        return $response->withJson(FIDO::assertRequest($user));
+        return $response->withJson(FIDO::assertRequest($user, $token));
     }
 
     public function fidoHandle(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        $redis = (new Cache())->initRedis();
-        $login_session = $redis->get('mfa_login_' . session_id());
-        if ($login_session === false) {
-            return $response->withJson(['ret' => 0, 'msg' => '登录会话已过期'])->withHeader('HX-Redirect', '/auth/login');
-        }
-        $login_session = json_decode($login_session, true);
         $data = $this->antiXss->xss_clean((array) $request->getParsedBody());
-        $user = (new User())->where('id', $login_session['userid'])->first();
-        if ($user === null) {
-            return $response->withJson(['ret' => 0, 'msg' => '用户不存在'])->withHeader('HX-Redirect', '/auth/login');
+
+        return $this->finishLogin(
+            $response,
+            static fn (User $user, string $token): array => FIDO::assertHandle($user, $token, $data)
+        );
+    }
+
+    private function finishLogin(Response $response, callable $assert): ResponseInterface
+    {
+        $token = Cookie::getToken(self::MFA_COOKIE);
+        $login = PendingLogin::find($token);
+        $user = $login === null ? null : (new User())->where('id', $login['userid'])->first();
+        $attemptsLeft = $user === null ? null : PendingLogin::takeAttempt($token);
+        if ($attemptsLeft === null) {
+            return $this->loginExpired($response);
         }
-        $result = FIDO::assertHandle($user, $data);
-        if ($result['ret'] === 1) {
-            $redis->del('mfa_login_' . session_id());
-            $rememberMe = $login_session['remember_me'];
-            $time = $rememberMe ? 86400 * ($_ENV['rememberMeDuration'] ?? 7) : 3600;
-            Auth::login($user->id, $time);
-            $loginIp = new LoginIp();
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
-            $user->last_login_time = time();
-            $user->save();
-            return $response->withJson(['ret' => 1, 'msg' => '登录成功', 'redir' => $login_session['redir']]);
+        $result = $assert($user, $token);
+        if ($result['ret'] !== 1) {
+            if ($attemptsLeft > 0) {
+                return $response->withJson($result);
+            }
+            PendingLogin::end($token);
+            Cookie::forget(self::MFA_COOKIE);
+            return $response->withJson(['ret' => 0, 'msg' => '验证失败次数过多，请重新登录']);
         }
-        return $response->withJson($result);
+        if (! PendingLogin::end($token)) {
+            return $this->loginExpired($response);
+        }
+        Cookie::forget(self::MFA_COOKIE);
+        $time = $login['remember_me'] ? 86400 * ($_ENV['rememberMeDuration'] ?? 7) : 3600;
+        Auth::login($user->id, $time);
+        (new LoginIp())->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
+        $user->last_login_time = time();
+        $user->save();
+        return $response
+            ->withHeader('HX-Redirect', $login['redir'])
+            ->withJson(['ret' => 1, 'msg' => '登录成功', 'redir' => $login['redir']]);
+    }
+
+    private function loginExpired(Response $response): ResponseInterface
+    {
+        Cookie::forget(self::MFA_COOKIE);
+
+        return $response
+            ->withHeader('HX-Redirect', '/auth/login')
+            ->withJson(['ret' => 0, 'msg' => '登录会话已过期', 'redir' => '/auth/login']);
     }
 }

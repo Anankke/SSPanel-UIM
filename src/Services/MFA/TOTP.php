@@ -36,7 +36,7 @@ final class TOTP
             $ga = new GoogleAuthenticator();
             $token = $ga->createSecret(32);
             $redis = (new Cache())->initRedis();
-            $redis->setex('totp_register_' . session_id(), 300, $token);
+            $redis->setex('totp_register_' . $user->id, 300, $token);
             return [
                 'ret' => 1,
                 'msg' => '',
@@ -59,7 +59,7 @@ final class TOTP
     public static function registerHandle(User $user, string $code): array
     {
         $redis = (new Cache())->initRedis();
-        $token = $redis->get('totp_register_' . session_id());
+        $token = $redis->get('totp_register_' . $user->id);
         if ($token === false) {
             return ['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试'];
         }
@@ -75,7 +75,7 @@ final class TOTP
         $MFADevice->type = 'totp';
         $MFADevice->created_at = date('Y-m-d H:i:s');
         $MFADevice->save();
-        $redis->del('totp_register_' . session_id());
+        $redis->del('totp_register_' . $user->id);
         return ['ret' => 1, 'msg' => '注册成功'];
     }
 
