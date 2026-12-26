@@ -1,9 +1,12 @@
 <?php
 
 use App\Models\User;
+use App\Services\DB;
 use App\Services\View;
 
 beforeEach(function () {
+    DB::init();
+    DB::connection()->beginTransaction();
     $this->originalEnv = $_ENV;
     $this->view = new View();
     $this->user = new User();
@@ -11,6 +14,7 @@ beforeEach(function () {
 
 afterEach(function () {
     $_ENV = $this->originalEnv;
+    DB::connection()->rollBack();
 });
 
 describe('View::getTheme', function () {
@@ -24,7 +28,7 @@ describe('View::getTheme', function () {
     });
 
     it('returns default theme when user is not logged in', function () {
-        $_ENV['theme'] = 'not-tabler';
+        siteSetting('theme', 'not-tabler');
         $this->user->isLogin = false;
 
         $theme = $this->view->getTheme($this->user);
@@ -35,14 +39,14 @@ describe('View::getTheme', function () {
 
 describe('View::getConfig', function () {
     it('returns complete configuration array', function () {
-        $_ENV['appName'] = 'Test App';
+        siteSetting('appName', 'Test App');
         $_ENV['baseUrl'] = 'http://localhost';
-        $_ENV['jump_delay'] = 1000;
-        $_ENV['enable_kill'] = true;
-        $_ENV['enable_change_email'] = true;
-        $_ENV['enable_r2_client_download'] = true;
-        $_ENV['jsdelivr_url'] = 'https://cdn.jsdelivr.net';
-        $_ENV['locale'] = 'en_US';
+        siteSetting('jump_delay', 1000);
+        siteSetting('enable_kill', true);
+        siteSetting('enable_change_email', true);
+        siteSetting('enable_r2_client_download', true);
+        siteSetting('jsdelivr_url', 'https://cdn.jsdelivr.net');
+        siteSetting('locale', 'en_US');
 
         $config = $this->view->getConfig();
 

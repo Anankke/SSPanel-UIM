@@ -73,7 +73,7 @@
                                         <th>类型</th>
                                         <th>UA</th>
                                         <th>IP</th>
-                                        <th>IP归属地</th>
+                                        {if $show_ip_location}<th>IP归属地</th>{/if}
                                         <th>时间</th>
                                     </tr>
                                 </thead>
@@ -83,8 +83,12 @@
                                         <td>{$sub->type}</td>
                                         <td>{$sub->request_user_agent}</td>
                                         <td>{$sub->request_ip}</td>
-                                        <td>{$sub->location}</td>
+                                        {if $show_ip_location}<td>{$sub->location}</td>{/if}
                                         <td>{$sub->request_time}</td>
+                                    </tr>
+                                    {foreachelse}
+                                    <tr>
+                                        <td colspan="{if $show_ip_location}5{else}4{/if}">暂无订阅记录</td>
                                     </tr>
                                     {/foreach}
                                 </tbody>
@@ -106,7 +110,7 @@
                                 <thead>
                                     <tr>
                                         <th>IP</th>
-                                        <th>IP归属地</th>
+                                        {if $show_ip_location}<th>IP归属地</th>{/if}
                                         <th>时间</th>
                                     </tr>
                                 </thead>
@@ -114,8 +118,12 @@
                                     {foreach $logins as $login}
                                     <tr>
                                         <td>{$login->ip}</td>
-                                        <td>{$login->location}</td>
+                                        {if $show_ip_location}<td>{$login->location}</td>{/if}
                                         <td>{$login->datetime}</td>
+                                    </tr>
+                                    {foreachelse}
+                                    <tr>
+                                        <td colspan="{if $show_ip_location}3{else}2{/if}">暂无登录记录</td>
                                     </tr>
                                     {/foreach}
                                 </tbody>
@@ -134,7 +142,7 @@
                                 <thead>
                                     <tr>
                                         <th>IP</th>
-                                        <th>IP归属地</th>
+                                        {if $show_ip_location}<th>IP归属地</th>{/if}
                                         <th>节点名称</th>
                                         <th>最后在线时间</th>
                                     </tr>
@@ -143,9 +151,13 @@
                                     {foreach $ips as $ip}
                                     <tr>
                                         <td>{$ip->ip}</td>
-                                        <td>{$ip->location}</td>
+                                        {if $show_ip_location}<td>{$ip->location}</td>{/if}
                                         <td>{$ip->node_name}</td>
                                         <td>{$ip->last_time}</td>
+                                    </tr>
+                                    {foreachelse}
+                                    <tr>
+                                        <td colspan="{if $show_ip_location}4{else}3{/if}">当前没有在线 IP</td>
                                     </tr>
                                     {/foreach}
                                 </tbody>

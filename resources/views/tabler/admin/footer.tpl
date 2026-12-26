@@ -80,46 +80,18 @@
 </div>
 </div>
 <!-- js -->
-<script src="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/js/tabler.min.js"></script>
+<script src="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/js/tabler.min.js"></script>
 <script>
     let successDialog = new tabler.bootstrap.Modal(document.getElementById('success-dialog'));
     let failDialog = new tabler.bootstrap.Modal(document.getElementById('fail-dialog'));
     let noticeDialog = new tabler.bootstrap.Modal(document.getElementById('notice-dialog'));
 
-    htmx.on("htmx:afterRequest", function(evt) {
-        if (evt.detail.xhr.getResponseHeader('HX-Refresh') === 'true' ||
-            evt.detail.xhr.getResponseHeader('HX-Redirect') ||
-            evt.detail.xhr.getResponseHeader('HX-Trigger'))
-        {
-            return;
-        }
-
-        let res = JSON.parse(evt.detail.xhr.response);
-
-        if (typeof res.data !== 'undefined') {
-            for (let key in res.data) {
-                if (res.data.hasOwnProperty(key)) {
-                    let element = document.getElementById(key);
-
-                    if (element) {
-                        if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") {
-                            element.value = res.data[key];
-                        } else {
-                            element.textContent = res.data[key];
-                        }
-                    }
-                }
-            }
-        }
-        if (res.ret === 1) {
-            document.getElementById("success-message").textContent = res.msg;
-            successDialog.show();
-        } else {
-            document.getElementById("fail-message").textContent = res.msg;
-            failDialog.show();
-        }
-    });
+    function showResult(success, message) {
+        document.getElementById(success ? 'success-message' : 'fail-message').textContent = message;
+        (success ? successDialog : failDialog).show();
+    }
 </script>
+<script src="/assets/js/panel.js"></script>
 <script>console.table([['数据库查询', '执行时间'], ['{count($queryLog)} 次', '{$optTime} ms']])</script>
 
 {include file='telemetry.tpl'}
