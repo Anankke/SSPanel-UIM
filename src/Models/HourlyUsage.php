@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Query\Builder;
+use function array_chunk;
 use function array_fill;
+use function array_keys;
 use function date;
 use function json_decode;
 use function json_encode;
@@ -22,25 +24,36 @@ final class HourlyUsage extends Model
 {
     protected $connection = 'default';
     protected $table = 'hourly_usage';
+    protected $attributes = [
+        'usage' => '{}',
+    ];
 
-    public function add(int $user_id, int $usage): void
+    /**
+     * Adds to the current hour. The caller holds the locks of the users.
+     *
+     * @param array<int, int> $bytes by user id
+     */
+    public static function record(array $bytes): void
     {
         $hour = (int) date('H');
         $date = date('Y-m-d');
-        $exist_usage = $this->where('user_id', $user_id)->where('date', $date)->first();
+        $today = self::query()->whereIn('user_id', array_keys($bytes))->where('date', $date)->get()->keyBy('user_id');
+        $new = [];
 
-        if ($exist_usage === null) {
-            $new_usage_array = array_fill(0, 24, 0);
-            $new_usage_array[$hour] = $usage;
-            $this->user_id = $user_id;
-            $this->date = $date;
-            $this->usage = json_encode($new_usage_array);
-            $this->save();
-        } else {
-            $exist_usage_array = json_decode($exist_usage->usage, true);
-            $exist_usage_array[$hour] += $usage;
-            $exist_usage->usage = json_encode($exist_usage_array);
-            $exist_usage->save();
+        foreach ($bytes as $user_id => $used) {
+            $row = $today->get($user_id);
+            $hours = $row === null ? array_fill(0, 24, 0) : json_decode($row->usage, true);
+            $hours[$hour] += $used;
+
+            if ($row === null) {
+                $new[] = ['user_id' => $user_id, 'date' => $date, 'usage' => json_encode($hours)];
+            } else {
+                $row->update(['usage' => json_encode($hours)]);
+            }
+        }
+
+        foreach (array_chunk($new, 500) as $rows) {
+            self::query()->insert($rows);
         }
     }
 }

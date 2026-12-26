@@ -83,6 +83,18 @@ describe('UserController API - Hysteria2 Node', function () {
     });
 });
 
+it('gives the uuid and not the passwd', function (int $sort) {
+    $this->node->sort = $sort;
+    $this->node->save();
+    $user = createUsers(1)[0];
+
+    $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
+
+    expect(findUserData(getJsonData($response)['data'], $user->id))
+        ->toHaveKey('uuid', $user->uuid)
+        ->not->toHaveKey('passwd');
+})->with(['AnyTLS' => 16, 'Mieru' => 17]);
+
 describe('UserController API - Shadowsocks 2022 Node', function () {
     it('returns user list for shadowsocks 2022 node', function () {
         // Update node type
@@ -112,7 +124,56 @@ describe('UserController API - Shadowsocks 2022 Node', function () {
             ->and($userData['passwd'])->toBe('YzAwNjdkNGFmNGU4N2YwMA==')
             ->not->toBe($sourceUser->passwd);
     });
+
+    it('gives the uuid as the password under an older cipher', function () {
+        $this->node->sort = 1;
+        $this->node->custom_config = '{"method":"aes-128-gcm"}';
+        $this->node->save();
+        $user = createUsers(1)[0];
+
+        $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
+
+        expect(findUserData(getJsonData($response)['data'], $user->id)['passwd'])->toBe($user->uuid);
+    });
 });
+
+it('serves a node that is hidden from users', function () {
+    $this->node->type = 0;
+    $this->node->save();
+    $user = createUsers(1)[0];
+
+    $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
+
+    expect(findUserData(getJsonData($response)['data'], $user->id))->not->toBeNull();
+});
+
+it('sends no users once the node is out of bandwidth', function () {
+    $this->node->node_bandwidth_limit = 1000;
+    $this->node->node_bandwidth = 1000;
+    $this->node->save();
+    createUsers(1);
+
+    $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
+
+    expect(getJsonData($response))->toBe(['ret' => 1, 'data' => []])
+        ->and(Node::find($this->node->id)->node_heartbeat)->toBeGreaterThan(0);
+});
+
+it('serves class 0 users whose class expired only when the site allows it', function (string $setting, array $served) {
+    paymentSetting('free_node_access', $setting);
+    [$free, $paid] = createUsers(2);
+    $free->class_expire = $paid->class_expire = '2001-01-01 00:00:00';
+    $free->class = 0;
+    $paid->class = 1;
+    $free->save();
+    $paid->save();
+
+    $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
+    $ids = array_column(getJsonData($response)['data'], 'id');
+
+    expect([in_array($free->id, $ids, true), in_array($paid->id, $ids, true)])->toBe($served);
+    paymentSetting('free_node_access', '0');
+})->with([['0', [false, false]], ['1', [true, false]]]);
 
 describe('UserController API Authentication', function () {
     it('rejects invalid node key', function () {
@@ -246,7 +307,22 @@ describe('UserController API Traffic Reporting', function () {
 
             $nodeAfter = Node::find($this->node->id);
             expect($nodeAfter->node_bandwidth)->toBe($nodeBefore->node_bandwidth + 11000)
-                ->and($nodeAfter->online_user)->toBe(1);
+                ->and($nodeAfter->online_user)->toBe(2);
+        });
+
+        it('adds to what the hour has already, also for a user who is in the report twice', function () {
+            [$userA, $userB] = createUsers(2);
+            $this->usageUserIds = [$userA->id, $userB->id];
+            HourlyUsage::whereIn('user_id', $this->usageUserIds)->delete();
+            $report = fn (array $users) => $this->post('/mod_mu/users/traffic?node_id=' . $this->node->id . '&key=' . $_ENV['muKey'], [
+                'data' => array_map(static fn (User $user): array => ['user_id' => $user->id, 'u' => 100, 'd' => 200], $users),
+            ]);
+            $report([$userA, $userA]);
+            $report([$userB, $userA]);
+            $used = HourlyUsage::whereIn('user_id', $this->usageUserIds)->orderBy('user_id')->get()
+                ->map(static fn (HourlyUsage $day): int => array_sum(json_decode($day->usage, true)))->all();
+
+            expect($used)->toBe([900, 300]);
         });
 
         it('records a batch of existing users exactly as before', function () {
@@ -286,7 +362,7 @@ describe('UserController API Traffic Reporting', function () {
 
             $nodeAfter = Node::find($this->node->id);
             expect($nodeAfter->node_bandwidth)->toBe($nodeBefore->node_bandwidth + 14000)
-                ->and($nodeAfter->online_user)->toBe(1);
+                ->and($nodeAfter->online_user)->toBe(2);
 
             $usageA = HourlyUsage::where('user_id', $idA)->get();
             $usageB = HourlyUsage::where('user_id', $idB)->get();

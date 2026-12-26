@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 use App\Models\Node;
 use App\Models\User;
+use App\Services\DB;
+use App\Services\Node\NodeService;
 use Ramsey\Uuid\Uuid;
 
 beforeEach(function () {
@@ -28,13 +30,14 @@ beforeEach(function () {
     $this->node->is_dynamic_rate = 0;
     $this->node->save();
 
-    $this->postTraffic = fn (array $data) => $this->post(
-        '/mod_mu/users/traffic?node_id=' . $this->node->id . '&key=' . $_ENV['muKey'],
-        ['data' => $data]
+    $this->postTraffic = fn (array $data, string $query = '', array $body = []) => $this->post(
+        '/mod_mu/users/traffic?node_id=' . $this->node->id . '&key=' . $_ENV['muKey'] . $query,
+        ['data' => $data] + $body
     );
 });
 
 afterEach(function () {
+    DB::table('node_traffic_report')->delete();
     $this->node->delete();
     User::where('email', 'LIKE', 'traffic-validation-%@example.com')->delete();
 });
@@ -141,4 +144,120 @@ it('treats missing and null u or d as zero', function () {
     expect($body['ret'])->toBe(1)
         ->and(User::find($user->id)->u)->toBe(100)
         ->and(User::find($user->id)->d)->toBe(205);
+});
+
+it('records a report once however often the node sends it', function (string $query, array $body) {
+    $user = trafficValidationUser();
+    $traffic = [['user_id' => $user->id, 'u' => 10, 'd' => 20]];
+
+    $first = ($this->postTraffic)($traffic, $query, $body);
+    $second = ($this->postTraffic)($traffic, $query, $body);
+
+    expect((string) $first->getBody())->toBe('{"ret":1,"msg":"ok"}')
+        ->and((string) $second->getBody())->toBe('{"ret":1,"msg":"ok"}')
+        ->and(User::find($user->id)->transfer_total)->toBe(30)
+        ->and(Node::find($this->node->id)->node_bandwidth)->toBe(30);
+})->with([
+    'report_id in the query' => ['&report_id=trf_20261113T162300123Z_pid48213_batch17', []],
+    'report_id in the body' => ['', ['report_id' => '9f86d081884c7d659a2feaa0c55ad015']],
+]);
+
+it('records every report without a report_id or with another one', function () {
+    $user = trafficValidationUser();
+    $traffic = [['user_id' => $user->id, 'u' => 10, 'd' => 20]];
+
+    foreach (['', '', '&report_id=a', '&report_id=b'] as $query) {
+        ($this->postTraffic)($traffic, $query);
+    }
+
+    expect(User::find($user->id)->transfer_total)->toBe(120);
+});
+
+it('keeps report ids of different nodes apart', function () {
+    $other = $this->node->replicate();
+    $other->password = bin2hex(random_bytes(32));
+    $other->save();
+    $user = trafficValidationUser();
+
+    foreach ([$this->node, $other] as $node) {
+        $this->post(
+            '/mod_mu/users/traffic?node_id=' . $node->id . '&key=' . $_ENV['muKey'] . '&report_id=same',
+            ['data' => [['user_id' => $user->id, 'u' => 10, 'd' => 20]]]
+        );
+    }
+
+    expect(User::find($user->id)->transfer_total)->toBe(60);
+});
+
+it('records the retry of a report that failed halfway', function () {
+    if (DB::connection()->getDriverName() === 'sqlite') {
+        $this->markTestSkipped('SQLite stores any number, so nothing fails.');
+    }
+
+    $user = trafficValidationUser(0, PHP_INT_MAX);
+    $traffic = [['user_id' => $user->id, 'u' => 10, 'd' => 1.0E+19]];
+
+    expect(($this->postTraffic)($traffic, '&report_id=retry')->getStatusCode())->toBe(500);
+
+    $traffic[0]['d'] = 0;
+    ($this->postTraffic)($traffic, '&report_id=retry');
+
+    expect(User::find($user->id)->u)->toBe(10);
+});
+
+it('rejects a malformed report_id', function (string $query) {
+    $user = trafficValidationUser();
+
+    $response = ($this->postTraffic)([['user_id' => $user->id, 'u' => 10, 'd' => 20]], $query);
+
+    expect((string) $response->getBody())->toBe('{"ret":0,"msg":"Invalid report_id."}')
+        ->and(User::find($user->id)->transfer_total)->toBe(0);
+})->with(['&report_id=', '&report_id=a%20b', '&report_id=a%0A', '&report_id[]=a', '&report_id=' . str_repeat('a', 65)]);
+
+it('counts the users of a report as online', function (array $extra, int $online) {
+    $user = trafficValidationUser();
+    ($this->postTraffic)([['user_id' => $user->id, 'u' => 1, 'd' => 1]]);
+
+    ($this->postTraffic)($extra);
+
+    expect(Node::find($this->node->id)->online_user)->toBe($online);
+})->with([
+    'no user' => [[], 0],
+    'only the entry without a user' => [[['user_id' => 0, 'u' => 0, 'd' => 0]], 0],
+]);
+
+it('keeps the online users of a node when a draining process reports', function () {
+    [$userA, $userB] = [trafficValidationUser(), trafficValidationUser()];
+    $row = static fn (User $user): array => ['user_id' => $user->id, 'u' => 10, 'd' => 20];
+    ($this->postTraffic)([$row($userA), $row($userB)]);
+
+    $response = ($this->postTraffic)([$row($userA)], '&draining=1');
+
+    $node = Node::find($this->node->id);
+    expect((string) $response->getBody())->toBe('{"ret":1,"msg":"ok"}')
+        ->and($node->online_user)->toBe(2)
+        ->and($node->node_bandwidth)->toBe(90)
+        ->and(User::find($userA->id)->transfer_total)->toBe(60);
+});
+
+it('records a report once when a draining process sends it again', function () {
+    $user = trafficValidationUser();
+    $traffic = [['user_id' => $user->id, 'u' => 10, 'd' => 20]];
+
+    ($this->postTraffic)($traffic, '&report_id=handover');
+    ($this->postTraffic)($traffic, '&report_id=handover&draining=1');
+
+    expect(User::find($user->id)->transfer_total)->toBe(30)
+        ->and(Node::find($this->node->id)->node_bandwidth)->toBe(30);
+});
+
+it('forgets reports after three days', function () {
+    DB::table('node_traffic_report')->insert([
+        ['node_id' => $this->node->id, 'report_id' => 'old', 'applied_at_s' => time() - 86400 * 3 - 10],
+        ['node_id' => $this->node->id, 'report_id' => 'recent', 'applied_at_s' => time() - 86400 * 3 + 10],
+    ]);
+
+    NodeService::forgetOldTrafficReports();
+
+    expect(DB::table('node_traffic_report')->pluck('report_id')->all())->toBe(['recent']);
 });
