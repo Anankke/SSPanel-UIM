@@ -15,8 +15,8 @@ $files['/data/sspanel/.config.php'] = <<<PHP
 
 // SSPanel-UIM settings for this site, created on first start of the Docker image.
 // Database, Redis and site address come from the SSPANEL_* environment variables
-// (see /app/docker/config.php); every other setting has the default of the running
-// image unless you set it at the end of this file.
+// (see /app/docker/config.php); the other settings of this file have the default of the
+// running image unless you set them at the end. Everything else is set in the admin area.
 
 require '/app/docker/config.php';
 
@@ -25,7 +25,6 @@ require '/app/docker/config.php';
 \$_ENV['muKey'] = sspanel_env('SSPANEL_MU_KEY', '{$muKey}');
 
 // Your settings, e.g.:
-// \$_ENV['appName'] = 'My Panel';
 // \$_ENV['timeZone'] = 'Asia/Shanghai';
 
 PHP;
@@ -45,6 +44,10 @@ foreach ($files as $path => $content) {
         file_put_contents($path, $content);
         echo "[sspanel] created {$path}" . PHP_EOL;
     }
+}
+
+if (! is_dir('/data/sspanel/backups')) {
+    mkdir('/data/sspanel/backups', 0700);
 }
 
 require '/app/config/.config.php';

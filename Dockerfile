@@ -14,6 +14,10 @@ FROM dunglas/frankenphp:1-php8.4-trixie
 ARG TARGETARCH
 ARG SUPERCRONIC_VERSION=v0.2.51
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends mariadb-client \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN install-php-extensions bcmath gmp opcache pdo_mysql redis yaml zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
@@ -38,6 +42,9 @@ RUN --mount=type=bind,from=composer:2,source=/usr/bin/composer,target=/usr/local
 # Site configuration lives in the data volume; the code tree stays root-owned and read-only.
 RUN ln -s /data/sspanel/.config.php config/.config.php \
     && ln -s /data/sspanel/appprofile.php config/appprofile.php \
+    && ln -s /data/sspanel/surge.conf config/surge.conf \
+    && ln -s /data/sspanel/surfboard.conf config/surfboard.conf \
+    && ln -s /data/sspanel/backups storage/backups \
     && mkdir -p /data/sspanel /data/caddy /config/caddy \
     && chown -R www-data:www-data /data /config storage/framework
 

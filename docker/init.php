@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 // Brings the database to the schema and settings of this image. Runs as the one-shot
 // `init` service before web and cron start; exits non-zero when that cannot be done.
+// VERSION_FILE holds the version that last did so; another image backs up the site first.
+// Images before 26.4 leave the file as it is, so it does not tell that the site went back to one.
 
 use App\Services\DB;
+use App\Services\Migrations;
 
+require '/app/app/predefine.php';
 require '/app/vendor/autoload.php';
 require '/app/config/.config.php';
 
 const DB_WAIT_SECONDS = 60;
+const VERSION_FILE = '/data/sspanel/.version';
+const NO_BACKUP = 'no-backup';
 
 $deadline = time() + DB_WAIT_SECONDS;
 
@@ -30,8 +36,18 @@ while (true) {
     }
 }
 
-// `Migration new` installs the base schema and only accepts a database without tables.
-$commands = DB::schema()->getTables() === [] ? ['Migration new'] : [];
+$last = is_file(VERSION_FILE) ? file_get_contents(VERSION_FILE) : '';
+$migrations = new Migrations();
+
+// `Migration new` only accepts a database without tables, `Migration latest` only one with them.
+if (DB::schema()->getTables(DB::schema()->getCurrentSchemaListing()) === []) {
+    $commands = ['Migration new'];
+} elseif ($last !== NO_BACKUP && ($last !== VERSION || $migrations->pending($migrations->files()) !== [])) {
+    $commands = ['Backup'];
+} else {
+    $commands = [];
+}
+
 $commands[] = 'Migration latest';
 $commands[] = 'Tool importSetting';
 
@@ -41,6 +57,14 @@ foreach ($commands as $command) {
 
     if ($code !== 0) {
         fwrite(STDERR, "[sspanel] php xcat {$command} failed with exit code {$code}" . PHP_EOL);
+
+        if ($command === 'Backup') {
+            fwrite(STDERR, '[sspanel] nothing has been changed; to upgrade without a backup, run: '
+                . "docker compose run --rm init sh -c 'printf " . NO_BACKUP . ' > ' . VERSION_FILE . "'" . PHP_EOL);
+        }
+
         exit($code);
     }
 }
+
+file_put_contents(VERSION_FILE, VERSION);
