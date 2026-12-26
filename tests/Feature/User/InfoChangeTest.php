@@ -35,3 +35,16 @@ it('keeps the setting when the value is not one of the choices', function (strin
     ['theme', 'theme', 'missing', false],
     ['theme', 'theme', '../email', false],
 ]);
+
+it('keeps the name when the new one is empty', function () {
+    $user = $GLOBALS['user'];
+    $rename = fn (string $name): array => json_decode(
+        (string) $this->post('/user/edit/username', ['newusername' => $name])->getBody(),
+        true
+    );
+
+    expect($rename('Mei')['ret'])->toBe(1)
+        ->and($rename(''))->toBe(['ret' => 0, 'msg' => '请填写新用户名'])
+        ->and($rename('  ')['ret'])->toBe(0)
+        ->and(User::find($user->id)->user_name)->toBe('Mei');
+});

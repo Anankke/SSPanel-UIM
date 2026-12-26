@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Cache;
 use App\Utils\Tools;
 use Exception;
+use TypeError;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAttestationResponse;
 use Webauthn\AuthenticatorSelectionCriteria;
@@ -140,6 +141,8 @@ final class FIDO
             $publicKeyCredential = $serializer->deserialize(json_encode($data), PublicKeyCredential::class, 'json');
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => $e->getMessage()];
+        } catch (TypeError) {
+            return ['ret' => 0, 'msg' => '验证失败'];
         }
         if (! $publicKeyCredential->response instanceof AuthenticatorAssertionResponse) {
             return ['ret' => 0, 'msg' => '验证失败'];

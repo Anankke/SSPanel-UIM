@@ -41,7 +41,9 @@ final class Cookie
 
     public static function get(string $key): string
     {
-        return $_COOKIE[$key] ?? '';
+        $value = $_COOKIE[$key] ?? '';
+
+        return is_string($value) ? $value : '';
     }
 
     public static function setToken(string $key, int $ttl): string

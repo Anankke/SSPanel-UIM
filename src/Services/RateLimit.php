@@ -14,6 +14,7 @@ final class RateLimit
 {
     private const LOGIN_PREFIX = 'sspanel_login:';
     private const LOGIN_INTERVAL = 600;
+    private const NODE_IP_PREFIX = 'sspanel_webapi_ip:';
 
     private Redis $redis;
 
@@ -28,17 +29,13 @@ final class RateLimit
             'sub_ip' => $this->getSubIpLimiter(),
             'sub_token' => $this->getSubTokenLimiter(),
             'webapi_ip' => $this->getWebApiIpLimiter(),
-            'webapi_key' => $this->getWebApiKeyLimiter(),
-            'user_api_ip' => $this->getUserApiIpLimiter(),
-            'user_api_key' => $this->getUserApiKeyLimiter(),
-            'admin_api_ip' => $this->getAdminApiIpLimiter(),
-            'admin_api_key' => $this->getAdminApiKeyLimiter(),
-            'node_api_ip' => $this->getNodeApiIpLimiter(),
-            'node_api_key' => $this->getNodeApiKeyLimiter(),
             'email_request_ip' => $this->getEmailIpLimiter(),
             'email_request_address' => $this->getEmailAddressLimiter(),
             'ticket' => $this->getTicketLimiter(),
             'login' => $this->getLoginLimiter(),
+            'webauthn_ip' => $this->getWebAuthnIpLimiter(),
+            'user_api_login' => $this->getUserApiLoginLimiter(),
+            'email_code' => $this->getEmailCodeLimiter(),
             default => null,
         };
 
@@ -60,10 +57,18 @@ final class RateLimit
         $this->redis->del(self::LOGIN_PREFIX . $value . ':' . self::LOGIN_INTERVAL);
     }
 
+    /**
+     * 这一分钟是不是已经错满了，只看不计数
+     */
+    public function isNodeIpRefused(string $ip): bool
+    {
+        return (int) $this->redis->get(self::NODE_IP_PREFIX . $ip . ':60') >= Config::obtain('rate_limit_webapi_ip');
+    }
+
     public function getSubIpLimiter(): RedisRateLimiter
     {
         return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_sub_ip']),
+            Rate::perMinute(Config::obtain('rate_limit_sub_ip')),
             $this->redis,
             'sspanel_sub_ip:'
         );
@@ -72,7 +77,7 @@ final class RateLimit
     public function getSubTokenLimiter(): RedisRateLimiter
     {
         return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_sub']),
+            Rate::perMinute(Config::obtain('rate_limit_sub')),
             $this->redis,
             'sspanel_sub_token:'
         );
@@ -81,72 +86,9 @@ final class RateLimit
     public function getWebApiIpLimiter(): RedisRateLimiter
     {
         return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_webapi_ip']),
+            Rate::perMinute(Config::obtain('rate_limit_webapi_ip')),
             $this->redis,
-            'sspanel_webapi_ip:'
-        );
-    }
-
-    public function getWebApiKeyLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_webapi']),
-            $this->redis,
-            'sspanel_webapi_key:'
-        );
-    }
-
-    public function getUserApiIpLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_user_api_ip']),
-            $this->redis,
-            'sspanel_user_api_ip:'
-        );
-    }
-
-    public function getUserApiKeyLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_user_api']),
-            $this->redis,
-            'sspanel_user_api_key:'
-        );
-    }
-
-    public function getAdminApiIpLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_admin_api_ip']),
-            $this->redis,
-            'sspanel_admin_api_ip:'
-        );
-    }
-
-    public function getAdminApiKeyLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_admin_api']),
-            $this->redis,
-            'sspanel_admin_api_key:'
-        );
-    }
-
-    public function getNodeApiIpLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_node_api_ip']),
-            $this->redis,
-            'sspanel_node_api_ip:'
-        );
-    }
-
-    public function getNodeApiKeyLimiter(): RedisRateLimiter
-    {
-        return new RedisRateLimiter(
-            Rate::perMinute((int) $_ENV['rate_limit_node_api']),
-            $this->redis,
-            'sspanel_node_api_key:'
+            self::NODE_IP_PREFIX
         );
     }
 
@@ -180,5 +122,20 @@ final class RateLimit
     public function getLoginLimiter(): RedisRateLimiter
     {
         return new RedisRateLimiter(Rate::custom(10, self::LOGIN_INTERVAL), $this->redis, self::LOGIN_PREFIX);
+    }
+
+    public function getWebAuthnIpLimiter(): RedisRateLimiter
+    {
+        return new RedisRateLimiter(Rate::perMinute(30), $this->redis, 'sspanel_webauthn_ip:');
+    }
+
+    public function getUserApiLoginLimiter(): RedisRateLimiter
+    {
+        return new RedisRateLimiter(Rate::custom(30, self::LOGIN_INTERVAL), $this->redis, 'sspanel_user_api_login:');
+    }
+
+    public function getEmailCodeLimiter(): RedisRateLimiter
+    {
+        return new RedisRateLimiter(Rate::custom(10, self::LOGIN_INTERVAL), $this->redis, 'sspanel_email_code:');
     }
 }

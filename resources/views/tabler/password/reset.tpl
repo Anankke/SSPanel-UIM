@@ -11,6 +11,9 @@
         <div class="card card-md">
             <div class="card-body">
                 <h2 class="card-title text-center mb-4">忘记密码</h2>
+                {if $notice !== ''}
+                    <div class="alert alert-warning" role="alert">{$notice}</div>
+                {/if}
                 <p class="text-secondary mb-4">
                     我们将向你的注册邮箱发送一封邮件，邮件内容中包含一个可以重设密码的链接
                 </p>

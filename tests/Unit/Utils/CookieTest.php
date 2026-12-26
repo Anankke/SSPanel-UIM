@@ -44,4 +44,12 @@ describe('Cookie::get', function () {
     it('returns empty string for non-existent key', function () {
         expect(Cookie::get('nonExistentKey'))->toBe('');
     });
+
+    it('returns empty string for a list', function () {
+        $_COOKIE['testKey'] = ['testValue'];
+
+        expect(Cookie::get('testKey'))->toBe('');
+
+        unset($_COOKIE['testKey']);
+    });
 });

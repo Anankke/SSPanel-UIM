@@ -41,6 +41,8 @@ final class WebAuthnCompatibilityTest extends TestCase
             $table->increments('id');
             $table->string('email');
             $table->string('uuid');
+            $table->text('remark');
+            $table->string('account_standing');
         });
         $capsule->schema()->create('mfa_devices', static function (Blueprint $table): void {
             $table->increments('id');

@@ -4,28 +4,34 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\Config;
 use App\Models\Node;
 use App\Models\User;
 use App\Utils\Cookie as CookieUtils;
 use App\Utils\Hash;
 use function hash_equals;
+use function preg_replace;
+use function strtolower;
 use function time;
 
 final class Cookie extends Base
 {
+    private const NOTHING = ['uid' => '', 'email' => '', 'key' => '', 'ip' => '', 'device' => '', 'expire_in' => ''];
+
     public function login($uid, $time): void
     {
         $user = (new User())->find($uid);
         $expire_in = $time + time();
 
-        CookieUtils::setWithDomain([
+        self::forgetDomainCookies();
+        CookieUtils::set([
             'uid' => (string) $uid,
             'email' => $user->email,
             'key' => Hash::cookieHash($user->pass, $user->id, $expire_in),
             'ip' => Hash::ipHash($_SERVER['REMOTE_ADDR'], $uid, $expire_in),
             'device' => Hash::deviceHash($_SERVER['HTTP_USER_AGENT'], $uid, $expire_in),
             'expire_in' => (string) $expire_in,
-        ], $expire_in, $_SERVER['HTTP_HOST']);
+        ], $expire_in);
     }
 
     public function getUser(): User
@@ -54,7 +60,7 @@ final class Cookie extends Base
             return $user;
         }
 
-        if ($_ENV['enable_login_bind_ip']) {
+        if (Config::obtain('enable_login_bind_ip')) {
             $ip = $_SERVER['REMOTE_ADDR'];
             $node = (new Node())->where('ipv4', $ip)->orWhere('ipv6', $ip)->first();
 
@@ -63,7 +69,7 @@ final class Cookie extends Base
             }
         }
 
-        if ($_ENV['enable_login_bind_device']) {
+        if (Config::obtain('enable_login_bind_device')) {
             $ua = $_SERVER['HTTP_USER_AGENT'];
 
             if ($deviceHash !== Hash::deviceHash($ua, $uid, $expire_in)) {
@@ -79,7 +85,7 @@ final class Cookie extends Base
             return $user;
         }
 
-        if ($user->email !== $email) {
+        if (strtolower($user->email) !== strtolower($email)) {
             $user = new User();
             $user->isLogin = false;
             return $user;
@@ -98,13 +104,15 @@ final class Cookie extends Base
 
     public function logout(): void
     {
-        CookieUtils::setWithDomain([
-            'uid' => '',
-            'email' => '',
-            'key' => '',
-            'ip' => '',
-            'device' => '',
-            'expire_in' => '',
-        ], 0, $_SERVER['HTTP_HOST']);
+        self::forgetDomainCookies();
+        CookieUtils::set(self::NOTHING, 0);
+    }
+
+    /**
+     * 清掉 26.3 及更早的版本发的登录 cookie，留着会挡住现在的；到 26.6 可以连同 setWithDomain 一起删
+     */
+    private static function forgetDomainCookies(): void
+    {
+        CookieUtils::setWithDomain(self::NOTHING, 0, preg_replace('/:\d+$/D', '', $_SERVER['HTTP_HOST']));
     }
 }

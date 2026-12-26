@@ -13,6 +13,7 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function is_string;
 
 /**
  *  MFAController
@@ -60,8 +61,11 @@ final class MFAController extends BaseController
 
     public function totpRegisterHandle(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $code = $request->getParam('code');
+        $code = is_string($code) ? $this->antiXss->xss_clean($code) : '';
+
         try {
-            return $response->withJson(TOTP::registerHandle($this->user, $this->antiXss->xss_clean($request->getParam('code', ''))));
+            return $response->withJson(TOTP::registerHandle($this->user, $code));
         } catch (Exception $e) {
             return $response->withJson(['ret' => 0, 'msg' => '请求失败: ' . $e->getMessage()]);
         }

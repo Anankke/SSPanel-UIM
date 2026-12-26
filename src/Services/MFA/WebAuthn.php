@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\MFA;
 
+use App\Models\Config;
 use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Cache;
@@ -15,6 +16,7 @@ use Cose\Algorithms;
 use Exception;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Serializer\SerializerInterface;
+use TypeError;
 use Webauthn\AttestationStatement\AndroidKeyAttestationStatementSupport;
 use Webauthn\AttestationStatement\AppleAttestationStatementSupport;
 use Webauthn\AttestationStatement\AttestationStatementSupportManager;
@@ -77,7 +79,7 @@ final class WebAuthn
 
     public static function generateRPEntity(): PublicKeyCredentialRpEntity
     {
-        return PublicKeyCredentialRpEntity::create($_ENV['appName'], Tools::getSiteDomain());
+        return PublicKeyCredentialRpEntity::create(Config::obtain('appName'), Tools::getSiteDomain());
     }
 
     public static function generateUserEntity(User $user): PublicKeyCredentialUserEntity
@@ -155,6 +157,8 @@ final class WebAuthn
             $publicKeyCredential = $serializer->deserialize(json_encode($data), PublicKeyCredential::class, 'json');
         } catch (Exception $e) {
             return ['ret' => 0, 'msg' => $e->getMessage()];
+        } catch (TypeError) {
+            return ['ret' => 0, 'msg' => '验证失败'];
         }
         if (! $publicKeyCredential->response instanceof AuthenticatorAssertionResponse) {
             return ['ret' => 0, 'msg' => '验证失败'];
