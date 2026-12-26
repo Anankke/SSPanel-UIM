@@ -31,6 +31,7 @@ jobs:
               - '**/*.php'
               - 'composer.json'
               - 'composer.lock'
+              - 'phpstan*.neon'
             config:
               - 'config/**'
               - '.github/workflows/**'
@@ -147,6 +148,101 @@ jobs:
         verbose: true
         token: ${{ secrets.CODECOV_TOKEN }}
 
+  databases:
+    needs: changes
+    if: ${{ needs.changes.outputs.php == 'true' || needs.changes.outputs.tests == 'true' || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+
+    env:
+      DB_PASSWORD: Uim-check-2026
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { database: 'MariaDB 10.11', image: 'mariadb:10.11', driver: mariadb, port: 3306, username: root }
+          - { database: 'MySQL 8.4', image: 'mysql:8.4', driver: mysql, port: 3306, username: root }
+          - { database: 'PostgreSQL 15', image: 'postgres:15', driver: pgsql, port: 5432, username: postgres }
+          - { database: 'PostgreSQL 18', image: 'postgres:18', driver: pgsql, port: 5432, username: postgres }
+          - { database: 'SQLite', driver: sqlite }
+          - { database: 'SQL Server 2019', image: 'mcr.microsoft.com/mssql/server:2019-latest', driver: sqlsrv, port: 1433, username: sa }
+          - { database: 'SQL Server 2022', image: 'mcr.microsoft.com/mssql/server:2022-latest', driver: sqlsrv, port: 1433, username: sa }
+
+    name: ${{ matrix.database }} Tests
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Start the database
+      if: matrix.image
+      run: |
+        docker run -d --name database -p ${{ matrix.port }}:${{ matrix.port }} \
+          -e MYSQL_DATABASE=sspanel_test -e MYSQL_ROOT_PASSWORD="$DB_PASSWORD" \
+          -e POSTGRES_DB=sspanel_test -e POSTGRES_PASSWORD="$DB_PASSWORD" \
+          -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$DB_PASSWORD" \
+          ${{ matrix.image }}
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.5'
+        extensions: mbstring, dom, fileinfo, redis, bcmath, curl, openssl, posix, yaml, zip, pdo_mysql, pdo_pgsql, pdo_sqlite${{ matrix.driver == 'sqlsrv' && ', pdo_sqlsrv' || '' }}
+        # The image also loads pdo_odbc, whose pooling keeps closed connections to SQL Server open.
+        ini-values: pdo_odbc.connection_pooling=off
+        coverage: none
+        tools: composer:v2
+
+    - name: Install the ODBC driver for SQL Server
+      if: matrix.driver == 'sqlsrv'
+      run: sudo apt-get update && sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+
+    - name: Install Dependencies
+      run: composer install --prefer-dist --no-progress --no-interaction --optimize-autoloader
+
+    - name: Setup test environment
+      run: |
+        cp config/.config.example.php config/.config.php
+        cat >> config/.config.php <<EOF
+        \$_ENV['db_driver'] = '${{ matrix.driver }}';
+        \$_ENV['db_host'] = '127.0.0.1';
+        \$_ENV['db_port'] = '${{ matrix.port }}';
+        \$_ENV['db_database'] = '${{ matrix.driver == 'sqlite' && '/tmp/sspanel_test.sqlite' || 'sspanel_test' }}';
+        \$_ENV['db_username'] = '${{ matrix.username }}';
+        \$_ENV['db_password'] = '$DB_PASSWORD';
+        \$_ENV['redis_host'] = '127.0.0.1';
+        \$_ENV['muKey'] = 'test-mukey-for-ci-environment';
+        EOF
+        touch /tmp/sspanel_test.sqlite
+
+    - name: Wait for the database
+      run: |
+        for i in $(seq 60); do
+          case ${{ matrix.driver }} in
+            mariadb) docker exec database healthcheck.sh --connect --innodb_initialized ;;
+            mysql) docker exec database mysqladmin ping -h 127.0.0.1 -uroot -p"$DB_PASSWORD" ;;
+            pgsql) docker exec database pg_isready -h 127.0.0.1 ;;
+            sqlsrv) docker exec database /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "$DB_PASSWORD" -Q 'CREATE DATABASE sspanel_test' ;;
+          esac && exit 0
+          sleep 2
+        done
+        exit 1
+
+    - name: Run database migrations
+      run: |
+        php xcat Migration new
+        php xcat Migration latest
+
+    - name: Run Pest tests
+      run: vendor/bin/pest --no-coverage
+      env:
+        APP_ENV: testing
+
   code-quality:
     needs: changes
     # Run quality checks if PHP files changed
@@ -194,7 +290,11 @@ jobs:
     
     - name: Run PHPStan
       if: always()
-      run: vendor/bin/phpstan analyse src/ --level=5 || true
+      run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+    
+    - name: Run PHPStan at level 8 on the newer modules
+      if: always()
+      run: vendor/bin/phpstan analyse -c phpstan.strict.neon --no-progress --memory-limit=1G
 
   security-check:
     runs-on: ubuntu-latest
@@ -218,13 +318,14 @@ jobs:
 
   # Summary job to ensure all checks passed
   ci-status:
-    needs: [test, code-quality, security-check]
+    needs: [test, databases, code-quality, security-check]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check CI Status
         run: |
           if [[ "${{ needs.test.result }}" == "failure" || \
+                "${{ needs.databases.result }}" == "failure" || \
                 "${{ needs.code-quality.result }}" == "failure" || \
                 "${{ needs.security-check.result }}" == "failure" ]]; then
             echo "CI checks failed"

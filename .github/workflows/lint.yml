@@ -115,14 +115,12 @@ jobs:
                     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
                   )
                 );
-                \$smarty->setTemplateDir('resources/views/tabler/');
+                \$smarty->setTemplateDir('.');
                 \$smarty->setCompileDir(sys_get_temp_dir());
                 \$smarty->muteUndefinedOrNullWarnings();
                 
-                \$file = str_replace('resources/views/tabler/', '', '$file');
-                
                 try {
-                  \$template = \$smarty->createTemplate(\$file);
+                  \$template = \$smarty->createTemplate('$file');
                   \$template->compileTemplateSource();
                   echo 'OK';
                 } catch (Exception \$e) {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-define('BASE_PATH', dirname(__DIR__));
+defined('BASE_PATH') || define('BASE_PATH', dirname(__DIR__));
 define('TESTING', true);
 
 require_once BASE_PATH . '/vendor/autoload.php';
@@ -11,7 +11,9 @@ if (file_exists(BASE_PATH . '/config/.config.test.php')) {
 } elseif (file_exists(BASE_PATH . '/config/.config.php')) {
     // Fallback to main config but use test database
     require_once BASE_PATH . '/config/.config.php';
-    $_ENV['db_database'] = 'sspanel_test';
+    $_ENV['db_database'] = ($_ENV['db_driver'] ?? '') === 'sqlite'
+        ? dirname($_ENV['db_database']) . '/sspanel_test.sqlite'
+        : 'sspanel_test';
     $_ENV['redis_db'] = 15;
 } else {
     require_once BASE_PATH . '/config/.config.example.php';
@@ -38,4 +40,7 @@ foreach ($directories as $dir) {
 }
 
 require_once __DIR__ . '/helpers.php';
+
+// In the repository of a site, its local/extension.php is for its own tests, which run in a panel of their own.
+(new ReflectionProperty(App\Services\Extension::class, 'site'))->setValue(null, new App\Services\Extension());
 
