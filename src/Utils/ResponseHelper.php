@@ -9,6 +9,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use function hash;
 use function json_encode;
+use function preg_replace;
 
 final class ResponseHelper
 {
@@ -51,6 +52,20 @@ final class ResponseHelper
             'ret' => 1,
             'data' => $data,
         ]);
+    }
+
+    /**
+     * 整个响应体就是 $data。反向代理压缩时会把 ETag 改成弱的，所以比较时不看 W/
+     */
+    public static function jsonWithEtag(RequestInterface $request, Response $response, array $data): ResponseInterface
+    {
+        $etag = '"' . hash('xxh64', (string) json_encode($data)) . '"';
+
+        if ($etag === preg_replace('/^W\//', '', $request->getHeaderLine('If-None-Match'))) {
+            return $response->withStatus(304);
+        }
+
+        return $response->withHeader('ETag', $etag)->withJson($data);
     }
 
     public static function error(Response $response, string $msg = '', int $status = 200): ResponseInterface
