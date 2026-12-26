@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Models\Config;
+use App\Models\User;
+use App\Services\DB;
 use App\Utils\Tools;
 
 beforeEach(function () {
+    DB::init();
+    DB::connection()->beginTransaction();
     $this->originalEnv = $_ENV;
     $this->originalTimezone = date_default_timezone_get();
 });
@@ -12,11 +17,12 @@ beforeEach(function () {
 afterEach(function () {
     $_ENV = $this->originalEnv;
     date_default_timezone_set($this->originalTimezone);
+    DB::connection()->rollBack();
 });
 
 describe('Tools::getIpLocation', function () {
     it('returns error message when maxmind service is not configured', function () {
-        $_ENV['maxmind_license_key'] = '';
+        siteSetting('maxmind_license_key', '');
         
         $msg = Tools::getIpLocation('8.8.8.8');
         
@@ -100,6 +106,11 @@ describe('Tools::gbToB', function () {
             ->toBe($traffic * $gb);
     });
 
+    it('counts fractions', function () {
+        expect(Tools::gbToB(1.5))->toBe(1610612736)
+            ->and(Tools::gbToB('0.5'))->toBe(536870912);
+    });
+
     it('returns 0 for negative values', function () {
         expect(Tools::gbToB(-1))->toBe(0);
     });
@@ -139,7 +150,7 @@ describe('Tools::bToMB', function () {
 
 describe('Tools::genSubToken', function () {
     it('generates token with specified length', function () {
-        $_ENV['sub_token_len'] = 10;
+        siteSetting('sub_token_len', 10);
         
         $token = Tools::genSubToken();
         
@@ -147,10 +158,10 @@ describe('Tools::genSubToken', function () {
     });
 
     it('uses default length when ENV is 0 or negative', function () {
-        $_ENV['sub_token_len'] = 0;
+        siteSetting('sub_token_len', 0);
         expect(strlen(Tools::genSubToken()))->toBe(8);
         
-        $_ENV['sub_token_len'] = -5;
+        siteSetting('sub_token_len', -5);
         expect(strlen(Tools::genSubToken()))->toBe(8);
     });
 });
@@ -227,6 +238,10 @@ describe('Tools::toDateTime', function () {
         expect($result)
             ->toBeString()
             ->toBe('1912-01-01 00:00:00');
+    });
+
+    it('names no date for what has not happened', function () {
+        expect(Tools::toDateTime(0))->toBe('-');
     });
 });
 
@@ -313,4 +328,20 @@ describe('Tools validation methods', function () {
             ->and(Tools::isJson('[]'))->toBeFalse()
             ->and(Tools::isJson('what the'))->toBeFalse();
     });
+});
+
+it('gives a new user a port nobody has', function () {
+    importTestSettings();
+    Config::set('min_port', '20001');
+    Config::set('max_port', '20003');
+    User::whereBetween('port', [20001, 20003])->update(['port' => 0]);
+    $ports = [];
+
+    foreach ([1, 2, 3, 4] as $_) {
+        $ports[] = Tools::getSsPort();
+        paymentUser('0')->update(['port' => end($ports)]);
+    }
+
+    expect(array_slice($ports, 0, 3))->toEqualCanonicalizing([20001, 20002, 20003])
+        ->and($ports[3])->toBe(0);
 });

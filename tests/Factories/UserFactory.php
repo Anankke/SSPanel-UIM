@@ -92,7 +92,7 @@ class UserFactory
      */
     public static function banned(): self
     {
-        return (new self())->state(['is_banned' => 1]);
+        return (new self())->state(['account_standing' => 'banned_manual', 'is_banned' => 1]);
     }
     
     /**

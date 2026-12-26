@@ -24,7 +24,7 @@
                             <div class="empty-img">
                                 <i class="ti ti-circle-x icon mb-2 text-danger icon-lg" style="font-size:3.5rem;"></i>
                             </div>
-                            {if $banned_reason === 'DetectBan'}
+                            {if $user->account_standing === 'banned_detect'}
                                 <p class="empty-title">审计封禁</p>
                                 <p class="empty-subtitle text-secondary">你的账户因为触发审计规则而被系统自动封禁</p>
                             {else}

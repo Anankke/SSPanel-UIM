@@ -25,7 +25,7 @@ final class Link extends Model
 
     public function isValid(): bool
     {
-        if ($this !== null && $this->user() !== null && $this->user()->is_banned === 0) {
+        if ($this !== null && $this->user() !== null && ! $this->user()->isBanned()) {
             return true;
         }
 

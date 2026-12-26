@@ -38,6 +38,7 @@ use const PHP_EOL;
  * @property int    $last_login_time 最后登录时间
  * @property string $reg_date 注册时间
  * @property float  $money 账户余额
+ * @property numeric-string $commission 佣金，能转进余额，也能提现
  * @property int    $ref_by 邀请人ID
  * @property string $method Shadowsocks加密方式
  * @property string $reg_ip 注册IP
@@ -53,11 +54,14 @@ use const PHP_EOL;
  * @property string $theme 网站主题
  * @property string $remark 备注
  * @property int    $node_group 节点分组
- * @property int    $is_banned 是否封禁
+ * @property string $account_standing 是否封禁，以及由谁封禁：active、banned_manual 或 banned_detect
+ * @property int    $detect_ban_until 审计封禁到期的时间，没有审计封禁时为 0
+ * @property int    $is_banned 是否封禁，只给旧版本读
  * @property string $banned_reason 封禁理由
  * @property int    $is_shadow_banned 是否处于账户异常状态
- * @property int    $expire_notified 过期提醒
+ * @property string|null $expire_reminded_for 上一次到期提醒说的是哪个等级过期时间
  * @property int    $traffic_notified 流量提醒
+ * @property int    $auto_day_trade 流量不足时是否自动用等级天数换
  * @property int    $auto_reset_day 自动重置流量日
  * @property float  $auto_reset_bandwidth 自动重置流量
  * @property string $api_token API 密钥
@@ -78,6 +82,10 @@ final class User extends Model
 
     protected $connection = 'default';
     protected $table = 'user';
+    protected $attributes = [
+        'remark' => '',
+        'account_standing' => 'active',
+    ];
 
     /**
      * 强制类型转换
@@ -86,6 +94,8 @@ final class User extends Model
      */
     protected $casts = [
         'money' => 'float',
+        'commission' => 'decimal:2',
+        'auto_reset_bandwidth' => 'decimal:2',
         'port' => 'int',
         'daily_mail_enable' => 'int',
         'ref_by' => 'int',
@@ -224,6 +234,11 @@ final class User extends Model
         return date('Ymd') !== date('Ymd', $this->last_check_in_time) && ! $this->is_shadow_banned;
     }
 
+    public function isBanned(): bool
+    {
+        return $this->account_standing !== 'active';
+    }
+
     /**
      * 没有下过订单的用户
      */
@@ -276,6 +291,21 @@ final class User extends Model
         return $this->delete();
     }
 
+    /**
+     * @return bool false when that account of the service is bound already
+     */
+    public function bindIM(ImType $type, string $value): bool
+    {
+        if ((new self())->where('im_type', $type->value)->where('im_value', $value)->exists()) {
+            return false;
+        }
+
+        $this->im_type = $type->value;
+        $this->im_value = $value;
+
+        return $this->save();
+    }
+
     public function unbindIM(): bool
     {
         if ($this->im_type === ImType::Telegram->value && Config::obtain('telegram_unbind_kick_member')) {
@@ -309,7 +339,7 @@ final class User extends Model
 
             (new EmailQueue())->add(
                 $this->email,
-                $_ENV['appName'] . '-每日流量报告以及公告',
+                Config::obtain('appName') . '-每日流量报告以及公告',
                 'traffic_report.tpl',
                 [
                     'user' => $this,
