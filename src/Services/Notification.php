@@ -11,6 +11,8 @@ use App\Services\IM\ImType;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use Throwable;
+use const PHP_EOL;
 
 final class Notification
 {
@@ -39,6 +41,28 @@ final class Notification
                 IM::send($admin->im_value, $msg, $admin->im_type);
             }
         }
+    }
+
+    /**
+     * For news that mail cannot carry. The admins' choice of contact method does not matter here.
+     *
+     * @return bool whether it reached anyone
+     */
+    public static function notifyAdminIm(string $msg): bool
+    {
+        $admins = (new User())->where('is_admin', 1)->where('im_type', '!=', ImType::None->value)->get();
+        $reached = false;
+
+        foreach ($admins as $admin) {
+            try {
+                IM::send($admin->im_value, Config::obtain('appName') . '：' . $msg, $admin->im_type);
+                $reached = true;
+            } catch (Throwable $e) {
+                echo $e->getMessage() . PHP_EOL;
+            }
+        }
+
+        return $reached;
     }
 
     /**

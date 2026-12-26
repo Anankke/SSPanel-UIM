@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Config;
 use GeoIp2\Database\Reader;
 use GeoIp2\Exception\AddressNotFoundException;
 use MaxMind\Db\Reader\InvalidDatabaseException;
@@ -23,6 +24,11 @@ final class GeoIP2
         $this->country_reader = new Reader(BASE_PATH . '/storage/GeoLite2-Country/GeoLite2-Country.mmdb');
     }
 
+    public static function isConfigured(): bool
+    {
+        return Config::obtain('maxmind_license_key') !== '';
+    }
+
     /**
      * @throws AddressNotFoundException
      * @throws InvalidDatabaseException
@@ -30,7 +36,7 @@ final class GeoIP2
     public function getCity(string $ip): ?string
     {
         $record = $this?->city_reader?->city($ip);
-        return $record?->city?->names[$_ENV['geoip_locale']] ?? $record?->city?->name;
+        return $record?->city?->names[Config::obtain('geoip_locale')] ?? $record?->city?->name;
     }
 
     /**
@@ -40,6 +46,6 @@ final class GeoIP2
     public function getCountry(string $ip): ?string
     {
         $record = $this?->country_reader?->country($ip);
-        return $record?->country?->names[$_ENV['geoip_locale']] ?? $record?->country?->name;
+        return $record?->country?->names[Config::obtain('geoip_locale')] ?? $record?->country?->name;
     }
 }
