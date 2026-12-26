@@ -1,7 +1,8 @@
 {include file='admin/header.tpl'}
 
-<script src="//{$config['jsdelivr_url']}/npm/jsoneditor@latest/dist/jsoneditor.min.js"></script>
-<link href="//{$config['jsdelivr_url']}/npm/jsoneditor@latest/dist/jsoneditor.min.css" rel="stylesheet" type="text/css">
+<script src="//{$config['jsdelivr_url']}/npm/jsoneditor@v10/dist/jsoneditor.min.js"></script>
+<script src="/assets/js/node.js"></script>
+<link href="//{$config['jsdelivr_url']}/npm/jsoneditor@v10/dist/jsoneditor.min.css" rel="stylesheet" type="text/css">
 
 <div class="page-wrapper">
     <div class="container-xl">
@@ -50,13 +51,15 @@
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">IPv4地址</label>
                                 <div class="col">
-                                    <input type="text" class="form-control" value="{$node->ipv4}" disabled>
+                                    <input id="ipv4" type="text" class="form-control" value="{$node->ipv4}"
+                                           {if $resolve_node_ip}disabled{/if}>
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">IPv6地址</label>
                                 <div class="col">
-                                    <input type="text" class="form-control" value="{$node->ipv6}" disabled>
+                                    <input id="ipv6" type="text" class="form-control" value="{$node->ipv6}"
+                                           {if $resolve_node_ip}disabled{/if}>
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
@@ -72,12 +75,29 @@
                                     <select id="sort" class="col form-select" value="{$node->sort}">
                                         <option value="14" {if $node->sort === 14}selected{/if}>Trojan</option>
                                         <option value="15" {if $node->sort === 15}selected{/if}>Hysteria 2</option>
+                                        <option value="16" {if $node->sort === 16}selected{/if}>AnyTLS</option>
+                                        <option value="17" {if $node->sort === 17}selected{/if}>Mieru</option>
                                         <option value="11" {if $node->sort === 11}selected{/if}>Vmess</option>
                                         <option value="2" {if $node->sort === 2}selected{/if}>TUIC</option>
-                                        <option value="1" {if $node->sort === 1}selected{/if}>Shadowsocks2022</option>
+                                        <option value="1" {if $node->sort === 1}selected{/if}>Shadowsocks（单端口）</option>
                                         <option value="0" {if $node->sort === 0}selected{/if}>Shadowsocks</option>
                                     </select>
                                 </div>
+                                <div id="sort-note" class="form-label col-form-label"><span></span></div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">落地节点</label>
+                                <div class="col">
+                                    <select id="parent_id" class="col form-select">
+                                        <option value="0">无</option>
+                                        {foreach $landings as $landing}
+                                            <option value="{$landing->id}" {if $node->parent_id === $landing->id}selected{/if}>#{$landing->id} {$landing->name}</option>
+                                        {/foreach}
+                                    </select>
+                                </div>
+                                <label class="form-label col-form-label">
+                                    只有中转入口才选，它的流量由落地节点上报，按落地节点的倍率计费
+                                </label>
                             </div>
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">自定义配置</label>
@@ -155,6 +175,12 @@
                         </div>
                         <div class="card-body">
                             <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">次序（小的在前）</label>
+                                <div class="col">
+                                    <input id="display_order" type="number" class="form-control" value="{$node->display_order}">
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">等级</label>
                                 <div class="col">
                                     <input id="node_class" type="text" class="form-control" value="{$node->node_class}">
@@ -217,7 +243,7 @@
                                     </div>
                                 </div>
                                 <label class="form-label col-form-label">
-                                    通讯密钥用于 NodeAPI 鉴权，如需更改请点击重置
+                                    节点后端连接面板用 .config.php 里的 muKey，或 php xcat NodeCredential 签发的密钥，不用这一项
                                 </label>
                             </div>
                         </div>
@@ -242,65 +268,64 @@
     const editor = new JSONEditor(container, options);
     editor.set({$node->custom_config|js nofilter})
 
-    {literal}
-    $('#sort').on('change', function () {
-        if ($(this).val() === '15' && Object.keys(editor.get()).length === 0) {
-            editor.set({
-                offset_port_node: '443',
-                offset_port_user: '443',
-                host: '',
-                allow_insecure: false,
-                hysteria2: {
-                    version: 2,
-                    udpIdleTimeout: 60,
-                    masquerade: {type: '404'},
-                    finalmask: {
-                        udp: [],
-                        quicParams: {congestion: 'bbr'},
-                    },
-                    portHopping: {enabled: false, autoConfigureFirewall: false, ports: ''},
-                },
-            });
-        }
-    });
-
-    {/literal}
+    followNodeType(editor);
 
     $("#reset-bandwidth").click(function () {
-        $.ajax({
-            url: '/admin/node/{$node->id}/reset_bandwidth',
-            type: 'POST',
-            dataType: "json",
-            success: function (data) {
-                if (data.ret === 1) {
-                    $('#success-message').text(data.msg);
-                    successDialog.show();
-                } else {
-                    $('#fail-message').text(data.msg);
-                    failDialog.show();
+        $('#notice-message').text('确定把这个节点的已用流量清零？');
+        noticeDialog.show();
+        $('#notice-confirm').off('click').on('click', function () {
+            $.ajax({
+                url: '/admin/node/{$node->id}/reset_bandwidth',
+                type: 'POST',
+                dataType: "json",
+                success: function (data) {
+                    if (data.ret === 1) {
+                        $('#node_bandwidth').val('0B');
+                        $('#success-message').text(data.msg);
+                        successDialog.show();
+                    } else {
+                        $('#fail-message').text(data.msg);
+                        failDialog.show();
+                    }
                 }
-            }
-        })
+            })
+        });
     });
 
     $("#reset-password").click(function () {
-        $.ajax({
-            url: '/admin/node/{$node->id}/reset_password',
-            type: 'POST',
-            dataType: "json",
-            success: function (data) {
-                if (data.ret === 1) {
-                    $('#success-message').text(data.msg);
-                    successDialog.show();
-                } else {
-                    $('#fail-message').text(data.msg);
-                    failDialog.show();
+        $('#notice-message').text('确定重置这个节点的通讯密钥？重置后找不回原来的。');
+        noticeDialog.show();
+        $('#notice-confirm').off('click').on('click', function () {
+            $.ajax({
+                url: '/admin/node/{$node->id}/reset_password',
+                type: 'POST',
+                dataType: "json",
+                success: function (data) {
+                    if (data.ret === 1) {
+                        $('#password').val(data.password);
+                        $('#copy-password').attr('data-clipboard-text', data.password);
+                        $('#success-message').text(data.msg);
+                        successDialog.show();
+                    } else {
+                        $('#fail-message').text(data.msg);
+                        failDialog.show();
+                    }
                 }
-            }
-        })
+            })
+        });
     });
 
     $("#save-node").click(function () {
+        let custom_config;
+
+        try {
+            custom_config = JSON.stringify(editor.get());
+        } catch (e) {
+            $('#fail-message').text('自定义配置不是有效的 JSON');
+            failDialog.show();
+            return;
+        }
+
         $.ajax({
             url: '/admin/node/{$node->id}',
             type: 'PUT',
@@ -311,7 +336,7 @@
                 {/foreach}
                 type: $("#type").is(":checked"),
                 is_dynamic_rate: $("#is_dynamic_rate").is(":checked"),
-                custom_config: JSON.stringify(editor.get()),
+                custom_config: custom_config,
             },
             success: function (data) {
                 if (data.ret === 1) {
