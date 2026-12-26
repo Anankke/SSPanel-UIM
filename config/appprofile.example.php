@@ -5,20 +5,28 @@ declare(strict_types=1);
 $_ENV['V2RayJson_Config'] = [
     'log' => [
         'error' => [
-            'level' => 'error',
-            'type' => 'console',
+            'level' => 'Error',
+            'type' => 'Console',
         ],
         'access' => [
-            'type' => 'none',
+            'type' => 'None',
         ],
     ],
     'dns' => [
         'nameServer' => [
             [
-                'address' => '1.1.1.1',
+                'address' => [
+                    'network' => 'UDP',
+                    'address' => '1.1.1.1',
+                    'port' => 53,
+                ],
             ],
             [
-                'address' => '1.0.0.1',
+                'address' => [
+                    'network' => 'UDP',
+                    'address' => '1.0.0.1',
+                    'port' => 53,
+                ],
             ],
         ],
     ],
@@ -28,14 +36,13 @@ $_ENV['V2RayJson_Config'] = [
             'settings' => [
                 'udpEnabled' => true,
                 'address' => '127.0.0.1',
-                'packetEncoding' => 'packet',
+                'packetEncoding' => 'Packet',
             ],
             'port' => 7892,
             'listen' => '127.0.0.1',
         ],
         [
             'protocol' => 'http',
-            'settings' => [],
             'port' => 7893,
             'listen' => '127.0.0.1',
         ],
@@ -461,7 +468,8 @@ $_ENV['Clash_Config'] = [
     'external-controller' => '127.0.0.1:9091',
 ];
 
-// Clash group indexes to be inserted node names
+// Clash group indexes to be inserted node names at the end; a group with '{nodes}' among its proxies takes them there instead,
+// one with '{nodes:/香港|HK/i}' only those whose name matches, or REJECT if there is none
 $_ENV['Clash_Group_Indexes'] = [0, 1, 2, 4, 6, 7, 8, 11];
 
 $_ENV['Clash_Group_Config'] = [
