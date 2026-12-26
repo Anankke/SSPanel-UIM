@@ -112,6 +112,13 @@
                                                        value="{$settings['ticket_limit']}">
                                             </div>
                                         </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">客服回复后几天没有下文就关闭工单（0 为不关闭）</label>
+                                            <div class="col">
+                                                <input id="ticket_auto_close_days" type="text" class="form-control"
+                                                       value="{$settings['ticket_auto_close_days']}">
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

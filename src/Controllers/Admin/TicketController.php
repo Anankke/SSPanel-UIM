@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\Config;
+use App\Models\Paylist;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\LLM;
+use App\Services\LLMFailed;
+use App\Services\Mail;
 use App\Services\Notification;
+use App\Services\TicketRefused;
+use App\Services\Tickets;
+use App\Utils\DataTable;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
@@ -18,11 +25,10 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
 use Telegram\Bot\Exceptions\TelegramSDKException;
-use function array_merge;
-use function count;
+use function array_keys;
+use function error_log;
 use function json_decode;
-use function json_encode;
-use function time;
+use function sprintf;
 
 final class TicketController extends BaseController
 {
@@ -53,43 +59,19 @@ final class TicketController extends BaseController
 
     public function reply(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $id = $args['id'];
         $comment = $request->getParam('comment') ?? '';
 
         if ($comment === '') {
             return ResponseHelper::error($response, '请输入评论内容');
         }
 
-        $ticket = (new Ticket())->where('id', $id)->first();
-
-        if ($ticket === null) {
-            return ResponseHelper::error($response, '工单不存在');
-        }
-
-        $content_old = json_decode($ticket->content, true);
-        $content_new = [
-            [
-                'comment_id' => $content_old[count($content_old) - 1]['comment_id'] + 1,
-                'commenter_type' => 'admin',
-                'commenter_name' => 'Admin',
-                'comment' => $this->antiXss->xss_clean($comment),
-                'datetime' => time(),
-            ],
-        ];
-
-        $ticket->content = json_encode(array_merge($content_old, $content_new));
-        $ticket->status = 'open_wait_user';
-        $ticket->save();
-
         try {
-            Notification::notifyUser(
-                (new User())->find($ticket->userid),
-                $_ENV['appName'] . '-工单被回复',
-                '你好，有人回复了<a href="' . $_ENV['baseUrl'] . '/user/ticket/' . $ticket->id . '/view">工单</a>，请你查看。'
-            );
-        } catch (TelegramSDKException|GuzzleException|ClientExceptionInterface $e) {
-            return $response->withHeader('HX-Refresh', 'true');
+            $ticket = Tickets::replyAsAdmin((int) $args['id'], $this->antiXss->xss_clean($comment));
+        } catch (TicketRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
+
+        self::tellUser($ticket, '有人');
 
         return $response->withHeader('HX-Refresh', 'true');
     }
@@ -103,60 +85,29 @@ final class TicketController extends BaseController
             return ResponseHelper::error($response, '工单不存在');
         }
 
-        $content_old = json_decode($ticket->content, true);
-
-        if (count($content_old) === 1) {
-            $context = [
-                [
-                    'role' => 'user',
-                    'content' => $ticket->title,
-                ],
-                [
-                    'role' => 'user',
-                    'content' => $content_old[0]['comment'],
-                ],
-            ];
-        } else {
-            $context = [
-                [
-                    'role' => 'user',
-                    'content' => $ticket->title,
-                ],
-            ];
-
-            foreach ($content_old as $comment) {
-                $context[] = [
-                    'role' => $comment['commenter_type'] ?? $comment['commenter_name'] === 'Admin' ? 'admin' : 'user',
-                    'content' => $comment['comment'],
-                ];
-            }
-        }
-
-        $llm_response = LLM::genTextResponseWithContext($context);
-
-        $content_new = [
+        $context = [
             [
-                'comment_id' => $content_old[count($content_old) - 1]['comment_id'] + 1,
-                'commenter_type' => 'llm',
-                'commenter_name' => 'AI Assistant',
-                'comment' => $this->antiXss->xss_clean($llm_response),
-                'datetime' => time(),
+                'role' => 'user',
+                'content' => $ticket->title,
             ],
         ];
 
-        $ticket->content = json_encode(array_merge($content_old, $content_new));
-        $ticket->status = 'open_wait_user';
-        $ticket->save();
+        foreach (json_decode($ticket->content, true) as $comment) {
+            $by = $comment['commenter_type'] ?? ($comment['commenter_name'] === 'Admin' ? 'admin' : 'user');
+            $context[] = [
+                'role' => $by === 'user' ? 'user' : 'assistant',
+                'content' => $comment['comment'],
+            ];
+        }
 
         try {
-            Notification::notifyUser(
-                (new User())->find($ticket->userid),
-                $_ENV['appName'] . '-工单被回复',
-                '你好，AI助理回复了<a href="' . $_ENV['baseUrl'] . '/user/ticket/' . $ticket->id . '/view">工单</a>，请你查看。'
-            );
-        } catch (TelegramSDKException|GuzzleException|ClientExceptionInterface $e) {
-            return $response->withHeader('HX-Refresh', 'true');
+            $answer = LLM::genTextResponseWithContext($context);
+            $ticket = Tickets::replyAsAssistant($ticket->id, $this->antiXss->xss_clean($answer));
+        } catch (LLMFailed|TicketRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
+
+        self::tellUser($ticket, 'AI助理');
 
         return $response->withHeader('HX-Refresh', 'true');
     }
@@ -181,10 +132,15 @@ final class TicketController extends BaseController
             $comment->datetime = Tools::toDateTime((int) $comment->datetime);
         }
 
+        $ticket_user = (new User())->find($ticket->userid);
+        $paid = $ticket_user === null ? 0 : (new Paylist())->where('userid', $ticket_user->id)->where('status', 1)->sum('total');
+
         return $response->write(
             $this->view()
                 ->assign('ticket', $ticket)
                 ->assign('comments', $comments)
+                ->assign('ticket_user', $ticket_user)
+                ->assign('paid', sprintf('%.2F', $paid))
                 ->fetch('admin/ticket/view.tpl')
         );
     }
@@ -194,19 +150,11 @@ final class TicketController extends BaseController
      */
     public function close(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $id = $args['id'];
-        $ticket = (new Ticket())->where('id', '=', $id)->first();
-
-        if ($ticket === null) {
-            return ResponseHelper::error($response, '工单不存在');
+        try {
+            Tickets::close((int) $args['id']);
+        } catch (TicketRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
-
-        if ($ticket->status === 'closed') {
-            return ResponseHelper::error($response, '工单已关闭，无需重复操作');
-        }
-
-        $ticket->status = 'closed';
-        $ticket->save();
 
         return ResponseHelper::success($response, '工单关闭成功');
     }
@@ -216,8 +164,7 @@ final class TicketController extends BaseController
      */
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $id = $args['id'];
-        (new Ticket())->where('id', '=', $id)->delete();
+        Tickets::delete((int) $args['id']);
 
         return ResponseHelper::success($response, '工单删除成功');
     }
@@ -227,7 +174,27 @@ final class TicketController extends BaseController
      */
     public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $tickets = (new Ticket())->orderBy('id', 'desc')->get();
+        $length = $request->getParam('length');
+        $page = $request->getParam('start') / $length + 1;
+        $draw = $request->getParam('draw');
+
+        $query = Ticket::query();
+
+        DataTable::applySearch($query, $request, ['id', 'userid'], ['title'], [
+            'status' => Ticket::STATUSES,
+            'type' => Ticket::TYPES,
+        ]);
+
+        DataTable::applyOrder(
+            $query,
+            $request,
+            array_keys(self::$details['field']),
+            ['id', 'title', 'status', 'type', 'userid', 'datetime'],
+            'id'
+        );
+
+        $total = (new Ticket())->count();
+        $tickets = $query->paginate($length, '*', '', $page);
 
         foreach ($tickets as $ticket) {
             $ticket->op = '<button class="btn btn-red" id="delete-ticket" 
@@ -247,7 +214,30 @@ final class TicketController extends BaseController
         }
 
         return $response->withJson([
+            'draw' => $draw,
+            'recordsTotal' => $total,
+            'recordsFiltered' => $tickets->total(),
             'tickets' => $tickets,
         ]);
+    }
+
+    private static function tellUser(Ticket $ticket, string $who): void
+    {
+        $user = (new User())->find($ticket->userid);
+
+        // The tickets of a deleted user stay.
+        if ($user === null) {
+            return;
+        }
+
+        try {
+            Notification::notifyUser(
+                $user,
+                Config::obtain('appName') . '-工单被回复',
+                '你好，' . $who . '回复了<a href="' . Mail::siteUrl() . '/user/ticket/' . $ticket->id . '/view">工单</a>，请你查看。'
+            );
+        } catch (TelegramSDKException|GuzzleException|ClientExceptionInterface $e) {
+            error_log($e->getMessage());
+        }
     }
 }
