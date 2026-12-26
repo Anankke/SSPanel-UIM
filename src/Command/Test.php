@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Services\Cron;
 use App\Services\SysLog\DBHandler;
+use DateTimeImmutable;
 use Monolog\Logger;
 use function count;
 use function method_exists;
@@ -46,13 +47,13 @@ EOL;
 
         switch ($type) {
             case 'daily':
-                $cron->sendDailyFinanceMail();
+                $cron->sendDailyFinanceMail(new DateTimeImmutable('today'));
                 break;
             case 'weekly':
-                $cron->sendWeeklyFinanceMail();
+                $cron->sendWeeklyFinanceMail(new DateTimeImmutable('today'));
                 break;
             case 'monthly':
-                $cron->sendMonthlyFinanceMail();
+                $cron->sendMonthlyFinanceMail(new DateTimeImmutable('today'));
                 break;
             default:
                 echo '请输入正确的参数' . PHP_EOL;

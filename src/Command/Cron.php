@@ -5,132 +5,98 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Models\Config;
+use App\Services\Account\ExpiryReminder;
+use App\Services\Account\IdleAccounts;
 use App\Services\Cron as CronService;
+use App\Services\DB;
 use App\Services\Detect;
-use Exception;
-use Telegram\Bot\Exceptions\TelegramSDKException;
-use function mktime;
-use function time;
+use App\Services\Extension;
+use App\Services\Health;
+use App\Services\Schedule\Job;
+use App\Services\Schedule\Schedule;
+use App\Services\Tickets;
+use DateTimeImmutable;
+use function array_filter;
+use function array_values;
 
 final class Cron extends Command
 {
     public string $description = <<<EOL
-├─=: php xcat Cron - 站点定时任务，每五分钟
+├─=: php xcat Cron - 站点定时任务，每五分钟；有任务报错时退出码 1，其余任务照跑
 EOL;
 
-    /**
-     * @throws TelegramSDKException
-     * @throws Exception
-     */
     public function boot(): void
     {
         ini_set('memory_limit', '-1');
+        // It would keep every query of the run in memory
+        DB::connection()->disableQueryLog();
 
-        // Log current hour & minute
-        $hour = (int) date('H');
-        $minute = (int) date('i');
+        Health::cronStarted();
 
-        $jobs = new CronService();
+        $ok = Schedule::run([...self::jobs(), ...Extension::get()->jobs()], new DateTimeImmutable());
 
-        // Run new shop related jobs
-        $jobs->processPendingOrder();
-        $jobs->processTabpOrderActivation();
-        $jobs->processBandwidthOrderActivation();
-        $jobs->processTimeOrderActivation();
-        $jobs->processTopupOrderActivation();
+        Health::cronFinished();
 
-        // Run user related jobs
-        $jobs->expirePaidUserAccount();
-        $jobs->sendPaidUserUsageLimitNotification();
-
-        // Run node related jobs
-        $jobs->updateNodeIp();
-
-        if ($_ENV['enable_detect_offline']) {
-            $jobs->detectNodeOffline();
+        if (! $ok) {
+            exit(1);
         }
+    }
 
-        // Run daily job
-        if ($hour === Config::obtain('daily_job_hour') &&
-            $minute === Config::obtain('daily_job_minute') &&
-            time() - Config::obtain('last_daily_job_time') > 86399
-        ) {
-            $jobs->cleanDb();
-            $jobs->resetNodeBandwidth();
-            $jobs->resetFreeUserBandwidth();
-            $jobs->sendDailyTrafficReport();
+    /**
+     * @return list<Job>
+     */
+    private static function jobs(): array
+    {
+        $daily = static fn (string $name, callable $run): Job => Job::daily(
+            $name,
+            (int) Config::obtain('daily_job_hour'),
+            (int) Config::obtain('daily_job_minute'),
+            $run(...)
+        );
+        $on = static fn (string $setting): bool => (bool) Config::obtain($setting);
 
-            if (Config::obtain('enable_detect_inactive_user')) {
-                $jobs->detectInactiveUser();
-            }
-
-            if (Config::obtain('remove_inactive_user_link_and_invite')) {
-                $jobs->removeInactiveUserLinkAndInvite();
-            }
-
-            if (Config::obtain('im_bot_group_notify_diary')) {
-                $jobs->sendDiaryNotification();
-            }
-
-            $jobs->resetTodayBandwidth();
-
-            if (Config::obtain('im_bot_group_notify_daily_job')) {
-                $jobs->sendDailyJobNotification();
-            }
-
-            (new Config())->where('item', 'last_daily_job_time')->update([
-                'value' => mktime(
-                    Config::obtain('daily_job_hour'),
-                    Config::obtain('daily_job_minute'),
-                    0,
-                    (int) date('m'),
-                    (int) date('d'),
-                    (int) date('Y')
-                ),
-            ]);
-        }
-
-        // Daily finance report
-        if (Config::obtain('enable_daily_finance_mail')
-            && $hour === 0
-            && $minute === 0
-        ) {
-            $jobs->sendDailyFinanceMail();
-        }
-
-        // Weekly finance report
-        if (Config::obtain('enable_weekly_finance_mail')
-            && $hour === 0
-            && $minute === 0
-            && date('w') === '1'
-        ) {
-            $jobs->sendWeeklyFinanceMail();
-        }
-
-        // Monthly finance report
-        if (Config::obtain('enable_monthly_finance_mail')
-            && $hour === 0
-            && $minute === 0
-            && date('d') === '01'
-        ) {
-            $jobs->sendMonthlyFinanceMail();
-        }
-
-        // Detect GFW
-        if (Config::obtain('enable_detect_gfw') && $minute === 0
-        ) {
-            $detect = new Detect();
-            $detect->gfw();
-        }
-
-        // Detect ban
-        if (Config::obtain('enable_detect_ban') && $minute === 0
-        ) {
-            $detect = new Detect();
-            $detect->ban();
-        }
-
-        // Run email queue
-        $jobs->processEmailQueue();
+        return array_values(array_filter([
+            Job::everyRun('pending_order', CronService::processPendingOrder(...)),
+            Job::everyRun('plan_renewal', CronService::renewPlans(...)),
+            // A plan ends before the next one starts, both in one run.
+            Job::everyRun('plan_expiry', CronService::expirePlans(...)),
+            Job::everyRun('plan_traffic_reset', CronService::resetPlanTraffic(...)),
+            Job::everyRun('order_activation', CronService::processOrderActivation(...)),
+            Job::everyRun('expired_class', CronService::expirePaidUserAccount(...)),
+            Job::everyRun('usage_limit_notice', CronService::sendPaidUserUsageLimitNotification(...)),
+            Job::everyRun('node_ip', CronService::updateNodeIp(...)),
+            Config::obtain('enable_detect_offline') ? Job::everyRun('offline_node', CronService::detectNodeOffline(...)) : null,
+            $on('expire_remind_days') ? Job::daily('expire_remind', 11, 30, ExpiryReminder::send(...)) : null,
+            $on('ticket_auto_close_days') ? Job::hourly('unanswered_ticket', Tickets::closeUnanswered(...)) : null,
+            $daily('clean_db', CronService::cleanDb(...)),
+            $daily('node_bandwidth_reset', CronService::resetNodeBandwidth(...)),
+            $daily('free_user_bandwidth_reset', CronService::resetFreeUserBandwidth(...)),
+            $daily('daily_traffic_report', CronService::sendDailyTrafficReport(...)),
+            $on('enable_detect_inactive_user')
+                ? $daily('inactive_user', CronService::detectInactiveUser(...))
+                : null,
+            $on('remove_inactive_user_link_and_invite')
+                ? $daily('inactive_user_link', CronService::removeInactiveUserLinkAndInvite(...))
+                : null,
+            $on('idle_account_days') ? $daily('idle_account', IdleAccounts::delete(...)) : null,
+            $on('im_bot_group_notify_diary') ? $daily('diary_notice', CronService::sendDiaryNotification(...)) : null,
+            // After the report and the diary, which read what it clears.
+            $daily('today_bandwidth_reset', CronService::resetTodayBandwidth(...)),
+            $on('im_bot_group_notify_daily_job')
+                ? $daily('daily_job_notice', CronService::sendDailyJobNotification(...))
+                : null,
+            $on('enable_daily_finance_mail')
+                ? Job::daily('daily_finance_mail', 0, 0, CronService::sendDailyFinanceMail(...))
+                : null,
+            $on('enable_weekly_finance_mail')
+                ? Job::weekly('weekly_finance_mail', CronService::sendWeeklyFinanceMail(...))
+                : null,
+            $on('enable_monthly_finance_mail')
+                ? Job::monthly('monthly_finance_mail', CronService::sendMonthlyFinanceMail(...))
+                : null,
+            $on('enable_detect_gfw') ? Job::hourly('gfw_detection', Detect::gfw(...)) : null,
+            $on('enable_detect_ban') ? Job::hourly('audit_ban', CronService::processAuditBans(...)) : null,
+            Job::everyRun('email_queue', CronService::processEmailQueue(...)),
+        ]));
     }
 }

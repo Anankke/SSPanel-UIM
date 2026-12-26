@@ -8,11 +8,13 @@ use App\Models\Config;
 use App\Models\User;
 use App\Services\DB;
 use GuzzleHttp\Psr7\HttpFactory;
+use Illuminate\Database\MySqlConnection;
 use Slim\Http\Factory\DecoratedResponseFactory;
 use Slim\Http\Factory\DecoratedServerRequestFactory;
 
 beforeEach(function () {
-    $this->sqlMode = DB::connection()->selectOne('SELECT @@SESSION.sql_mode AS mode')->mode;
+    $this->hasSqlMode = DB::connection() instanceof MySqlConnection;
+    $this->sqlMode = $this->hasSqlMode ? DB::connection()->selectOne('SELECT @@SESSION.sql_mode AS mode')->mode : null;
     DB::connection()->beginTransaction();
     ob_start();
     (new Tool(['xcat', 'Tool', 'importSetting']))->importSetting();
@@ -25,14 +27,18 @@ beforeEach(function () {
 afterEach(function () {
     $GLOBALS['user'] = $this->previousUser;
     DB::connection()->rollBack();
-    DB::connection()->statement('SET SESSION sql_mode = ?', [$this->sqlMode]);
+
+    if ($this->hasSqlMode) {
+        DB::connection()->statement('SET SESSION sql_mode = ?', [$this->sqlMode]);
+    }
 });
 
-it('saves the cron settings and leaves the time of the last daily job alone', function (string $sqlMode) {
-    DB::connection()->statement('SET SESSION sql_mode = ?', [$sqlMode]);
-    Config::set('last_daily_job_time', 1700000000);
+it('saves the cron settings', function (string $sqlMode) {
+    if ($this->hasSqlMode) {
+        DB::connection()->statement('SET SESSION sql_mode = ?', [$sqlMode]);
+    }
 
-    $form = Config::where('class', 'cron')->where('item', '!=', 'last_daily_job_time')->pluck('type', 'item')
+    $form = Config::where('class', 'cron')->pluck('type', 'item')
         ->map(static fn (string $type): string => $type === 'bool' ? '1' : '5')
         ->all();
     $factory = new HttpFactory();
@@ -44,8 +50,7 @@ it('saves the cron settings and leaves the time of the last daily job alone', fu
     $result = json_decode((string) (new CronController())->save($request, $response, [])->getBody(), true);
 
     expect($result)->toBe(['ret' => 1, 'msg' => '保存成功'])
-        ->and(Config::where('class', 'cron')->whereIn('item', array_keys($form))->pluck('value', 'item')->all())->toEqual($form)
-        ->and(Config::obtain('last_daily_job_time'))->toBe(1700000000);
+        ->and(Config::where('class', 'cron')->whereIn('item', array_keys($form))->pluck('value', 'item')->all())->toEqual($form);
 })->with([
     'strict SQL mode' => 'STRICT_TRANS_TABLES',
     'non-strict SQL mode' => '',
