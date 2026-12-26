@@ -22,6 +22,9 @@ final class SysLog extends Model
 {
     protected $connection = 'default';
     protected $table = 'syslog';
+    protected $attributes = [
+        'context' => '{}',
+    ];
 
     public function level(): string
     {

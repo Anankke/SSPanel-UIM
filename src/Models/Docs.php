@@ -20,6 +20,9 @@ final class Docs extends Model
 {
     protected $connection = 'default';
     protected $table = 'docs';
+    protected $attributes = [
+        'content' => '',
+    ];
 
     public function status(): string
     {

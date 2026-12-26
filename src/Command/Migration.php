@@ -4,29 +4,31 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Interfaces\MigrationInterface;
-use App\Models\Config;
 use App\Services\DB;
+use App\Services\LegacyDatabase;
+use App\Services\Migrations;
+use Closure;
+use Illuminate\Cache\DatabaseLock;
 use Illuminate\Database\QueryException;
-use LogicException;
+use Illuminate\Database\Schema\Blueprint;
 use Throwable;
+use function array_diff;
 use function array_filter;
+use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_values;
-use function basename;
 use function count;
 use function ctype_digit;
-use function explode;
-use function glob;
+use function date;
+use function in_array;
 use function is_int;
-use function ksort;
-use function max;
-use function min;
-use function rsort;
+use function realpath;
+use function register_shutdown_function;
 use function str_replace;
 use function trim;
+use const ARRAY_FILTER_USE_KEY;
+use const BASE_PATH;
 use const PHP_EOL;
 
 final class Migration extends Command
@@ -36,38 +38,53 @@ final class Migration extends Command
     public const EXIT_USAGE = 2;
     public const EXIT_LOCKED = 3;
 
+    private const LOCK_TABLE = 'migration_locks';
+    private const LOCK_SECONDS = 3600;
+
     public string $description = <<< END
 ├─=: php xcat Migration [版本]
-│ ├─ <version> - 迁移至指定版本（前进/退回）
-│ ├─ latest    - 迁移至最新版本
+│ ├─ <version> - 迁移至指定版本（只能前进），版本是 db/migrations 里文件名开头的数字
+│ ├─ latest    - 迁移至最新版本，再运行 local/migrations 里站点自己的迁移；26.2 起的旧数据库会先接入
 │ ├─ new       - 导入全新数据库（仅限空库，库非空时退出码 2）
-│ ├─ 退出码：0 完成；1 某个迁移失败，db_version 停在最后一个成功的迁移；2 参数或库状态无法识别，库未改动；3 保留（另一个迁移进程正在运行），当前版本不会返回
+│ ├─ 退出码：0 完成；1 某个迁移失败，之前的都已完成；2 参数或库状态无法识别，库未改动；3 另一个迁移进程正在运行，库未改动
 END;
+
+    private Migrations $migrations;
 
     public function boot(): void
     {
+        $this->migrations = new Migrations();
         $target = $this->parseTarget();
-        $files = $this->scanFiles();
 
-        if (is_int($target) && ! isset($files[$target])) {
-            $this->stop('Unknown migration version ' . $target . '.', self::EXIT_USAGE);
+        $this->check($target);
+        $release = $this->lock();
+        // Again, for what another migration did in between.
+        $this->check($target);
+
+        if (LegacyDatabase::version() !== null) {
+            $this->adopt();
         }
 
-        if ($target === 'new') {
-            $this->install($files);
+        $files = $this->files($target);
 
-            return;
+        foreach ($files as $name => $path) {
+            echo 'Running ' . $name . PHP_EOL;
+
+            try {
+                $this->migrations->run($path);
+            } catch (Throwable $e) {
+                $again = is_int($target) ? 'the same command' : '"php xcat Migration latest"';
+                $this->fail($name, $e, $this->migrations->ran() === []
+                    ? 'Drop and recreate the database empty, then run "php xcat Migration new" again.'
+                    : 'The migrations before it have completed. Fix the cause, then run ' . $again . ' again: it starts '
+                        . $name . ' again from its first statement. Only PostgreSQL and SQL Server take back what a failed migration did before it failed; on the others, if the re-run fails on that, restore the database backup taken before the upgrade and upgrade again.', $path);
+            }
         }
 
-        $current = $this->currentVersion();
-        $limit = $target === 'latest' ? max(array_keys($files)) : $target;
-        $plan = $this->plan($files, $current, $limit);
+        $release();
 
-        echo 'Current database version ' . $current . PHP_EOL . PHP_EOL;
-
-        $current = $this->apply($files, $plan, $limit < $current ? 'down' : 'up', $current);
-
-        $this->finish(count($plan), $current);
+        echo 'Migration completed. ' . count($files) . ' file(s) processed.' . PHP_EOL
+            . 'Current database version: ' . $this->migrations->version() . PHP_EOL;
     }
 
     private function stop(string $message, int $code): never
@@ -99,195 +116,173 @@ END;
         $this->stop('Illegal version argument.', self::EXIT_USAGE);
     }
 
-    /**
-     * @return array<int, string> version => file name, ascending
-     */
-    private function scanFiles(): array
+    private function check(int|string $target): void
     {
-        $files = [];
+        $problem = $this->problem($target);
 
-        foreach (glob(BASE_PATH . '/db/migrations/*.php') as $path) {
-            $name = basename($path);
-            $version = (int) explode('-', $name, 2)[0];
-
-            if (isset($files[$version])) {
-                $this->stop(
-                    'Two migration files have the same version ' . $version . ': '
-                        . $files[$version] . ' and ' . $name,
-                    self::EXIT_USAGE
-                );
-            }
-
-            $files[$version] = $name;
+        if ($problem !== null) {
+            $this->stop($problem, self::EXIT_USAGE);
         }
-
-        if ($files === []) {
-            $this->stop('No migration file found.', self::EXIT_USAGE);
-        }
-
-        ksort($files);
-
-        return $files;
     }
 
-    private function install(array $files): void
+    private function problem(int|string $target): ?string
     {
-        if (DB::select('SHOW TABLES') !== []) {
-            $this->stop('Database is not empty, do not use "new" as version.', self::EXIT_USAGE);
+        if (is_int($target) && ! in_array($target, array_map(Migrations::number(...), array_keys($this->migrations->files())), true)) {
+            return 'Unknown migration version ' . $target . '.';
         }
 
-        $init = min(array_keys($files));
+        $schema = DB::schema();
+        $tables = array_diff($schema->getTableListing($schema->getCurrentSchemaListing(), false), [self::LOCK_TABLE]);
 
-        $this->apply($files, [[$init, $init]], 'new', 0);
-        $this->finish(1, $init);
-    }
-
-    private function currentVersion(): int
-    {
-        $reason = '';
-
-        try {
-            $current = Config::obtain('db_version');
-        } catch (Throwable $e) {
-            $current = '';
-            $reason = ' (' . $e->getMessage() . ')';
+        if ($target === 'new') {
+            return $tables === [] ? null : 'Database is not empty, do not use "new" as version.';
         }
 
-        if (! is_int($current) || $current <= 0) {
-            $this->stop(
-                'The database has no db_version' . $reason
-                    . '. On an empty database run "php xcat Migration new" first.',
-                self::EXIT_USAGE
-            );
+        if ($tables === []) {
+            return 'The database is empty. Run "php xcat Migration new" first.';
         }
 
-        return $current;
+        $legacy = LegacyDatabase::version();
+
+        return $legacy === null ? $this->versionProblem($target) : $this->legacyProblem($legacy);
     }
 
-    /**
-     * @return array<int, array{int, int}> [version to run, db_version after it], in running order
-     */
-    private function plan(array $files, int $current, int $limit): array
+    private function versionProblem(int|string $target): ?string
     {
-        $versions = array_keys($files);
+        $current = $this->migrations->version();
 
-        if ($limit >= $current) {
-            $run = array_filter($versions, static fn (int $v): bool => $v > $current && $v <= $limit);
-
-            return array_map(static fn (int $v): array => [$v, $v], array_values($run));
+        if ($current === 0) {
+            return 'The database has tables, but no migration of this program has completed on it. If "php xcat Migration new" failed here, drop and recreate the database empty and run it again.';
         }
 
-        $run = array_values(array_filter($versions, static fn (int $v): bool => $v > $limit && $v <= $current));
-        rsort($run);
-
-        return array_map(fn (int $v): array => [$v, $this->previous($versions, $v)], $run);
-    }
-
-    private function previous(array $versions, int $version): int
-    {
-        return max(array_filter($versions, static fn (int $v): bool => $v < $version));
-    }
-
-    /**
-     * @param string $direction "up", "down" or "new" (up, then insert the db_version row)
-     *
-     * @return int the db_version after the last completed migration
-     */
-    private function apply(array $files, array $plan, string $direction, int $current): int
-    {
-        foreach ($plan as $index => [$version, $next]) {
-            echo ($direction === 'down' ? 'Rollback to ' : 'Forward to ') . $version . PHP_EOL;
-
-            $error = $this->execute($files[$version], $direction, $next);
-
-            if ($error !== null) {
-                $this->report($files[$version], $direction, $error, $current, count($plan) - $index - 1);
-
-                exit(self::EXIT_FAILED);
-            }
-
-            $current = $next;
-        }
-
-        return $current;
-    }
-
-    private function execute(string $name, string $direction, int $next): ?Throwable
-    {
-        try {
-            $object = require BASE_PATH . '/db/migrations/' . $name;
-
-            if (! $object instanceof MigrationInterface) {
-                throw new LogicException('The file does not return a MigrationInterface object');
-            }
-
-            if ($direction === 'down') {
-                $object->down();
-            } else {
-                $object->up();
-            }
-
-            $this->saveVersion($direction, $next);
-        } catch (Throwable $e) {
-            return $e;
+        if (is_int($target) && $target < $current) {
+            return 'The database is at version ' . $current . ' and cannot go back to ' . $target
+                . '. Restore the backup taken before the upgrade instead.';
         }
 
         return null;
     }
 
-    private function saveVersion(string $direction, int $version): void
+    private function legacyProblem(int $version): ?string
     {
-        if ($direction === 'new') {
-            (new Config())->insert([
-                'item' => 'db_version',
-                'value' => $version,
-                'type' => 'int',
-                'default' => '2023020100',
-            ]);
+        if ($version < LegacyDatabase::OLDEST_VERSION) {
+            return 'The database is at db_version ' . $version . '. Upgrade to 26.3.1 first, then to this version.';
+        }
 
+        return LegacyDatabase::isMariaDb()
+            ? null
+            : 'The database has a db_version but the server is not MariaDB, the only one that releases with a db_version ran on.';
+    }
+
+    /**
+     * @return Closure(): void releases the lock, which also happens when this process ends in another way
+     */
+    private function lock(): Closure
+    {
+        $this->createLockTable();
+        $lock = new DatabaseLock(DB::connection(), self::LOCK_TABLE, 'migration', self::LOCK_SECONDS);
+
+        if (! $lock->acquire()) {
+            $expiration = (int) DB::table(self::LOCK_TABLE)->where('key', 'migration')->value('expiration');
+
+            $this->stop(
+                'Another migration is running. If it was killed, its lock ends at ' . date('Y-m-d H:i:s', $expiration)
+                    . ', or when you empty the table ' . self::LOCK_TABLE . '.',
+                self::EXIT_LOCKED
+            );
+        }
+
+        $release = static function () use (&$lock): void {
+            try {
+                $lock?->release();
+                $lock = null;
+            } catch (Throwable $e) {
+                echo 'The lock in ' . self::LOCK_TABLE . ' was not released: ' . $e->getMessage() . PHP_EOL;
+            }
+        };
+        register_shutdown_function($release);
+
+        return $release;
+    }
+
+    private function createLockTable(): void
+    {
+        if (DB::schema()->hasTable(self::LOCK_TABLE)) {
             return;
         }
 
-        (new Config())->where('item', 'db_version')->update(['value' => $version]);
+        try {
+            DB::schema()->create(self::LOCK_TABLE, static function (Blueprint $table): void {
+                $table->string('key')->primary();
+                $table->string('owner');
+                $table->unsignedBigInteger('expiration');
+            });
+        } catch (QueryException $e) {
+            if (! DB::schema()->hasTable(self::LOCK_TABLE)) {
+                throw $e;
+            }
+        }
     }
 
-    private function finish(int $count, int $current): void
+    private function adopt(): void
     {
-        echo 'Migration completed. ' . $count . ' file(s) processed.' . PHP_EOL
-            . 'Current database version: ' . $current . PHP_EOL;
+        $files = $this->migrations->files();
+        $baseline = (string) array_key_first($files);
+
+        echo 'Database of an earlier release, db_version ' . LegacyDatabase::version() . '. Changing its tables:' . PHP_EOL;
+
+        try {
+            (new LegacyDatabase())->adopt((require $files[$baseline])->tables());
+        } catch (Throwable $e) {
+            $this->fail(
+                'of the earlier database',
+                $e,
+                'Fix the cause, then run the same command again: it goes on where it stopped. To go back to the earlier release instead, restore the database backup taken before the upgrade.'
+            );
+        }
+
+        $this->migrations->record($baseline);
+        LegacyDatabase::forgetVersion();
     }
 
-    private function report(string $name, string $direction, Throwable $e, int $current, int $skipped): void
+    /**
+     * @return array<string, string> name => path of what is still to run
+     */
+    private function files(int|string $target): array
     {
-        echo PHP_EOL . 'Migration ' . $name . ' failed: ' . $e::class . ': ' . $e->getMessage() . PHP_EOL
-            . '  at ' . $this->location($e, $name) . PHP_EOL;
+        $files = $this->migrations->files();
+
+        if (is_int($target)) {
+            $files = array_filter(
+                $files,
+                static fn (string $name): bool => Migrations::number($name) <= $target,
+                ARRAY_FILTER_USE_KEY
+            );
+        } else {
+            $files += $this->migrations->localFiles();
+        }
+
+        return $this->migrations->pending($files);
+    }
+
+    private function fail(string $name, Throwable $e, string $advice, string $path = ''): never
+    {
+        $message = PHP_EOL . 'Migration ' . $name . ' failed: ' . $e::class . ': ' . $e->getMessage() . PHP_EOL
+            . '  at ' . $this->location($e, (string) realpath($path)) . PHP_EOL;
 
         if ($e instanceof QueryException) {
-            echo '  SQL: ' . $e->getSql() . PHP_EOL;
+            $message .= '  SQL: ' . $e->getSql() . PHP_EOL;
         }
 
-        if ($direction === 'new') {
-            echo 'No db_version was written. Statements of ' . $name
-                . ' that ran before the failure stay in the database (MySQL/MariaDB cannot roll back DDL).' . PHP_EOL
-                . 'Drop and recreate the database empty, then run "php xcat Migration new" again.' . PHP_EOL;
-
-            return;
-        }
-
-        $again = $direction === 'up' ? 'run "php xcat Migration latest" again' : 'run the same command again';
-
-        echo 'db_version is ' . $current . ': every migration up to it has completed. '
-            . $skipped . ' later migration(s) were not run.' . PHP_EOL
-            . 'Running the command again starts ' . $name . ' again from its first statement. Statements of it that ran before the failure stay in the database (MySQL/MariaDB cannot roll back DDL); if the re-run fails on them (for example a table that already exists), restore the database backup taken before the upgrade and upgrade again.' . PHP_EOL
-            . 'Fix the cause, then ' . $again . '.' . PHP_EOL;
+        $this->stop($message . $advice, self::EXIT_FAILED);
     }
 
-    private function location(Throwable $e, string $name): string
+    private function location(Throwable $e, string $migration): string
     {
         $frames = array_merge([['file' => $e->getFile(), 'line' => $e->getLine()]], $e->getTrace());
 
         foreach ($frames as $frame) {
-            if (isset($frame['file'], $frame['line']) && basename($frame['file']) === $name) {
+            if (isset($frame['file'], $frame['line']) && $frame['file'] === $migration) {
                 return $this->relative($frame['file']) . ':' . $frame['line'];
             }
         }
@@ -297,6 +292,6 @@ END;
 
     private function relative(string $path): string
     {
-        return str_replace(BASE_PATH . '/', '', $path);
+        return str_replace(realpath(BASE_PATH) . '/', '', $path);
     }
 }

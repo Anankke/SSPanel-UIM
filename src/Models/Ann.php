@@ -19,6 +19,9 @@ final class Ann extends Model
 {
     protected $connection = 'default';
     protected $table = 'announcement';
+    protected $attributes = [
+        'content' => '',
+    ];
 
     public function status(): string
     {
