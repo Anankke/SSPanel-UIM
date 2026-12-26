@@ -96,7 +96,7 @@
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
         "macOS": {
-          "ext": "dmg",
+          "ext": "pkg",
           "file": "SFM"
         }
       }
@@ -155,6 +155,17 @@
         },
         "macOS": {
           "storeUrl": "https://apps.apple.com/us/app/clash-mi/id6744321968"
+        }
+      }
+    },
+    {
+      "name": "Shadowrocket",
+      "description": "iOS 上的付费客户端，连不上时在订阅设置里打开「允许不安全」",
+      "format": "clash",
+      "importUrl": "shadowrocket://add/sub://{base64}?remark={name}",
+      "platforms": {
+        "iOS": {
+          "storeUrl": "https://apps.apple.com/app/shadowrocket/id932747118"
         }
       }
     }
