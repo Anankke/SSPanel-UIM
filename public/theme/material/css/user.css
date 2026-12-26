@@ -1,0 +1,387 @@
+pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+
+.page-orange .ui-content-header {
+    background-image: url(../images/amber.jpg?v=59f0b8f5);
+}
+
+.content-heading {
+    font-weight: 300;
+    color: #fff;
+}
+
+.usercheck {
+    text-align: center;
+    width: 100%;
+}
+
+.btn-dl {
+    border-radius: 8px;
+    padding: 3px 12px 3px 10px;
+    margin-left: 8px;
+    margin-right: 8px;
+    background: #f5f5f5;
+    font-size: 13px;
+    border: 1px solid #f5f5f5;
+}
+
+.btn-dl i {
+    font-size: 22px;
+    position: relative;
+    top: 6px;
+    right: 2px;
+}
+
+.btn-dl i.icon-sm {
+    font-size: 18px;
+    top: 4px;
+}
+
+.quickadd p {
+    line-height: 22px;
+}
+
+a.btn-dl:focus,
+a.btn-dl:visited {
+    text-decoration: none;
+}
+
+.btn-dl:hover {
+    box-shadow: 2px 2px 10px #d6d6d6;
+    transition: .4s all;
+    border: 1px solid #b7b7b7;
+    text-decoration: none;
+}
+
+.progressbar {
+    position: relative;
+    height: 20px;
+    margin: 40px auto;
+}
+
+.progressbar:first-of-type {
+    margin-top: 60px;
+}
+
+.progressbar .before {
+    position: absolute;
+    left: -2px;
+    width: calc(100% + 4px);
+    height: 20px;
+    border: 1px solid rgba(222, 222, 222, .8);
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 0 2px 0 rgba(180, 180, 180, .85);
+}
+
+.progressbar .bar {
+    --glow: 12px;
+    position: absolute;
+    top: 2px;
+    height: 16px;
+    border-radius: 16px;
+    background: var(--bar);
+    box-shadow: 0 0 var(--glow) 0 var(--bar), inset 0 1px 0 0 rgba(255, 255, 255, .45), inset 1px 0 0 0 rgba(255, 255, 255, .25), inset -1px 0 0 0 rgba(255, 255, 255, .25);
+    overflow: hidden;
+}
+
+.progressbar .color {
+    --bar: rgb(126, 234, 25);
+}
+
+.progressbar .color2 {
+    --bar: rgb(229, 195, 25);
+}
+
+.progressbar .color3 {
+    --bar: rgb(255, 104, 149);
+}
+
+.progressbar .bar span {
+    position: absolute;
+    inset: 0;
+    height: 64px;
+    background: url(../images/trafficbar.png?v=f5c6f42d);
+    animation: sparkle 1500ms linear infinite;
+    opacity: .4;
+}
+
+.progressbar .label {
+    position: relative;
+    bottom: 40px;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 30px;
+    background: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 30px;
+    color: #515a6e;
+}
+
+.progressbar .label .bar {
+    --glow: 5px;
+    position: relative;
+    top: 0;
+    width: 16px;
+    margin-right: 5px;
+}
+
+.progressbar .label code {
+    position: absolute;
+    top: 6px;
+    right: 0;
+    display: flex;
+    align-items: center;
+}
+
+.user-info-note {
+    font-size: 14px;
+}
+
+.btn-dl {
+    display: inline-block;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    line-height: 20px;
+}
+
+button.btn-dl {
+    color: #399af2;
+    cursor: pointer;
+}
+
+.btn-flat.btn-checkin {
+    width: auto;
+    height: auto;
+    margin: 0;
+    border-radius: 18px;
+    padding: 8px 24px;
+}
+
+.btn-checkin::before {
+    font-family: 'Material Icons';
+    margin-right: 4px;
+    vertical-align: middle;
+    font-weight: 400;
+    text-transform: none;
+    content: 'check';
+}
+
+.spoiler:not(:hover,:focus) {
+    filter: blur(5px);
+}
+
+.rich-text {
+    overflow-wrap: anywhere;
+}
+
+.table-wrap td {
+    white-space: normal;
+}
+
+.table .cell-title {
+    min-width: 15em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.rich-text img {
+    max-width: 100%;
+}
+
+.bar-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 200px;
+    padding-bottom: 20px;
+}
+
+.bar-chart > div > span {
+    height: 0;
+    line-height: 20px;
+}
+
+.bar-chart > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 100%;
+    min-width: 0;
+    text-align: center;
+    font-size: 11px;
+}
+
+.bar-chart-bar {
+    min-height: 2px;
+    border-radius: 4px 4px 0 0;
+    background: #54aff9;
+}
+
+.shop-balance {
+    color: #399af2;
+    font-size: 24px;
+    line-height: 1;
+}
+
+.pay-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pay-buttons .btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border: 1px solid #dadada;
+    border-radius: 8px;
+    padding: 8px 16px;
+    background: #fff;
+    color: inherit;
+}
+
+.pay-buttons img {
+    height: 32px;
+}
+
+@media (max-width: 767px) {
+    .bar-chart span {
+        visibility: hidden;
+        white-space: nowrap;
+    }
+
+    .bar-chart > div:nth-child(4n+1) span {
+        visibility: visible;
+    }
+}
+
+.chart-scroll {
+    overflow-x: auto;
+}
+
+.chart-scroll .bar-chart {
+    min-width: 680px;
+    height: 260px;
+    padding-top: 20px;
+}
+
+.chart-scroll .bar-chart > div span {
+    visibility: visible;
+}
+
+@media (max-width: 767px) {
+    .chart-scroll .bar-chart {
+        display: grid;
+        grid-template: repeat(2, 1fr) / repeat(12, 1fr);
+        gap: 56px 2px;
+        min-width: 0;
+        height: 420px;
+    }
+
+    .chart-scroll .bar-chart > div {
+        font-size: 10px;
+    }
+}
+
+.chart-scroll .bar-chart-bar::before {
+    display: block;
+    margin-top: -20px;
+    line-height: 20px;
+    content: attr(data-value);
+}
+
+.pay-qrcode {
+    text-align: center;
+}
+
+.pay-qrcode > div {
+    width: 200px;
+    margin: 0 auto;
+}
+
+.user-info {
+    flex-wrap: wrap;
+}
+
+.user-info-main {
+    flex-basis: 100%;
+    padding: 0 1.3em;
+}
+
+.user-info-bottom {
+    flex-basis: 100%;
+}
+
+.user-info .nodename {
+    font-size: 13px;
+    font-weight: 600;
+    color: #8898aa;
+}
+
+.user-info .nodemiddle {
+    margin-top: 6px;
+}
+
+.user-info .nodetype {
+    font-size: 1.25rem;
+    color: #525252;
+}
+
+.user-info .nodeinfo {
+    justify-content: space-between;
+    margin-top: 1.5rem;
+    margin-bottom: 2px;
+    border-top: 1px solid #d2d2d2;
+    padding: 5px 1.3em;
+}
+
+.user-info .nodeinfo span {
+    padding: 1px 0;
+    font-size: 14px;
+    color: #525252;
+}
+
+.user-info .nodeinfo i {
+    position: relative;
+    top: 1px;
+    font-size: 18px;
+}
+
+.payback-list {
+    max-height: 520px;
+    overflow-y: auto;
+}
+
+.payback-list th {
+    position: sticky;
+    top: 0;
+}
+
+@media (max-width: 767px) {
+    .home-panels {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .home-side {
+        display: contents;
+    }
+
+    .home-side > .card {
+        margin-right: 16px;
+        margin-left: 16px;
+    }
+
+    .home-announcement {
+        order: 1;
+    }
+}

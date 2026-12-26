@@ -1,0 +1,89 @@
+.page-brand .menu-logo {
+    text-decoration: none;
+}
+
+#success-message {
+    white-space: pre-line;
+}
+
+.floating-label.required::after {
+    color: #f44336;
+    content: ' *';
+}
+
+.form-control-guide a {
+    text-decoration: underline;
+}
+
+.donut {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 24px 32px;
+    min-height: 240px;
+}
+
+.donut-ring {
+    width: 200px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    mask: radial-gradient(closest-side, transparent 60%, #000 61%);
+}
+
+.donut ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.donut li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    line-height: 28px;
+}
+
+.donut li i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+.json-editor {
+    height: 400px;
+}
+
+.json-editor .jsoneditor {
+    border-color: #5e72e4;
+}
+
+.json-editor .jsoneditor-menu {
+    border-color: #5e72e4;
+    background-color: #5e72e4;
+}
+
+@media (max-width: 480px) {
+    .json-editor .jsoneditor-poweredBy,
+    .json-editor .jsoneditor-search {
+        display: none;
+    }
+}
+
+.button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.floating-label {
+    top: auto;
+    bottom: calc(100% - 25px);
+    line-height: 1.15;
+    transform-origin: 0 100%;
+}
+
+.control-highlight .floating-label,
+.form-group-label:focus-within .floating-label {
+    margin-bottom: 2px;
+}

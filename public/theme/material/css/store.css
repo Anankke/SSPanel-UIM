@@ -1,0 +1,524 @@
+.shop-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 24px;
+}
+
+.shop-toolbar .tab-nav {
+    margin: 0;
+}
+
+.shop-toolbar .view-switch {
+    margin-left: auto;
+}
+
+.view-switch {
+    display: flex;
+    background: #fff;
+    border-radius: 15px;
+    box-shadow: 0 0 15px rgba(0, 0, 0, .12), 0 2px 4px rgba(0, 0, 0, .05);
+    overflow: hidden;
+}
+
+.view-switch button {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    height: 32px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.view-switch button[aria-pressed=true] {
+    background: #ebebeb;
+}
+
+.view-switch button:hover {
+    color: #fff;
+    background: gray;
+}
+
+[data-view-pane][hidden] {
+    display: none;
+}
+
+.shop-flex {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px 32px;
+    margin: 24px 0;
+}
+
+@media (max-width: 1600px) {
+    .shop-flex {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (max-width: 1440px) {
+    .shop-flex {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 715px) {
+    .shop-flex {
+        grid-template-columns: 1fr;
+    }
+}
+
+.shop-flex .card {
+    margin: 0;
+    text-align: center;
+}
+
+.shop-flex .card-main {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-top: 1.3em;
+}
+
+.shop-flex .shop-empty .card-main {
+    padding-bottom: 1.3em;
+}
+
+.shop-flex .card-main>div {
+    flex-basis: 100%;
+}
+
+.shop-name,
+.shop-tat {
+    font-size: 1.2rem;
+    font-weight: bolder;
+    color: #95aac9;
+}
+
+.shop-name {
+    margin-top: .3em;
+    padding: .4em 0;
+}
+
+.shop-price {
+    padding: .4em 0;
+    font-size: 2.75rem;
+    color: #3b5473;
+}
+
+.shop-price::before {
+    position: relative;
+    right: .1rem;
+    bottom: .4rem;
+    font-size: 1.5rem;
+    content: '¥';
+}
+
+.shop-cube,
+.shop-content {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 2em;
+}
+
+.shop-cube>div {
+    flex: 1;
+}
+
+.cube-title {
+    font-size: .5rem;
+    color: #95aac9;
+}
+
+.cube-detail {
+    font-size: 1.25rem;
+}
+
+.cube-detail span {
+    font-size: .75rem;
+}
+
+.shop-content {
+    flex-wrap: wrap;
+    align-items: baseline;
+}
+
+.shop-content>div {
+    flex-basis: 49%;
+    margin-top: .6em;
+}
+
+.shop-content-left {
+    padding-left: 3.5em;
+    font-size: 1rem;
+    text-align: left;
+    color: #3b5473;
+}
+
+.shop-content-right {
+    font-size: 1.25rem;
+    color: #95aac9;
+}
+
+.shop-content span {
+    margin-left: .2rem;
+    font-size: .8rem;
+    color: #3b5473;
+}
+
+.shop-text {
+    margin-top: 2em;
+    line-height: 1.8;
+    color: #3b5473;
+}
+
+.shop-btn {
+    flex-basis: 70%;
+    align-self: flex-end;
+    margin-top: 3em;
+    margin-bottom: 2.5em;
+    padding: 10px 2em;
+}
+
+.shop-table {
+    margin-top: 14px;
+}
+
+.shop-gridarea {
+    display: grid;
+    grid-template-columns: 100%;
+    grid-template-areas: "main" "drop" "button";
+}
+
+.shop-table .card {
+    grid-area: main;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: 100%;
+    margin: 10px 0 0;
+    border-radius: 10px 10px 0 0;
+    padding: 14px 1em;
+    cursor: pointer;
+}
+
+.shop-table .card>div {
+    display: flex;
+    flex-wrap: wrap;
+    flex-basis: 80%;
+    align-items: center;
+}
+
+.shop-table .card>div:last-of-type {
+    flex-basis: 10%;
+}
+
+.shop-table .card i {
+    transition: .3s all;
+}
+
+.shop-table .card[aria-expanded=true] i {
+    transform: rotate(180deg);
+}
+
+.shop-table .card-tag {
+    margin-right: 8px;
+}
+
+.shop-table .shop-name {
+    margin: 0;
+    padding: 0;
+    font-size: 18px;
+    color: #3b5473;
+}
+
+.shop-table .shop-name span {
+    margin: 2px 8px 0;
+}
+
+.shop-table .shop-btn {
+    grid-area: button;
+    width: 100%;
+    margin: 0;
+    border-radius: 0 0 10px 10px;
+    padding: 8px 2em;
+}
+
+.shop-drop {
+    grid-area: drop;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 1.5em;
+    background: #fff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, .12), 0 2px 4px rgba(0, 0, 0, .05);
+}
+
+.shop-drop.in {
+    display: flex;
+}
+
+.shop-drop .card-tag {
+    flex-basis: 49%;
+    margin: 3px 0;
+    text-align: center;
+}
+
+@media (max-width: 400px) {
+    .shop-table .card .card-tag {
+        flex-basis: 40%;
+        margin: 5px 8px 0 0;
+        text-align: center;
+    }
+
+    .shop-table .shop-name {
+        flex-basis: 100%;
+    }
+
+    .shop-content-left {
+        padding-left: 2.5em;
+    }
+}
+
+@media (min-width: 480px) {
+    .shop-gridarea {
+        grid-template-columns: 80% 20%;
+        grid-template-areas: "main button" "drop .";
+    }
+
+    .shop-table .card {
+        border-radius: 10px 0 0 10px;
+    }
+
+    .shop-table .card>div:last-of-type {
+        flex-basis: 2%;
+    }
+
+    .shop-table .shop-btn {
+        margin-top: 10px;
+        border-radius: 0 30px 30px 0;
+        padding: 16px 2em 16px 1.5em;
+    }
+
+    .shop-table .shop-btn:hover {
+        border-radius: 0 10px 10px 0;
+    }
+
+    .shop-drop {
+        margin: 8px 0 16px;
+        border-radius: 10px;
+        box-shadow: 0 0 15px rgba(0, 0, 0, .12), 0 2px 4px rgba(0, 0, 0, .05);
+    }
+
+    .shop-drop .card-tag {
+        height: 26px;
+        padding: 3px 6px 0;
+        font-size: 16px;
+    }
+}
+
+@media (min-width: 1440px) {
+    .shop-gridarea {
+        grid-template-columns: 87% 13%;
+    }
+}
+
+.nodelist {
+    position: relative;
+    display: flow-root;
+}
+
+.nodelist .view-switch {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+}
+
+.nodelist [data-view-pane=table] {
+    margin-top: 48px;
+}
+
+.nodetitle>a {
+    position: relative;
+    display: inline-block;
+    width: 210px;
+    height: 50px;
+    margin-top: 2em;
+    border-radius: 30px 10px 10px;
+    background: #fff;
+    box-shadow: 2px 2px 7px 1px #bdbdbd;
+    text-align: center;
+    text-decoration: none;
+    transition: .3s all;
+}
+
+.nodetitle:first-of-type>a {
+    margin-top: 0;
+}
+
+.nodetitle>a[aria-expanded=false] {
+    border-radius: 10px;
+}
+
+.nodetitle a span {
+    position: relative;
+    top: .75em;
+    right: .4em;
+    font-size: 20px;
+    color: #000;
+}
+
+.nodetitle a i {
+    position: absolute;
+    top: .6em;
+    right: .5em;
+    color: #000;
+    transition: .3s all;
+}
+
+.nodetitle a[aria-expanded=false] i {
+    transform: rotate(180deg);
+}
+
+.card-row.in {
+    display: grid;
+    gap: 1em 2%;
+    margin-top: 1em;
+}
+
+@media (min-width: 768px) {
+    .card-row {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (min-width: 1440px) {
+    .card-row {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+.node-flex {
+    display: flex;
+}
+
+.node-card {
+    justify-content: space-between;
+    min-height: 120px;
+    border-radius: 10px;
+    padding: 0 1em 13px;
+    background: #fff;
+    box-shadow: 2px 2px 7px 1px #bdbdbd;
+    transition: .1s all;
+}
+
+.node-card:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 3px 3px 7px 3px #bdbdbd;
+}
+
+.nodemain>div {
+    margin-top: 13px;
+}
+
+.nodehead {
+    align-items: center;
+    min-height: 23.5px;
+}
+
+.nodename {
+    font-size: 16px;
+}
+
+.nodemiddle {
+    align-items: flex-end;
+}
+
+.nodemiddle>div,
+.nodeinfo>div {
+    margin-right: 9px;
+}
+
+.nodetype {
+    font-size: 12px;
+    font-weight: bold;
+    color: #bebebe;
+}
+
+.onlinemember,
+.nodetraffic,
+.nodecheck {
+    align-items: center;
+}
+
+.onlinemember span,
+.nodetraffic span,
+.nodecheck span {
+    margin-left: 5px;
+}
+
+.onlinemember span {
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.nodetraffic span,
+.nodecheck span {
+    font-size: 14px;
+    color: #646464;
+}
+
+.nodeinfo i {
+    font-size: 22px;
+}
+
+.nodestatus>div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    margin-top: .8em;
+    border-radius: 50%;
+}
+
+.nodestatus i {
+    font-size: 35px;
+    color: #fff;
+}
+
+.nodeonline {
+    background: #4fd69c;
+}
+
+.nodeoffline {
+    background: #ea4c4c;
+}
+
+.nodeunset {
+    background: #666;
+}
+
+.node-icon {
+    color: #ff9000;
+}
+
+.node-status {
+    color: #c4c4c4;
+}
+
+.node-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+}
+
+.nodelist .avatar .material-icons {
+    font-size: 20px;
+    line-height: 32px;
+    color: #fff;
+}
