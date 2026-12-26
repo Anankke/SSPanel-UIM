@@ -6,10 +6,12 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\DetectRule;
+use App\Utils\DetectRegex;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function htmlspecialchars;
 
 final class DetectRuleController extends BaseController
 {
@@ -68,6 +70,15 @@ final class DetectRuleController extends BaseController
 
     public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        $problem = DetectRegex::problem((string) $request->getParam('regex'));
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
+
         $rule = new DetectRule();
         $rule->name = $request->getParam('name');
         $rule->text = $request->getParam('text');
@@ -90,7 +101,7 @@ final class DetectRuleController extends BaseController
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $id = $args['id'];
-        $rule = (new DetectRule())->find($id);
+        $rule = (new DetectRule())->findOrFail($id);
 
         if (! $rule->delete()) {
             return $response->withJson([
@@ -112,7 +123,12 @@ final class DetectRuleController extends BaseController
         foreach ($rules as $rule) {
             $rule->op = '<button class="btn btn-red" id="delete-rule-' . $rule->id .
                 '" onclick="deleteRule(' . $rule->id . ')">删除</button>';
+            $problem = $rule->type === 1 ? DetectRegex::problem($rule->regex) : null;
             $rule->type = $rule->type();
+
+            if ($problem !== null) {
+                $rule->type .= '<br><span title="' . htmlspecialchars($problem) . '">写法不对，只有走 SSPanel 接口的节点会收到</span>';
+            }
         }
 
         return $response->withJson([
