@@ -69,7 +69,7 @@ function couponTestProduct(): Product
 function couponTestCoupon(string $newUser): UserCoupon
 {
     $coupon = new UserCoupon();
-    $coupon->code = 'NEWUSER' . $newUser . strtoupper(bin2hex(random_bytes(4)));
+    $coupon->code = 'newuser' . $newUser . bin2hex(random_bytes(4));
     $coupon->content = json_encode(['type' => 'percentage', 'value' => '10']);
     $coupon->limit = json_encode([
         'product_id' => '',

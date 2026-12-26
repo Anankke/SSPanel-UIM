@@ -14,6 +14,12 @@
                 </div>
                 <div class="col-auto ms-auto d-print-none">
                     <div class="btn-list">
+                        {if $invoice->status === 'unpaid' || $invoice->status === 'partially_paid'}
+                            <button class="btn" type="button" hx-post="/user/order/{$invoice->order_id}/cancel" hx-swap="none"
+                                    hx-confirm="{if $paid_part !== null}已经用余额付的 {$paid_part} 元会退回余额。{/if}确定要取消这个订单吗？">
+                                取消订单
+                            </button>
+                        {/if}
                     </div>
                 </div>
             </div>
@@ -57,7 +63,7 @@
                                     <div class="datagrid-title">支付时间</div>
                                     <div class="datagrid-content">{$invoice->pay_time}</div>
                                 </div>
-                                {if $invoice->status === 'paid_gateway'}
+                                {if $paylist}
                                 <div class="datagrid-item">
                                     <div class="datagrid-title">支付网关单号</div>
                                     <div class="datagrid-content">{$paylist->tradeno}</div>
@@ -120,15 +126,28 @@
                                     <div class="mb-3">
                                         当前账户可用余额：<code>{$user->money}</code> 元
                                     </div>
-                                    <div class="d-flex">
-                                        <button class="btn btn-primary" type="button"
-                                                hx-post="/user/invoice/pay_balance" hx-swap="none"
-                                                hx-vals='js:{
-                                                    invoice_id: {$invoice->id},
-                                                }'>
-                                            支付
-                                        </button>
-                                    </div>
+                                    {if $returned > 0}
+                                        <div class="mb-3">
+                                            付款后换掉现在的套餐，没用完的部分约 <code>{$returned}</code> 元，退进余额{if $missing === null && $rest > 0}，可以直接抵这张账单{/if}
+                                        </div>
+                                    {/if}
+                                    <button class="btn btn-primary" type="button"{if $user->money <= 0 && $missing !== null} disabled{/if}
+                                            hx-post="/user/invoice/pay_balance" hx-swap="none"
+                                            hx-vals='js:{
+                                                invoice_id: {$invoice->id},
+                                                whole: {if $missing === null}1{else}0{/if},
+                                            }'>
+                                        {if $missing === null}
+                                            用余额支付 {$invoice->price} 元
+                                        {elseif $user->money > 0}
+                                            先用余额抵 {$money} 元，还差 {$rest} 元
+                                        {else}
+                                            余额不足
+                                        {/if}
+                                    </button>
+                                    {if $missing !== null}
+                                        <small class="form-hint mt-2">{if $user->money > 0}剩下的没付完时可以取消订单，抵掉的退回余额。{/if}再<a href="/user/money">充值</a> {$missing} 元就能用余额一次付清</small>
+                                    {/if}
                                 </div>
                                 {/if}
                                 {if count($payments) > 0}

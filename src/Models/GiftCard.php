@@ -19,14 +19,22 @@ use Illuminate\Database\Query\Builder;
  */
 final class GiftCard extends Model
 {
+    public const array STATUSES = [
+        0 => '未使用',
+        1 => '已使用',
+    ];
+
     protected $connection = 'default';
     protected $table = 'gift_card';
+    protected $attributes = [
+        'card' => '',
+    ];
 
     /**
      * 礼品卡状态
      */
     public function status(): string
     {
-        return $this->status ? '已使用' : '未使用';
+        return self::STATUSES[$this->status ? 1 : 0];
     }
 }
