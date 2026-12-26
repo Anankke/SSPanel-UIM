@@ -51,6 +51,9 @@
                                 <li class="nav-item">
                                     <a href="#cryptomus" class="nav-link" data-bs-toggle="tab">Cryptomus</a>
                                 </li>
+                                <li class="nav-item">
+                                    <a href="#activation" class="nav-link" data-bs-toggle="tab">订单激活</a>
+                                </li>
                             </ul>
                         </div>
                         <div class="card-body">
@@ -377,6 +380,50 @@
                                             <div class="col">
                                                 <input id="cryptomus_currency" type="text" class="form-control"
                                                        value="{$settings['cryptomus_currency']}">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="activation">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">订单何时激活</label>
+                                            <div class="col">
+                                                <select id="activate_immediately" class="col form-select">
+                                                    <option value="0" {if ! $settings['activate_immediately']}selected{/if}>等当前的时间流量包到期</option>
+                                                    <option value="1" {if $settings['activate_immediately']}selected{/if}>付款后立即激活</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">没到期时买了另一个时间流量包</label>
+                                            <div class="col">
+                                                <select id="plan_change" class="col form-select">
+                                                    <option value="stack" {if $settings['plan_change'] === 'stack'}selected{/if}>等级相同就累加天数，不同就作废</option>
+                                                    <option value="credit" {if $settings['plan_change'] === 'credit'}selected{/if}>旧的作废，没用完的退进余额</option>
+                                                    <option value="void" {if $settings['plan_change'] === 'void'}selected{/if}>旧的作废，不退</option>
+                                                </select>
+                                                <small class="form-hint">付款后立即激活时才有效。同一个等级里卖几档流量的，不要选累加天数</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">购买时间流量包时</label>
+                                            <div class="col">
+                                                <select id="purchase_resets_traffic" class="col form-select">
+                                                    <option value="0" {if $settings['purchase_resets_traffic'] === 0}selected{/if}>在现有流量上增加</option>
+                                                    <option value="1" {if $settings['purchase_resets_traffic'] === 1}selected{/if}>重置为套餐的流量</option>
+                                                    <option value="2" {if $settings['purchase_resets_traffic'] === 2}selected{/if}>没到期时只加天数，流量和重置日不变</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">用户可用等级天数换流量</label>
+                                            <div class="col">
+                                                <select id="enable_day_trade" class="col form-select">
+                                                    <option value="0" {if ! $settings['enable_day_trade']}selected{/if}>关闭</option>
+                                                    <option value="1" {if $settings['enable_day_trade']}selected{/if}>开启</option>
+                                                </select>
+                                                <small class="form-hint">只对按周期重置流量的套餐有效</small>
                                             </div>
                                         </div>
                                     </div>

@@ -57,10 +57,16 @@
                                         <td class="text-end">{$product->content->bandwidth} GB</td>
                                     </tr>
                                 {/if}
+                                {if $product->content->reset_days > 0}
+                                    <tr>
+                                        <td>流量重置周期</td>
+                                        <td class="text-end">{$product->content->reset_days} 天</td>
+                                    </tr>
+                                {/if}
                                 {if $product->type === 'tabp' || $product->type === 'time'}
                                     <tr>
                                         <td>速率限制</td>
-                                        {if $product->content->speed_limit === '0'}
+                                        {if $product->content->speed_limit === 0}
                                             <td class="text-end">不限制</td>
                                         {else}
                                             <td class="text-end">{$product->content->speed_limit} Mbps</td>
@@ -68,7 +74,7 @@
                                     </tr>
                                     <tr>
                                         <td>同时连接 IP 限制</td>
-                                        {if $product->content->ip_limit === '0'}
+                                        {if $product->content->ip_limit === 0}
                                             <td class="text-end">不限制</td>
                                         {else}
                                             <td class="text-end">{$product->content->ip_limit}</td>
@@ -85,10 +91,18 @@
                             <h3 class="card-title">价格明细（元）</h3>
                         </div>
                         <div class="card-body">
+                            {if count($periods) > 1}
+                                <div class="btn-list mb-3">
+                                    {foreach $periods as $choice}
+                                        <a class="btn{if $choice->days === $period->days} active{/if}"
+                                           href="/user/order/create?product_id={$product->id}&days={$choice->days}">{$choice->days} 天</a>
+                                    {/foreach}
+                                </div>
+                            {/if}
                             <table class="table table-transparent table-responsive">
                                 <tr>
                                     <td>商品价格</td>
-                                    <td class="text-end">{$product->price}</td>
+                                    <td class="text-end">{$period->price}</td>
                                 </tr>
                                 <tr>
                                     <td>优惠码</td>
@@ -100,7 +114,7 @@
                                 </tr>
                                 <tr>
                                     <td>实际支付</td>
-                                    <td class="text-end" id="product-buy-total">{$product->price}</td>
+                                    <td class="text-end" id="product-buy-total">{$period->price}</td>
                                 </tr>
                             </table>
                         </div>
@@ -119,6 +133,7 @@
                                             hx-vals='js:{
                                                 coupon: document.getElementById("coupon").value,
                                                 product_id: {$product->id},
+                                                days: {$period->days},
                                             }'>
                                         应用
                                     </button>
@@ -128,12 +143,30 @@
                     </div>
                     <div class="card my-3">
                         <div class="card-body">
+                            {if $can_renew}
+                                <label class="form-check form-switch">
+                                    <input id="auto-renew" class="form-check-input" type="checkbox" checked>
+                                    <span class="form-check-label">到期用余额自动续费</span>
+                                </label>
+                            {/if}
+                            {if $stops_renewal}
+                                <p>付款后，你其他订单的自动续费会关闭，想留着可以到订单页再打开。</p>
+                            {/if}
+                            {if $only_extends}
+                                <p>付款后只加天数，已用流量和下次重置的日子都不变。</p>
+                            {/if}
+                            {if $days_lost > 0}
+                                <p>付款后立即换成这个套餐，现在的 Lv. {$user->class} 还剩 {$days_lost} 天，会作废。{if $returned > 0}没用完的部分约 {$returned} 元，退进余额，以付款那时为准。{/if}</p>
+                            {/if}
                             <button class="btn btn-primary w-100 my-3"
                                     hx-post="/user/order/create" hx-swap="none"
+                                    {if $days_lost > 0}hx-confirm="现在的 Lv. {$user->class} 还剩 {$days_lost} 天，换套餐后会作废{if $returned > 0}，约 {$returned} 元退进余额{/if}。确定要换吗？"{/if}
                                     hx-vals='js:{
                                         type: "product",
                                         coupon: document.getElementById("coupon").value,
                                         product_id: {$product->id},
+                                        days: {$period->days},
+                                        auto_renew: document.getElementById("auto-renew")?.checked ? 1 : 0,
                                     }'>
                                 创建订单
                             </button>

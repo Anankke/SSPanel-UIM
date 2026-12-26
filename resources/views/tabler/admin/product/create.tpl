@@ -51,12 +51,25 @@
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">次序（小的在前）</label>
+                                <div class="col">
+                                    <input id="display_order" type="number" class="form-control" value="0">
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">销售状态</label>
                                 <div class="col">
                                     <select id="status" class="col form-select">
                                         <option value="1">正常</option>
                                         <option value="0">下架</option>
                                     </select>
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">说明</label>
+                                <div class="col">
+                                    <textarea id="description" class="form-control" rows="3"></textarea>
+                                    <small class="form-hint">显示在商店里，每行一条</small>
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
@@ -102,8 +115,40 @@
                                     <input id="bandwidth" type="text" class="form-control" value="">
                                 </div>
                             </div>
+                            <div id="reset_days_option" class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">流量重置周期 (天，留空则不重置)</label>
+                                <div class="col">
+                                    <input id="reset_days" type="text" class="form-control"
+                                           value="">
+                                </div>
+                            </div>
+                            <div id="reset_price_option" class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">重置流量的价格 (元，留空则不卖)</label>
+                                <div class="col">
+                                    <input id="reset_price" type="text" class="form-control"
+                                           value="">
+                                    <small class="form-hint">用这个套餐的人可以花这些钱把已用流量清零，到期时间和重置日不变。</small>
+                                </div>
+                            </div>
+                            <div id="periods_option" class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">其他周期</label>
+                                <div class="col">
+                                    <textarea id="periods" class="form-control" rows="3" placeholder="90 55.00"></textarea>
+                                    <small class="form-hint">同一个商品还可以按这些天数卖，每行写天数和价格，中间空一格。商品时长和等级时长都换成这个天数，其余不变。</small>
+                                </div>
+                            </div>
+                            <div id="auto_renew_option" class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">自动续费</label>
+                                <div class="col">
+                                    <select id="auto_renew" class="col form-select">
+                                        <option value="1">可以</option>
+                                        <option value="0">不可以</option>
+                                    </select>
+                                    <small class="form-hint">选「不可以」后，用户不能再打开自动续费；已经打开的，到期不扣款，只通知本人。</small>
+                                </div>
+                            </div>
                             <div id="node_group_option" class="form-group mb-3 row">
-                                <label class="form-label col-3 col-form-label required">用户分组</label>
+                                <label class="form-label col-3 col-form-label">用户分组（留空则不改）</label>
                                 <div class="col">
                                     <input id="node_group" type="text" class="form-control" value="">
                                 </div>
@@ -168,6 +213,10 @@
             $("#class_option").hide();
             $("#class_time_option").hide();
             $("#bandwidth_option").show();
+            $("#reset_days_option").hide();
+            $("#reset_price_option").hide();
+            $("#periods_option").hide();
+            $("#auto_renew_option").hide();
             $("#node_group_option").hide();
             $("#speed_limit_option").hide();
             $("#ip_limit_option").hide();
@@ -175,7 +224,6 @@
             $("#class").prop("required", false);
             $("#class_time").prop("required", false);
             $("#bandwidth").prop("required", true);
-            $("#node_group").prop("required", false);
             $("#speed_limit").prop("required", false);
             $("#ip_limit").prop("required", false);
         } else if (this.value === "time") {
@@ -183,6 +231,10 @@
             $("#class_option").show();
             $("#class_time_option").show();
             $("#bandwidth_option").hide();
+            $("#reset_days_option").hide();
+            $("#reset_price_option").hide();
+            $("#periods_option").show();
+            $("#auto_renew_option").hide();
             $("#node_group_option").show();
             $("#speed_limit_option").show();
             $("#ip_limit_option").show();
@@ -190,7 +242,6 @@
             $("#class").prop("required", true);
             $("#class_time").prop("required", true);
             $("#bandwidth").prop("required", false);
-            $("#node_group").prop("required", true);
             $("#speed_limit").prop("required", true);
             $("#ip_limit").prop("required", true);
         } else {
@@ -198,6 +249,10 @@
             $("#class_option").show();
             $("#class_time_option").show();
             $("#bandwidth_option").show();
+            $("#reset_days_option").show();
+            $("#reset_price_option").show();
+            $("#periods_option").show();
+            $("#auto_renew_option").show();
             $("#node_group_option").show();
             $("#speed_limit_option").show();
             $("#ip_limit_option").show();
@@ -205,7 +260,6 @@
             $("#class").prop("required", true);
             $("#class_time").prop("required", true);
             $("#bandwidth").prop("required", true);
-            $("#node_group").prop("required", true);
             $("#speed_limit").prop("required", true);
             $("#ip_limit").prop("required", true);
         }

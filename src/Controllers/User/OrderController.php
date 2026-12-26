@@ -9,18 +9,21 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\UserCoupon;
-use App\Utils\Cookie;
+use App\Services\Purchase\PlanTime;
+use App\Services\Purchase\PlanValue;
+use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Refused;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
-use function explode;
+use function bcsub;
 use function in_array;
+use function is_numeric;
 use function json_decode;
-use function json_encode;
-use function property_exists;
-use function time;
+use function round;
+use function sprintf;
 
 final class OrderController extends BaseController
 {
@@ -56,12 +59,7 @@ final class OrderController extends BaseController
      */
     public function create(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $product_id = $this->antiXss->xss_clean($request->getQueryParams()['product_id']) ?? null;
-        $redir = Cookie::get('redir');
-
-        if ($redir !== '') {
-            Cookie::set(['redir' => ''], time() - 1);
-        }
+        $product_id = $this->antiXss->xss_clean($request->getQueryParams()['product_id'] ?? null);
 
         if ($product_id === null || $product_id === '') {
             return $response->withRedirect('/user/product');
@@ -74,11 +72,24 @@ final class OrderController extends BaseController
         }
 
         $product->type_text = $product->type();
-        $product->content = json_decode($product->content);
+        $periods = $product->periods();
+        $period = $product->period((int) ($request->getQueryParams()['days'] ?? 0)) ?? $periods[0];
+        $draft = Purchase::draft($this->user, $product, $period);
+        $can_renew = $product->canAutoRenew();
+        $product->content = $draft->content();
 
         return $response->write(
             $this->view()
                 ->assign('product', $product)
+                ->assign('periods', $periods)
+                ->assign('period', $period)
+                ->assign('can_renew', $can_renew)
+                ->assign('days_lost', PlanValue::isEndedBy($this->user, $draft) ? PlanValue::daysLeft($this->user) : 0)
+                ->assign('returned', PlanValue::returnedFor($this->user, $draft))
+                ->assign('only_extends', PlanValue::onlyExtends($this->user, $draft))
+                ->assign('stops_renewal', $product->type === 'tabp' && (new Order())->where('user_id', $this->user->id)
+                    ->where('auto_renew', 1)
+                    ->exists())
                 ->fetch('user/order/create.tpl')
         );
     }
@@ -96,13 +107,23 @@ final class OrderController extends BaseController
             return $response->withRedirect('/user/order');
         }
 
+        $running = $order->status === 'activated' && $order->product_type === 'tabp';
+        $ends_at = $running ? Tools::toDateTime(PlanTime::endOf($order)) : '';
+        $next_reset = $running && PlanTime::periodOf($this->user)?->id === $order->id ? PlanTime::nextReset($this->user) : null;
+        $resets_at = $next_reset === null ? '' : Tools::toDateTime($next_reset);
+        $can_renew = ! in_array($order->status, ['expired', 'cancelled'], true)
+            && (new Product())->find($order->product_id)?->canAutoRenew() === true;
+        $shows_renewal = $order->product_type === 'tabp' && $order->status !== 'cancelled';
+        $waits_for_payment = $order->status === 'pending_payment';
+
         $order->product_type_text = $order->productType();
         $order->status = $order->status();
         $order->create_time = Tools::toDateTime($order->create_time);
         $order->update_time = Tools::toDateTime($order->update_time);
-        $order->content = json_decode($order->product_content);
+        $order->content = $order->content();
 
         $invoice = (new Invoice())->where('order_id', $id)->first();
+        $paid_part = $invoice->status === 'partially_paid' ? bcsub($order->price, $invoice->price, 2) : null;
         $invoice->status = $invoice->status();
         $invoice->create_time = Tools::toDateTime($invoice->create_time);
         $invoice->update_time = Tools::toDateTime($invoice->update_time);
@@ -113,14 +134,49 @@ final class OrderController extends BaseController
             $this->view()
                 ->assign('order', $order)
                 ->assign('invoice', $invoice)
+                ->assign('ends_at', $ends_at)
+                ->assign('resets_at', $resets_at)
+                ->assign('can_renew', $can_renew)
+                ->assign('shows_renewal', $shows_renewal)
+                ->assign('waits_for_payment', $waits_for_payment)
+                ->assign('paid_part', $paid_part)
                 ->fetch('user/order/view.tpl')
         );
+    }
+
+    public function autoRenew(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            Purchase::setAutoRenew((int) $args['id'], $this->user->id, (bool) $request->getParam('on'));
+        } catch (Refused $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        }
+
+        return $response->withHeader('HX-Refresh', 'true');
+    }
+
+    public function cancel(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            Purchase::cancel((int) $args['id'], $this->user->id);
+        } catch (Refused $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        }
+
+        return $response->withHeader('HX-Refresh', 'true');
     }
 
     public function process(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         return match ($request->getParam('type')) {
             'product' => $this->product($request, $response, $args),
+            'reset' => $this->reset($response),
             'topup' => $this->topup($request, $response, $args),
             default => $response->withJson([
                 'ret' => 0,
@@ -131,173 +187,21 @@ final class OrderController extends BaseController
 
     public function product(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $coupon_raw = $this->antiXss->xss_clean($request->getParam('coupon'));
-        $product_id = $this->antiXss->xss_clean($request->getParam('product_id'));
+        $days = $request->getParam('days');
 
-        $product = (new Product())->find($product_id);
-
-        if ($product === null || $product->stock === 0) {
+        try {
+            $invoice = Purchase::create(
+                $this->user->id,
+                (int) $this->antiXss->xss_clean($request->getParam('product_id')),
+                UserCoupon::canonical($this->antiXss->xss_clean($request->getParam('coupon'))),
+                (bool) $request->getParam('auto_renew'),
+                $days === null ? null : (int) $days
+            );
+        } catch (Refused $e) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '商品不存在或库存不足',
+                'msg' => $e->getMessage(),
             ]);
-        }
-
-        $buy_price = $product->price;
-        $user = $this->user;
-
-        if ($user->is_shadow_banned) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '商品不存在或库存不足',
-            ]);
-        }
-
-        $coupon = null;
-
-        if ($coupon_raw !== '') {
-            $coupon = (new UserCoupon())->where('code', $coupon_raw)->first();
-
-            if ($coupon === null || ($coupon->expire_time !== 0 && $coupon->expire_time < time())) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '优惠码不存在或已过期',
-                ]);
-            }
-
-            $coupon_limit = json_decode($coupon->limit);
-
-            if ($coupon_limit->disabled) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '优惠码已被禁用',
-                ]);
-            }
-
-            if ($coupon_limit->product_id !== '' && ! in_array($product_id, explode(',', $coupon_limit->product_id))) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '优惠码不适用于此商品',
-                ]);
-            }
-
-            $coupon_use_limit = $coupon_limit->use_time;
-
-            if ($coupon_use_limit > 0) {
-                $user_use_count = (new Order())->where('user_id', $user->id)->where('coupon', $coupon->code)->count();
-                if ($user_use_count >= $coupon_use_limit) {
-                    return $response->withJson([
-                        'ret' => 0,
-                        'msg' => '优惠码使用次数已达上限',
-                    ]);
-                }
-            }
-
-            if (property_exists($coupon_limit, 'total_use_time')) {
-                $coupon_total_use_limit = $coupon_limit->total_use_time;
-            } else {
-                $coupon_total_use_limit = -1;
-            }
-
-            if ($coupon_total_use_limit > 0 && $coupon->use_count >= $coupon_total_use_limit) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '优惠码使用次数已达上限',
-                ]);
-            }
-
-            if (! $coupon->allowsUser($user)) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '此优惠码仅限新用户使用',
-                ]);
-            }
-
-            $content = json_decode($coupon->content);
-
-            if ($content->type === 'percentage') {
-                $discount = $product->price * $content->value / 100;
-            } else {
-                $discount = $content->value;
-            }
-
-            $buy_price = $product->price - $discount;
-        }
-
-        $product_limit = json_decode($product->limit);
-
-        if ($product_limit->class_required !== '' && $user->class < (int) $product_limit->class_required) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '你的账户等级不足，无法购买此商品',
-            ]);
-        }
-
-        if ($product_limit->node_group_required !== ''
-            && $user->node_group !== (int) $product_limit->node_group_required) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '你所在的用户组无法购买此商品',
-            ]);
-        }
-
-        if ($product_limit->new_user_required !== 0 && ! $user->isNewUser()) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '此商品仅限新用户购买',
-            ]);
-        }
-
-        $order = new Order();
-        $order->user_id = $user->id;
-        $order->product_id = $product->id;
-        $order->product_type = $product->type;
-        $order->product_name = $product->name;
-        $order->product_content = $product->content;
-        $order->coupon = $coupon_raw;
-        $order->price = $buy_price;
-        $order->status = $buy_price === 0 ? 'pending_activation' : 'pending_payment';
-        $order->create_time = time();
-        $order->update_time = time();
-        $order->save();
-
-        $invoice_content = [];
-        $invoice_content[] = [
-            'content_id' => 0,
-            'name' => $product->name,
-            'price' => $product->price,
-        ];
-
-        if ($coupon_raw !== '') {
-            $invoice_content[] = [
-                'content_id' => 1,
-                'name' => '优惠码 ' . $coupon_raw,
-                'price' => '-' . $discount,
-            ];
-        }
-
-        $invoice = new Invoice();
-        $invoice->user_id = $user->id;
-        $invoice->order_id = $order->id;
-        $invoice->content = json_encode($invoice_content);
-        $invoice->price = $buy_price;
-        $invoice->status = $buy_price === 0 ? 'paid_gateway' : 'unpaid';
-        $invoice->create_time = time();
-        $invoice->update_time = time();
-        $invoice->pay_time = 0;
-        $invoice->type = 'product';
-        $invoice->save();
-
-        if ($product->stock > 0) {
-            $product->stock -= 1;
-        }
-
-        $product->sale_count += 1;
-        $product->save();
-
-        if ($coupon_raw !== '') {
-            $coupon->use_count += 1;
-            $coupon->save();
         }
 
         return $response->withHeader('HX-Redirect', '/user/invoice/' . $invoice->id . '/view');
@@ -315,37 +219,7 @@ final class OrderController extends BaseController
             ]);
         }
 
-        $order = new Order();
-        $order->user_id = $this->user->id;
-        $order->product_id = 0;
-        $order->product_type = 'topup';
-        $order->product_name = '余额充值';
-        $order->product_content = json_encode(['amount' => $amount]);
-        $order->coupon = '';
-        $order->price = $amount;
-        $order->status = 'pending_payment';
-        $order->create_time = time();
-        $order->update_time = time();
-        $order->save();
-
-        $invoice_content = [];
-        $invoice_content[] = [
-            'content_id' => 0,
-            'name' => '余额充值',
-            'price' => $amount,
-        ];
-
-        $invoice = new Invoice();
-        $invoice->user_id = $this->user->id;
-        $invoice->order_id = $order->id;
-        $invoice->content = json_encode($invoice_content);
-        $invoice->price = $amount;
-        $invoice->status = 'unpaid';
-        $invoice->create_time = time();
-        $invoice->update_time = time();
-        $invoice->pay_time = 0;
-        $invoice->type = 'topup';
-        $invoice->save();
+        $invoice = Purchase::createTopup($this->user->id, sprintf('%.2F', $amount));
 
         return $response->withHeader('HX-Redirect', '/user/invoice/' . $invoice->id . '/view');
     }
@@ -372,5 +246,19 @@ final class OrderController extends BaseController
         return $response->withJson([
             'orders' => $orders,
         ]);
+    }
+
+    private function reset(Response $response): ResponseInterface
+    {
+        try {
+            $invoice = Purchase::createReset($this->user->id);
+        } catch (Refused $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        }
+
+        return $response->withHeader('HX-Redirect', '/user/invoice/' . $invoice->id . '/view');
     }
 }

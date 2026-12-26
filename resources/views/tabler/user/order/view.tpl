@@ -14,6 +14,19 @@
                 </div>
                 <div class="col-auto">
                     <div class="btn-list">
+                        {if $shows_renewal && ($order->auto_renew || $can_renew)}
+                            <button class="btn" type="button"
+                                    hx-post="/user/order/{$order->id}/auto_renew" hx-swap="none"
+                                    hx-vals='{ "on": "{if $order->auto_renew}0{else}1{/if}" }'>
+                                {if $order->auto_renew}关闭自动续费{else}开启自动续费{/if}
+                            </button>
+                        {/if}
+                        {if $waits_for_payment}
+                            <button class="btn" type="button" hx-post="/user/order/{$order->id}/cancel" hx-swap="none"
+                                    hx-confirm="{if $paid_part !== null}已经用余额付的 {$paid_part} 元会退回余额。{/if}确定要取消这个订单吗？">
+                                取消订单
+                            </button>
+                        {/if}
                         <a href="/user/invoice/{$invoice->id}/view" targer="_blank" class="btn btn-primary">
                             <i class="icon ti ti-file-dollar"></i>
                             查看账单
@@ -59,10 +72,34 @@
                             <div class="datagrid-title">更新时间</div>
                             <div class="datagrid-content">{$order->update_time}</div>
                         </div>
+                        {if $shows_renewal}
+                            <div class="datagrid-item">
+                                <div class="datagrid-title">自动续费</div>
+                                <div class="datagrid-content">{if $order->auto_renew}已开启{else}未开启{/if}</div>
+                            </div>
+                        {/if}
+                        {if $ends_at !== ''}
+                            <div class="datagrid-item">
+                                <div class="datagrid-title">到期时间</div>
+                                <div class="datagrid-content">{$ends_at}</div>
+                            </div>
+                        {/if}
+                        {if $resets_at !== ''}
+                            <div class="datagrid-item">
+                                <div class="datagrid-title">下次重置流量</div>
+                                <div class="datagrid-content">{$resets_at}</div>
+                            </div>
+                        {/if}
+                        {if $order->plan_credit > 0}
+                            <div class="datagrid-item">
+                                <div class="datagrid-title">旧套餐退回余额</div>
+                                <div class="datagrid-content">{$order->plan_credit}</div>
+                            </div>
+                        {/if}
                     </div>
                 </div>
             </div>
-            {if $order->type === 'topup'}
+            {if $order->product_type !== 'topup' && $order->product_type !== 'reset'}
             <div class="card my-3">
                 <div class="card-header">
                     <h3 class="card-title">商品内容</h3>
@@ -89,11 +126,17 @@
                                 <div class="datagrid-content">{$order->content->bandwidth}</div>
                             </div>
                         {/if}
+                        {if $order->content->reset_days > 0}
+                            <div class="datagrid-item">
+                                <div class="datagrid-title">流量重置周期 (天)</div>
+                                <div class="datagrid-content">{$order->content->reset_days}</div>
+                            </div>
+                        {/if}
                         {if $order->product_type === 'tabp' || $order->product_type === 'time'}
                             <div class="datagrid-item">
                                 <div class="datagrid-title">速率限制 (Mbps)</div>
                                 <div class="datagrid-content">
-                                    {if $order->content->ip_limit === '0'}
+                                    {if $order->content->speed_limit === 0}
                                         不限制
                                     {else}
                                         {$order->content->speed_limit}
@@ -103,7 +146,7 @@
                             <div class="datagrid-item">
                                 <div class="datagrid-title">同时连接IP限制</div>
                                 <div class="datagrid-content">
-                                    {if $order->content->ip_limit === '0'}
+                                    {if $order->content->ip_limit === 0}
                                         不限制
                                     {else}
                                         {$order->content->ip_limit}

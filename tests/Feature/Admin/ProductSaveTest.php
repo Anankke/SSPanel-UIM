@@ -39,7 +39,16 @@ it('refuses a number field that is not a number', function (string $field) {
         ->and(Product::count())->toBe($count + 1)
         ->and(($this->save)('put', '/admin/product/' . $product->id, $form))->toBe(0)
         ->and($product->fresh()->getAttributes())->toBe($before);
-})->with(['price', 'stock', 'time', 'bandwidth', 'class', 'class_time', 'node_group', 'speed_limit', 'ip_limit']);
+})->with(['price', 'stock', 'time', 'bandwidth', 'class', 'class_time', 'node_group', 'speed_limit', 'ip_limit', 'display_order']);
+
+it('saves the place in the shop', function () {
+    ($this->save)('post', '/admin/product', ['display_order' => '7'] + PRODUCT_SAVE_FORM);
+    $product = Product::orderBy('id', 'desc')->first();
+
+    expect($product->display_order)->toBe(7)
+        ->and(($this->save)('put', '/admin/product/' . $product->id, ['display_order' => ''] + PRODUCT_SAVE_FORM))->toBe(1)
+        ->and($product->fresh()->display_order)->toBe(0);
+});
 
 it('keeps the stock when the form does not send one', function () {
     ($this->save)('post', '/admin/product', PRODUCT_SAVE_FORM);
