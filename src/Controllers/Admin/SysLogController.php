@@ -80,15 +80,7 @@ final class SysLogController extends BaseController
         $page = $request->getParam('start') / $length + 1;
         $draw = $request->getParam('draw');
         $syslog = SysLog::query();
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $syslog->where('user_id', '=', $search)
-                ->orWhere('ip', 'LIKE', "%{$search}%")
-                ->orWhere('message', 'LIKE', "%{$search}%")
-                ->orWhere('level', 'LIKE', "%{$search}%")
-                ->orWhere('channel', 'LIKE', "%{$search}%");
-        }
+        DataTable::applySearch($syslog, $request, ['user_id'], ['ip', 'message', 'level', 'channel']);
 
         DataTable::applyOrder(
             $syslog,

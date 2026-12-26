@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\SubscribeLog;
+use App\Services\GeoIP2;
 use App\Utils\DataTable;
 use App\Utils\Tools;
 use Exception;
@@ -39,7 +40,7 @@ final class SubLogController extends BaseController
     {
         return $response->write(
             $this->view()
-                ->assign('details', self::$details)
+                ->assign('details', self::$details + ['hidden' => GeoIP2::isConfigured() ? [] : ['location']])
                 ->fetch('admin/log/sub.tpl')
         );
     }
@@ -57,14 +58,7 @@ final class SubLogController extends BaseController
 
         $sub_log = SubscribeLog::query();
 
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $sub_log->where('user_id', '=', $search)
-                ->orWhere('type', 'LIKE', "%{$search}%")
-                ->orWhere('request_ip', 'LIKE', "%{$search}%")
-                ->orWhere('request_user_agent', 'LIKE', "%{$search}%");
-        }
+        DataTable::applySearch($sub_log, $request, ['user_id'], ['type', 'request_ip', 'request_user_agent']);
 
         DataTable::applyOrder(
             $sub_log,

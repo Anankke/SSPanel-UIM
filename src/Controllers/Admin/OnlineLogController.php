@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\OnlineLog;
+use App\Services\GeoIP2;
 use App\Utils\DataTable;
 use App\Utils\Tools;
 use Exception;
@@ -41,7 +42,7 @@ final class OnlineLogController extends BaseController
     {
         return $response->write(
             $this->view()
-                ->assign('details', self::$details)
+                ->assign('details', self::$details + ['hidden' => GeoIP2::isConfigured() ? [] : ['location']])
                 ->fetch('admin/log/online.tpl')
         );
     }
@@ -59,13 +60,7 @@ final class OnlineLogController extends BaseController
 
         $online_log = OnlineLog::query()->where('last_time', '>', time() - 90);
 
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $online_log->where('user_id', '=', $search)
-                ->orWhere('ip', 'LIKE', "%{$search}%")
-                ->orWhere('node_id', '=', $search);
-        }
+        DataTable::applySearch($online_log, $request, ['user_id', 'node_id'], ['ip']);
 
         DataTable::applyOrder(
             $online_log,

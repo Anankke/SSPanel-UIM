@@ -111,8 +111,8 @@ SSPanel-UIM is a PHP-based multi-purpose proxy service management system designe
 
 ### 用户界面 | User Interface
 
-- 基于 Bootstrap 5 的现代化 Tabler 主题
-- Modern Tabler theme based on Bootstrap 5
+- 基于 Bootstrap 5 的现代化 Tabler 主题，另有 Material 主题，用户可自行切换
+- Modern Tabler theme based on Bootstrap 5, plus a Material theme that users can switch to
 - 响应式设计，完美支持移动设备
 - Responsive design with perfect mobile device support
 
@@ -150,7 +150,7 @@ SSPanel-UIM is a PHP-based multi-purpose proxy service management system designe
 
 - **Web 服务器 | Web Server**: Nginx (HTTPS 必须 | HTTPS Required)
 - **PHP**: 8.4+ (强烈推荐 OPcache + JIT | OPcache + JIT highly recommended)
-- **数据库 | Database**: MariaDB 10.11+ / MySQL 8.0+ (需禁用严格模式 | Disable strict mode required)
+- **数据库 | Database**: MariaDB 10.11+ / MySQL 8.4+ / PostgreSQL 15+ / SQLite 3.35+ / SQL Server 2019+
 - **缓存 | Cache**: Redis 7.0+
 - **其他 | Others**: Git, Composer
 

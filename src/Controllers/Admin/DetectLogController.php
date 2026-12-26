@@ -49,13 +49,7 @@ final class DetectLogController extends BaseController
 
         $detect_log = DetectLog::query();
 
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $detect_log->where('user_id', '=', $search)
-                ->orWhere('list_id', '=', $search)
-                ->orWhere('node_id', '=', $search);
-        }
+        DataTable::applySearch($detect_log, $request, ['user_id', 'list_id', 'node_id']);
 
         DataTable::applyOrder(
             $detect_log,

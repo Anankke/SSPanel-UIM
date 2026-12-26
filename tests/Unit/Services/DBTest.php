@@ -6,6 +6,7 @@ use App\Services\DB;
 
 beforeEach(function () {
     $this->originalEnv = $_ENV;
+    $_ENV['db_driver'] = 'mariadb';
 });
 
 afterEach(function () {
@@ -54,6 +55,16 @@ it('gets config with read/write split enabled', function () {
     $result = DB::getConfig();
     expect($result)->toBe($expected);
 });
+
+it('takes the driver from db_driver and uses mariadb without one', function (bool $split) {
+    $_ENV['enable_db_rw_split'] = $split;
+    $_ENV['db_driver'] = 'pgsql';
+    $configured = DB::getConfig()['driver'];
+    unset($_ENV['db_driver']);
+
+    expect($configured)->toBe('pgsql')
+        ->and(DB::getConfig()['driver'])->toBe('mariadb');
+})->with(['one host' => false, 'read/write split' => true]);
 
 it('gets config with read/write split disabled', function () {
     $_ENV['enable_db_rw_split'] = false;
