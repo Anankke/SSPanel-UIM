@@ -60,13 +60,13 @@ final class CheckinCommand extends Command
             // 回送信息
             $response = $this->replyWithMessage(
                 [
-                    'text' => I18n::trans('bot.user_not_bind', $_ENV['locale']),
+                    'text' => I18n::trans('bot.user_not_bind', Config::obtain('locale')),
                     'parse_mode' => 'Markdown',
                     'reply_to_message_id' => $message->messageId,
                 ]
             );
         } else {
-            $traffic = Reward::issueCheckinReward($user->id);
+            $traffic = Reward::issueCheckinReward($user);
 
             if ($traffic === false) {
                 $msg = '暂时还不能签到';

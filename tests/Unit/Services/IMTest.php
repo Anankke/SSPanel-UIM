@@ -10,6 +10,7 @@ use App\Services\IM\Discord;
 use App\Services\IM\Slack;
 use App\Services\IM\Telegram;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -97,6 +98,13 @@ it('sends a Discord-bound user\'s notification to Discord', function () {
         ->and($message->getUri()->getPath())->toBe('/api/v10/channels/987654321/messages')
         ->and(json_decode((string) $message->getBody(), true)['content'])->toBe('hello');
 });
+
+it('reports a message that Slack refuses', function () {
+    $history = [];
+    $http = imMockClient([new Response(200, [], '{"ok":false,"error":"invalid_auth"}')], $history);
+
+    (new Slack($http))->send('U0123ABCD', 'hello');
+})->throws(TransferException::class, 'invalid_auth');
 
 it('sends a Slack-bound user\'s notification to Slack', function () {
     $user = imUser(1, 'U0123ABCD');

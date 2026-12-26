@@ -38,6 +38,8 @@ final class CallbackControllerTest extends TestCase
             $table->increments('id');
             $table->string('item');
             $table->text('value');
+            $table->string('class')->default('');
+            $table->unsignedTinyInteger('is_public')->default(0);
             $table->string('type')->default('string');
         });
     }
@@ -200,6 +202,7 @@ final class CallbackControllerTest extends TestCase
             'value' => $value,
             'type' => $type,
         ]);
+        Config::reload();
     }
 
     private function controller(): CallbackController

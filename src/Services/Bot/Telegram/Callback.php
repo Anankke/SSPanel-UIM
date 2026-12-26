@@ -11,6 +11,7 @@ use App\Models\OnlineLog;
 use App\Models\Payback;
 use App\Models\SubscribeLog;
 use App\Models\User;
+use App\Services\GeoIP2;
 use App\Services\Reward;
 use App\Services\Subscribe;
 use App\Utils\Tools;
@@ -323,6 +324,10 @@ final class Callback
         $CallbackDataExplode = explode('|', $this->callback_data);
         $Operate = explode('.', $CallbackDataExplode[0]);
         $OpEnd = end($Operate);
+        $located = GeoIP2::isConfigured();
+        $location_note = $located
+            ? PHP_EOL . '<strong>注意：地理位置根据 MaxMind GeoIP2 数据库预估，可能与实际位置不符，仅供参考</strong>' . PHP_EOL
+            : '';
 
         switch ($OpEnd) {
             case 'login_log':
@@ -332,13 +337,13 @@ final class Callback
                     ->orderBy('datetime', 'desc')
                     ->take(10)
                     ->get();
-                $text = '<strong>以下是你最近 10 次的登录 IP 和地理位置：</strong>' . PHP_EOL . PHP_EOL;
+                $text = '<strong>以下是你最近 10 次的登录 IP' . ($located ? ' 和地理位置' : '') . '：</strong>' . PHP_EOL . PHP_EOL;
 
                 foreach ($total as $single) {
-                    $text .= $single->ip . ' - ' . Tools::getIpLocation($single->ip) . PHP_EOL;
+                    $text .= $single->ip . ($located ? ' - ' . Tools::getIpLocation($single->ip) : '') . PHP_EOL;
                 }
 
-                $text .= PHP_EOL . '<strong>注意：地理位置根据 MaxMind GeoIP2 数据库预估，可能与实际位置不符，仅供参考</strong>' . PHP_EOL;
+                $text .= $location_note;
 
                 $sendMessage = [
                     'text' => $text,
@@ -357,14 +362,14 @@ final class Callback
                 // 使用记录
                 $logs = (new OnlineLog())->where('user_id', $this->user->id)
                     ->where('last_time', '>', time() - 90)->orderByDesc('last_time')->get('ip');
-                $text = '<strong>以下是你账户在线 IP 和地理位置：</strong>' . PHP_EOL . PHP_EOL;
+                $text = '<strong>以下是你账户在线 IP' . ($located ? ' 和地理位置' : '') . '：</strong>' . PHP_EOL . PHP_EOL;
 
                 foreach ($logs as $log) {
                     $ip = $log->ip();
-                    $text .= $ip . ' - ' . Tools::getIpLocation($ip) . PHP_EOL;
+                    $text .= $ip . ($located ? ' - ' . Tools::getIpLocation($ip) : '') . PHP_EOL;
                 }
 
-                $text .= PHP_EOL . '<strong>注意：地理位置根据 MaxMind GeoIP2 数据库预估，可能与实际位置不符，仅供参考</strong>' . PHP_EOL;
+                $text .= $location_note;
 
                 $sendMessage = [
                     'text' => $text,
@@ -411,11 +416,11 @@ final class Callback
 
                     foreach ($logs as $log) {
                         $text .= '<code>' . Tools::toDateTime($log->request_time) .
-                            ' 在 [' . $log->request_ip . '] ' . Tools::getIpLocation($log->request_ip) .
+                            ' 在 [' . $log->request_ip . ']' . ($located ? ' ' . Tools::getIpLocation($log->request_ip) : '') .
                             ' 访问了 ' . $log->type . ' 订阅</code>' . PHP_EOL;
                     }
 
-                    $text .= PHP_EOL . '<strong>注意：地理位置根据 MaxMind GeoIP2 数据库预估，可能与实际位置不符，仅供参考</strong>' . PHP_EOL;
+                    $text .= $location_note;
                 } else {
                     $text = '站点未开启订阅记录功能';
                 }
@@ -595,11 +600,12 @@ final class Callback
 
                 if (isset($CallbackDataExplode[1])) {
                     if (in_array($CallbackDataExplode[1], $method)) {
-                        $temp = $this->user->setMethod($CallbackDataExplode[1]);
-                        if ($temp['ok']) {
-                            $text = '你当前的加密方式为：' . $this->user->method . PHP_EOL . PHP_EOL . $temp['msg'];
+                        $this->user->method = $CallbackDataExplode[1];
+
+                        if ($this->user->save()) {
+                            $text = '修改成功，你当前的加密方式为：' . $this->user->method;
                         } else {
-                            $text = '发生错误，请重新选择。' . PHP_EOL . PHP_EOL . $temp['msg'];
+                            $text = '发生错误，请重新选择。';
                         }
                     } else {
                         $text = '发生错误，请重新选择。';
@@ -716,74 +722,22 @@ final class Callback
     {
         $text = '选择你想要使用的订阅链接类型：';
 
-        $keyboard = [
-            [
-                [
-                    'text' => 'Clash',
-                    'callback_data' => 'user.subscribe|clash',
-                ],
-                [
-                    'text' => 'Json',
-                    'callback_data' => 'user.subscribe|json',
-                ],
-                [
-                    'text' => 'SIP008',
-                    'callback_data' => 'user.subscribe|sip008',
-                ],
-            ],
-            [
-                [
-                    'text' => 'SingBox',
-                    'callback_data' => 'user.subscribe|singbox',
-                ],
-                [
-                    'text' => 'V2RayJson',
-                    'callback_data' => 'user.subscribe|v2rayjson',
-                ],
-                [
-                    'text' => 'Shadowsocks',
-                    'callback_data' => 'user.subscribe|ss',
-                ],
-            ],
-            [
-                [
-                    'text' => 'SIP002',
-                    'callback_data' => 'user.subscribe|sip002',
-                ],
-                [
-                    'text' => 'V2Ray',
-                    'callback_data' => 'user.subscribe|v2',
-                ],
-                [
-                    'text' => 'Trojan',
-                    'callback_data' => 'user.subscribe|trojan',
-                ],
-            ],
-            [
-                [
-                    'text' => '回主菜单',
-                    'callback_data' => 'user.index',
-                ],
-            ],
+        $formats = [
+            'Clash' => 'clash',
+            'SingBox' => 'singbox',
+            ...(Config::obtain('enable_ss_sub') ? ['SIP008' => 'sip008', 'Shadowsocks' => 'ss', 'SIP002' => 'sip002'] : []),
+            ...(Config::obtain('enable_v2_sub') ? ['V2Ray' => 'v2'] : []),
+            ...(Config::obtain('enable_trojan_sub') ? ['Trojan' => 'trojan'] : []),
         ];
+        $buttons = [];
 
-        if (! Config::obtain('enable_ss_sub')) {
-            unset($keyboard[0][2]);
-            unset($keyboard[1][1]);
-            unset($keyboard[1][2]);
-        }
-
-        if (! Config::obtain('enable_v2_sub')) {
-            unset($keyboard[2][0]);
-        }
-
-        if (! Config::obtain('enable_trojan_sub')) {
-            unset($keyboard[2][1]);
+        foreach ($formats as $name => $format) {
+            $buttons[] = ['text' => $name, 'callback_data' => 'user.subscribe|' . $format];
         }
 
         return [
             'text' => $text,
-            'keyboard' => array_values($keyboard),
+            'keyboard' => [...array_chunk($buttons, 3), [['text' => '回主菜单', 'callback_data' => 'user.index']]],
         ];
     }
 
@@ -815,14 +769,10 @@ final class Callback
             $UniversalSub_Url = Subscribe::getUniversalSubLink($this->user);
 
             $text = match ($CallbackDataExplode[1]) {
-                'json' => 'Json 通用订阅地址：' . PHP_EOL . PHP_EOL .
-                    '<code>' . $UniversalSub_Url . '/json</code>' . PHP_EOL . PHP_EOL,
                 'clash' => 'Clash 通用订阅地址：' . PHP_EOL . PHP_EOL .
                     '<code>' . $UniversalSub_Url . '/clash</code>' . PHP_EOL . PHP_EOL,
                 'singbox' => 'SingBox 通用订阅地址：' . PHP_EOL . PHP_EOL .
                     '<code>' . $UniversalSub_Url . '/singbox</code>' . PHP_EOL . PHP_EOL,
-                'v2rayjson' => 'V2RayJson 通用订阅地址：' . PHP_EOL . PHP_EOL .
-                    '<code>' . $UniversalSub_Url . '/v2rayjson</code>' . PHP_EOL . PHP_EOL,
                 'sip008' => 'SIP008 通用订阅地址：' . PHP_EOL . PHP_EOL .
                     '<code>' . $UniversalSub_Url . '/sip008</code>' . PHP_EOL . PHP_EOL,
                 'ss' => 'Shadowsocks 客户端订阅地址：' . PHP_EOL . PHP_EOL .
@@ -923,14 +873,14 @@ final class Callback
 
         if ($OpEnd === 'get') {
             $this->allow_edit_message = false;
-            $code = (new InviteCode())->where('user_id', $this->user->id)->first();
+            $text = InviteCode::refusal($this->user);
 
-            if ($code === null) {
-                $code = (new InviteCode())->add($this->user->id);
+            if ($text === '') {
+                $code = (new InviteCode())->where('user_id', $this->user->id)->first()?->code
+                    ?? (new InviteCode())->add($this->user->id);
+                $inviteUrl = $_ENV['baseUrl'] . '/auth/register?code=' . $code;
+                $text = '<a href="' . $inviteUrl . '">' . $inviteUrl . '</a>';
             }
-
-            $inviteUrl = $_ENV['baseUrl'] . '/auth/register?code=' . $code->code;
-            $text = '<a href="' . $inviteUrl . '">' . $inviteUrl . '</a>';
 
             $sendMessage = [
                 'text' => $text,
@@ -970,7 +920,7 @@ final class Callback
      */
     public function userCheckin(): void
     {
-        $traffic = Reward::issueCheckinReward($this->user->id);
+        $traffic = Reward::issueCheckinReward($this->user);
 
         if ($traffic === false) {
             $msg = '暂时还不能签到';
