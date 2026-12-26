@@ -43,6 +43,14 @@
                                 <div class="tab-pane active show" id="invite">
                                     <div class="card-body">
                                         <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">邀请人至少几级（不够级的邀请不生效）</label>
+                                            <div class="col">
+                                                <input id="invite_min_class" type="text"
+                                                       class="form-control"
+                                                       value="{$settings['invite_min_class']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">被邀请者初始账户余额（元）</label>
                                             <div class="col">
                                                 <input id="invite_reg_money_reward" type="text"
@@ -51,11 +59,19 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
-                                            <label class="form-label col-3 col-form-label">邀请者流量奖励（GB）</label>
+                                            <label class="form-label col-3 col-form-label">被邀请者注册时，邀请者流量奖励（GB）</label>
                                             <div class="col">
                                                 <input id="invite_reg_traffic_reward" type="text"
                                                        class="form-control"
                                                        value="{$settings['invite_reg_traffic_reward']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">被邀请者首次付款时，邀请者流量奖励（GB）</label>
+                                            <div class="col">
+                                                <input id="invite_pay_traffic_reward" type="text"
+                                                       class="form-control"
+                                                       value="{$settings['invite_pay_traffic_reward']}">
                                             </div>
                                         </div>
                                     </div>
@@ -113,6 +129,20 @@
                                             <div class="col">
                                                 <input id="invite_reward_total_limit" type="text" class="form-control"
                                                        value="{$settings['invite_reward_total_limit']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">满多少元能提现（0 为不能，返利直接进余额）</label>
+                                            <div class="col">
+                                                <input id="withdraw_min" type="text" class="form-control"
+                                                       value="{$settings['withdraw_min']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">提现方式，一行一种</label>
+                                            <div class="col">
+                                                <textarea id="withdraw_methods" class="form-control"
+                                                          rows="3">{$settings['withdraw_methods']}</textarea>
                                             </div>
                                         </div>
                                     </div>

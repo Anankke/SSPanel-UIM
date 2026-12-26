@@ -10,8 +10,6 @@ use App\Models\User;
 use App\Utils\Tools;
 use Exception;
 use function random_int;
-use function strtotime;
-use function time;
 
 final class Reward
 {
@@ -20,7 +18,7 @@ final class Reward
         $ref_get = 0;
 
         $ref_user = (new User())->where('id', $ref_user_id)
-            ->where('is_banned', 0)
+            ->where('account_standing', 'active')
             ->where('is_shadow_banned', 0)
             ->first();
 
@@ -62,7 +60,12 @@ final class Reward
         }
 
         if ($ref_get !== 0) {
-            Wallet::credit($ref_user->id, $ref_get, '邀请用户 #' . $user_id . ' 返利');
+            Wallet::credit(
+                $ref_user->id,
+                $ref_get,
+                '邀请用户 #' . $user_id . ' 返利',
+                Withdrawals::minimum() > 0 ? Purse::Commission : Purse::Money
+            );
             // 添加返利记录
             (new Payback())->add(
                 (float) $total,
@@ -74,6 +77,25 @@ final class Reward
         }
     }
 
+    /**
+     * What the inviter gets when the invited user pays through a gateway for the first time
+     */
+    public static function issueFirstPaymentReward(int $ref_user_id): void
+    {
+        $traffic = (int) Config::obtain('invite_pay_traffic_reward');
+
+        if ($traffic > 0) {
+            $inviter = (new User())->where('id', $ref_user_id)
+                ->where('account_standing', 'active')
+                ->where('is_shadow_banned', 0)
+                ->value('id');
+
+            if ($inviter !== null) {
+                Entitlement::addTraffic($inviter, Tools::gbToB($traffic));
+            }
+        }
+    }
+
     public static function issueRegReward($user_id, $ref_user_id): void
     {
         $invite_reg_money_reward = Config::obtain('invite_reg_money_reward');
@@ -82,7 +104,7 @@ final class Reward
         $user = (new User())->where('id', $user_id)->first();
 
         $ref_user = (new User())->where('id', $ref_user_id)
-            ->where('is_banned', 0)
+            ->where('account_standing', 'active')
             ->where('is_shadow_banned', 0)
             ->first();
 
@@ -92,14 +114,14 @@ final class Reward
             }
 
             if ($invite_reg_traffic_reward !== 0) {
-                $ref_user->increment('transfer_enable', Tools::gbToB($invite_reg_traffic_reward));
+                Entitlement::addTraffic($ref_user->id, Tools::gbToB($invite_reg_traffic_reward));
             }
         }
     }
 
-    public static function issueCheckinReward($user_id): int|false
+    public static function issueCheckinReward(User $user): int|false
     {
-        if (! Config::obtain('enable_checkin')) {
+        if (! Config::obtain('enable_checkin') || ! $user->isAbleToCheckin()) {
             return false;
         }
 
@@ -116,24 +138,8 @@ final class Reward
             }
         }
 
-        $today_start = strtotime('today');
-        $tomorrow_start = strtotime('tomorrow');
+        $traffic = Extension::get()->checkinReward($user, $traffic);
 
-        $updated = (new User())->where('id', $user_id)
-            ->where('is_shadow_banned', 0)
-            ->where(static function ($query) use ($today_start, $tomorrow_start): void {
-                $query->where('last_check_in_time', '<', $today_start)
-                    ->orWhere('last_check_in_time', '>=', $tomorrow_start);
-            })
-            ->update([
-                'transfer_enable' => DB::connection()->raw('transfer_enable + ' . Tools::mbToB($traffic)),
-                'last_check_in_time' => time(),
-            ]);
-
-        if ($updated === 0) {
-            return false;
-        }
-
-        return $traffic;
+        return Entitlement::checkIn($user->id, Tools::mbToB($traffic)) ? $traffic : false;
     }
 }

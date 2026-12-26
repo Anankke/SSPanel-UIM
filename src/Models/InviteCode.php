@@ -19,6 +19,17 @@ final class InviteCode extends Model
     protected $connection = 'default';
     protected $table = 'user_invite_code';
 
+    /**
+     * @return string why nobody can sign up with the code of this user now, '' if they can
+     */
+    public static function refusal(User $inviter): string
+    {
+        $needed = (int) Config::obtain('invite_min_class');
+        $class = (int) $inviter->class;
+
+        return $class >= $needed ? '' : "等级达到 {$needed} 级才能邀请，你现在是 {$class} 级";
+    }
+
     public function add(int $user_id): string
     {
         $this->code = Tools::genRandomChar(10);
