@@ -22,16 +22,19 @@ final class Payback extends Model
 {
     protected $connection = 'default';
     protected $table = 'payback';
+    protected $casts = [
+        'total' => 'decimal:2',
+        'ref_get' => 'decimal:2',
+    ];
 
     public function user(): \Illuminate\Database\Eloquent\Model|User|null
     {
         return (new User())->where('id', $this->userid)->first();
     }
 
-    public function getUserNameAttribute(): string
+    public function getUserNameAttribute(?string $value): string
     {
-        return (new User())->where('id', $this->userid)->first() === null ? '已注销' :
-            (new User())->where('id', $this->userid)->first()->user_name;
+        return $value ?? $this->user()?->user_name ?? '已注销';
     }
 
     public function refUser(): \Illuminate\Database\Eloquent\Model|User|null
@@ -39,10 +42,9 @@ final class Payback extends Model
         return (new User())->where('id', $this->ref_by)->first();
     }
 
-    public function getRefUserNameAttribute(): string
+    public function getRefUserNameAttribute(?string $value): string
     {
-        return (new User())->where('id', $this->ref_by)->first() === null ? '已注销' :
-            (new User())->where('id', $this->ref_by)->first()->user_name;
+        return $value ?? $this->refUser()?->user_name ?? '已注销';
     }
 
     public function add(float $total, int $user_id, int $ref_by, float $ref_get, int $invoice_id): void

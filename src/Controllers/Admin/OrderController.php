@@ -8,14 +8,17 @@ use App\Controllers\BaseController;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Paylist;
+use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Refused;
+use App\Utils\DataTable;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function array_keys;
 use function in_array;
 use function json_decode;
-use function time;
 
 final class OrderController extends BaseController
 {
@@ -83,7 +86,7 @@ final class OrderController extends BaseController
         $order->status_text = $order->status();
         $order->create_time = Tools::toDateTime($order->create_time);
         $order->update_time = Tools::toDateTime($order->update_time);
-        $order->content = json_decode($order->product_content);
+        $order->content = $order->content();
 
         $invoice = (new Invoice())->where('order_id', $id)->first();
         $invoice->status = $invoice->status();
@@ -102,92 +105,72 @@ final class OrderController extends BaseController
 
     public function cancel(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $order_id = $args['id'];
-        $order = (new Order())->find($order_id);
-
-        if ($order === null) {
+        try {
+            $invoice = Purchase::cancel((int) $args['id']);
+        } catch (Refused $e) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '订单不存在',
+                'msg' => $e->getMessage(),
             ]);
         }
-
-        if (in_array($order->status, ['activated', 'expired', 'cancelled'])) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '无法取消 ' . $order->status() . ' 状态的产品',
-            ]);
-        }
-
-        $invoice = (new Invoice())->where('order_id', $order_id)->first();
-
-        if ($invoice === null) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '关联账单不存在',
-            ]);
-        }
-
-        if ($invoice->status === 'partially_paid') {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '无法取消账单已部分支付的订单',
-            ]);
-        }
-
-        $order->update_time = time();
-        $order->status = 'cancelled';
-        $order->save();
-
-        if (in_array($invoice->status, ['paid_gateway', 'paid_balance', 'paid_admin'])) {
-            $invoice->refundToBalance();
-
-            return $response->withJson([
-                'ret' => 1,
-                'msg' => '订单取消成功，关联账单已退款至余额',
-            ]);
-        }
-
-        $invoice->update_time = time();
-        $invoice->status = 'cancelled';
-        $invoice->save();
 
         return $response->withJson([
             'ret' => 1,
-            'msg' => '订单取消成功',
+            'msg' => $invoice->status === 'refunded_balance' ? '订单取消成功，关联账单已退款至余额' : '订单取消成功',
         ]);
     }
 
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $order_id = $args['id'];
-        $order = (new Order())->find($order_id);
-
-        if ($order === null) {
+        try {
+            Purchase::delete((int) $args['id']);
+        } catch (Refused $e) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '订单不存在',
-            ]);
-        }
-
-        $invoice = (new Invoice())->where('order_id', $order_id)->first();
-
-        if ($order->delete() && $invoice->delete()) {
-            return $response->withJson([
-                'ret' => 1,
-                'msg' => '删除成功',
+                'msg' => $e->getMessage(),
             ]);
         }
 
         return $response->withJson([
             'ret' => 1,
-            'msg' => '删除失败',
+            'msg' => '删除成功',
         ]);
     }
 
     public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $orders = (new Order())->orderBy('id', 'desc')->get();
+        $length = $request->getParam('length');
+        $page = $request->getParam('start') / $length + 1;
+        $draw = $request->getParam('draw');
+
+        $query = Order::query();
+
+        DataTable::applySearch($query, $request, ['id', 'user_id', 'product_id'], ['product_name', 'coupon'], [
+            'product_type' => Order::PRODUCT_TYPES,
+            'status' => Order::STATUSES,
+        ]);
+
+        DataTable::applyOrder(
+            $query,
+            $request,
+            array_keys(self::$details['field']),
+            [
+                'id',
+                'user_id',
+                'product_id',
+                'product_type',
+                'product_name',
+                'coupon',
+                'price',
+                'status',
+                'create_time',
+                'update_time',
+            ],
+            'id'
+        );
+
+        $total = (new Order())->count();
+        $orders = $query->paginate($length, '*', '', $page);
 
         foreach ($orders as $order) {
             $order->op = '<button class="btn btn-red" id="delete-order-' . $order->id . '"
@@ -208,6 +191,9 @@ final class OrderController extends BaseController
         }
 
         return $response->withJson([
+            'draw' => $draw,
+            'recordsTotal' => $total,
+            'recordsFiltered' => $orders->total(),
             'orders' => $orders,
         ]);
     }
