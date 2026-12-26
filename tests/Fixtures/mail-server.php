@@ -148,7 +148,7 @@ function serveSmtp($connection, array $script): void
         $line = rtrim($line, "\r\n");
 
         if ($inData) {
-            if (str_starts_with($line, 'lab:')) {
+            if (str_starts_with($line, 'lab:') || str_starts_with($line, 'Reply-To:')) {
                 record($line);
             }
 

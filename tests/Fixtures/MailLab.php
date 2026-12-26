@@ -115,6 +115,7 @@ final class MailLab
 
     private string $dir;
     private array $servers = [];
+    private array $databases = [];
 
     public function __construct()
     {
@@ -245,12 +246,18 @@ final class MailLab
             proc_close($process);
         }
 
+        array_map(LabDatabase::drop(...), $this->databases);
         array_map('unlink', glob($this->dir . '/*'));
         rmdir($this->dir);
     }
 
     private function start(array $job): array
     {
+        if (! isset($job['database'])) {
+            $job['database'] = $this->databases[] = 'sspanel_test_mail_' . bin2hex(random_bytes(6));
+            LabDatabase::create($job['database']);
+        }
+
         $proxy = 'http://127.0.0.1:' . $job['port'];
         $out = $this->dir . '/job-' . bin2hex(random_bytes(6));
 
