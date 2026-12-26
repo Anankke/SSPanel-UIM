@@ -7,6 +7,7 @@ namespace App\Controllers\User;
 use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\Docs;
+use App\Services\DocContent;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -50,6 +51,8 @@ final class DocsController extends BaseController
         if (! $doc) {
             return $response->withRedirect('/user/docs');
         }
+
+        $doc->content = DocContent::for($this->user, $doc);
 
         return $response->write(
             $this->view()
