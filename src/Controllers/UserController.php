@@ -10,6 +10,10 @@ use App\Services\Analytics;
 use App\Services\Auth;
 use App\Services\Captcha;
 use App\Services\Config\ClientConfig;
+use App\Services\Purchase\DayTrade;
+use App\Services\Purchase\PlanTime;
+use App\Services\Purchase\PlanValue;
+use App\Services\Purchase\Refused;
 use App\Services\Reward;
 use App\Services\Subscribe;
 use App\Utils\ResponseHelper;
@@ -18,6 +22,8 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function date;
+use function round;
 use function strtotime;
 use function time;
 
@@ -30,8 +36,8 @@ final class UserController extends BaseController
     {
         $captcha = [];
         $traffic_logs = [];
-        $class_expire_days = $this->user->class > 0 ?
-            round((strtotime($this->user->class_expire) - time()) / 86400) : 0;
+        $class_expire_days = $this->user->class !== 0 ?
+            (int) round((strtotime('midnight', strtotime($this->user->class_expire)) - strtotime('midnight')) / 86400) : 0;
         $ann = (new Ann())->where('status', '>', 0)
             ->orderBy('status', 'desc')
             ->orderBy('sort')
@@ -52,19 +58,31 @@ final class UserController extends BaseController
         }
 
         $universalSub = Subscribe::getUniversalSubLink($this->user);
-        $r2Enabled = filter_var($_ENV['enable_r2_client_download'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
+        $r2Enabled = Config::obtain('enable_r2_client_download');
         $clientData = ClientConfig::getClients(
             $universalSub,
-            $_ENV['appName'] ?? 'SSPanel',
+            Config::obtain('appName'),
             $r2Enabled
         );
+
+        try {
+            $dayTrade = DayTrade::offer($this->user);
+        } catch (Refused) {
+            $dayTrade = null;
+        }
+
+        $next_reset = PlanTime::nextReset($this->user);
 
         return $response->write(
             $this->view()
                 ->assign('ann', $ann)
                 ->assign('captcha', $captcha)
+                ->assign('day_trade', $dayTrade)
+                ->assign('resets_on', $next_reset === null ? '' : date('n 月 j 日', $next_reset))
+                ->assign('reset_price', PlanValue::resettable($this->user)?->content()->reset_price)
                 ->assign('traffic_logs', $traffic_logs)
                 ->assign('class_expire_days', $class_expire_days)
+                ->assign('plan_ended', PlanTime::hasEnded($this->user))
                 ->assign('UniversalSub', $universalSub)
                 ->assign('clientData', $clientData['clients'])
                 ->assign('platformIcons', $clientData['icons'])
@@ -93,6 +111,17 @@ final class UserController extends BaseController
         );
     }
 
+    public function tradeDays(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            DayTrade::accept($this->user->id, (int) $request->getParam('days'));
+        } catch (Refused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
+        }
+
+        return $response->withHeader('HX-Refresh', 'true');
+    }
+
     public function checkin(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         if (! Config::obtain('enable_checkin')) {
@@ -107,7 +136,7 @@ final class UserController extends BaseController
             }
         }
 
-        $traffic = Reward::issueCheckinReward($this->user->id);
+        $traffic = Reward::issueCheckinReward($this->user);
 
         if ($traffic === false) {
             return ResponseHelper::error($response, '暂时还不能签到');
