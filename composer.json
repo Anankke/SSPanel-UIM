@@ -26,10 +26,13 @@
         "alipaysdk/openapi": "dev-master",
         "aws/aws-sdk-php": "^3",
         "danielsreichenbach/geoip2-update": "^2",
+        "erusev/parsedown": "^1.8",
         "geoip2/geoip2": "^3",
         "guzzlehttp/guzzle": "^7",
         "guzzlehttp/psr7": "^2",
+        "illuminate/cache": "^13",
         "illuminate/database": "^13",
+        "illuminate/filesystem": "^13",
         "illuminate/pagination": "^13",
         "irazasyed/telegram-bot-sdk": "^3",
         "lcobucci/jwt": "^5",
@@ -43,6 +46,7 @@
         "postal/postal": "^2",
         "ramsey/uuid": "^4",
         "resend/resend-php": "^0.18.1",
+        "sebastian/diff": "^9",
         "sendgrid/sendgrid": "^8",
         "sentry/sdk": "^4",
         "slim/http": "^1",
@@ -52,14 +56,14 @@
         "stripe/stripe-php": "^23",
         "symfony/http-client": "^7",
         "symfony/translation": "^7",
-        "twig/twig": "^3",
         "vectorface/googleauthenticator": "^3",
         "voku/anti-xss": "^4",
         "web-auth/webauthn-framework": "^5.2"
     },
     "autoload": {
         "psr-4": {
-            "App\\": "src/"
+            "App\\": "src/",
+            "App\\Local\\": "local/src/"
         }
     },
     "autoload-dev": {
@@ -83,7 +87,9 @@
         "dg/bypass-finals": "^1",
         "nunomaduro/phpinsights": "*",
         "pestphp/pest": "^5.0",
-        "phpunit/phpunit": "^13.0"
+        "phpstan/phpstan": "^2.4",
+        "phpunit/phpunit": "^13.0",
+        "spaze/phpstan-disallowed-calls": "^4.15"
     },
     "scripts": {
         "update-dev-windows": [
