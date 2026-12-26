@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Gateway\Epay;
 
+use function http_build_query;
+
 final class EpaySubmit
 {
     private array $epay_config;
@@ -38,20 +40,8 @@ final class EpaySubmit
         return $para_sort;
     }
 
-    public function buildRequestForm($para_temp, $method = 'POST', $button_name = '正在跳转'): string
+    public function paymentLink(array $params): string
     {
-        //待请求参数数组
-        $para = $this->buildRequestPara($para_temp);
-        $html = "<form id='alipaysubmit' name='alipaysubmit' action='".
-            $this->epay_gateway . "' method='" . $method . "'>";
-
-        foreach ($para as $key => $val) {
-            $html .= "<input type='hidden' name='".$key."' value='".$val."'/>";
-        }
-        //submit按钮控件请不要含有name属性
-        $html .= "<input type='submit' value='".$button_name."'></form>";
-        $html .= "<script>document.forms['alipaysubmit'].submit();</script>";
-
-        return $html;
+        return $this->epay_gateway . http_build_query($this->buildRequestPara($params));
     }
 }

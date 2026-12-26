@@ -6,6 +6,8 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
+use App\Services\Gateway\PayPal as PayPalGateway;
+use App\Services\Gateway\Stripe as StripeGateway;
 use App\Services\Payment;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -18,6 +20,7 @@ use Stripe\WebhookEndpoint;
 use Throwable;
 use function in_array;
 use function mb_trim;
+use function str_contains;
 
 final class BillingController extends BaseController
 {
@@ -107,7 +110,7 @@ final class BillingController extends BaseController
 
         try {
             $endpoint = WebhookEndpoint::create([
-                'url' => $_ENV['baseUrl'] . '/payment/notify/stripe',
+                'url' => StripeGateway::getCallbackUrl(),
                 'enabled_events' => [
                     'payment_intent.succeeded',
                 ],
@@ -156,13 +159,16 @@ final class BillingController extends BaseController
 
         try {
             $pp = new PayPal($gateway_config);
+            $pp->withExceptions();
             $pp->getAccessToken();
-            $pp->createWebHook($_ENV['baseUrl'] . '/payment/notify/paypal', ['PAYMENT.CAPTURE.COMPLETED']);
+            $pp->createWebHook(PayPalGateway::getCallbackUrl(), ['PAYMENT.CAPTURE.COMPLETED']);
         } catch (Throwable $e) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '设置 PayPal Webhook 失败',
-            ]);
+            if (! str_contains($e->getMessage(), 'WEBHOOK_URL_ALREADY_EXISTS')) {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => '设置 PayPal Webhook 失败',
+                ]);
+            }
         }
 
         return $response->withJson([

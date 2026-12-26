@@ -48,10 +48,7 @@ function paymentAttempt(User $user, Invoice $invoice, string $total, string $gat
 
 function epayCheckout(User $user, Invoice $invoice): void
 {
-    // 网关地址指向本机关闭的端口：支付记录在请求网关之前写入，请求失败不影响断言
-    paymentSetting('epay_url', 'http://127.0.0.1:9/');
     paymentSetting('epay_sign_type', 'sha256');
-    $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
     $GLOBALS['user'] = $user;
 
     $factory = new HttpFactory();

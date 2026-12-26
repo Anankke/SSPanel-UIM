@@ -129,3 +129,16 @@ it('keeps the stored endpoint secret when Stripe refuses to create the webhook',
     expect(billingRequest('setStripeWebhook', ['stripe_api_key' => 'sk_wrong'])['ret'])->toBe(0)
         ->and(billingStored()['stripe_endpoint_secret'])->toBe('whsec_old');
 });
+
+it('says so when the PayPal webhook was not created', function () {
+    // Nothing listens there, so the request does not leave this host.
+    putenv('HTTPS_PROXY=http://127.0.0.1:9');
+
+    try {
+        $result = billingRequest('setPaypalWebhook', ['paypal_client_id' => 'id', 'paypal_client_secret' => 'secret']);
+    } finally {
+        putenv('HTTPS_PROXY');
+    }
+
+    expect($result)->toBe(['ret' => 0, 'msg' => '设置 PayPal Webhook 失败']);
+});
