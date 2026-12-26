@@ -75,6 +75,7 @@ describe('Vless::client', function () {
             'network' => 'tcp',
             'security' => 'none',
             'flow' => '',
+            'encryption' => 'none',
             'server_name' => 'node.example.com',
             'fingerprint' => 'chrome',
             'allow_insecure' => false,
@@ -124,6 +125,23 @@ describe('Vless::client', function () {
             ->toThrow(InvalidArgumentException::class)
             ->and(Vless::client(['flow' => 'xtls-rprx-vision', 'network' => 'tcp', 'security' => 'tls'], '')['flow'])
             ->toBe('xtls-rprx-vision');
+    });
+
+    it('takes VLESS encryption only as a pair, and then allows Vision over any transport', function () {
+        $server = 'mlkem768x25519plus.native.600s.100-111-1111.' . str_repeat('s', 43);
+        $client = 'mlkem768x25519plus.native.0rtt.100-111-1111.' . str_repeat('c', 43);
+        $config = ['vless_decryption' => $server, 'vless_encryption' => $client, 'flow' => 'xtls-rprx-vision', 'network' => 'ws'];
+
+        expect(Vless::client($config, '')['encryption'])->toBe($client)
+            ->and(Vless::client(['vless_decryption' => 'none', 'vless_encryption' => 'none'], '')['encryption'])->toBe('none');
+
+        foreach ([
+            ['vless_encryption' => ''],
+            ['vless_decryption' => ''],
+            ['vless_decryption' => $client, 'vless_encryption' => $server],
+        ] as $override) {
+            expect(fn () => Vless::client(array_replace($config, $override), ''))->toThrow(InvalidArgumentException::class, 'pair');
+        }
     });
 
     it('rejects string fields that are not strings', function () {

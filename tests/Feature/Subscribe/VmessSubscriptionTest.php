@@ -84,7 +84,7 @@ function vmessSubLink(string $content, string $name): array
 beforeEach(function () {
     $this->vmessEnvBackup = $_ENV;
     // The subscription templates are not part of the test config, load the shipped example profile.
-    require BASE_PATH . '/config/appprofile.example.php';
+    \App\Services\AppProfile::get('SingBox_Config');
 
     $this->vmessNodes = [];
     $this->vmessUser = vmessSubCreateUser();
@@ -188,6 +188,17 @@ afterEach(function () {
 });
 
 describe('VMess subscription output', function () {
+    it('gives clients the fingerprint of the node', function () {
+        $name = 'vmess-utls-' . bin2hex(random_bytes(4));
+        $this->vmessNodes[] = vmessSubCreateNode($name, 'edge.example.com', ['security' => 'tls', 'network' => 'tcp', 'host' => 'cdn.example.com', 'fingerprint' => 'firefox']);
+        $singbox = json_decode(Subscribe::getContent($this->vmessUser, 'singbox'), true)['outbounds'];
+        $clash = yaml_parse(Subscribe::getContent($this->vmessUser, 'clash'))['proxies'];
+
+        expect(vmessSubFind($singbox, 'tag', $name)['tls']['utls'])->toBe(['enabled' => true, 'fingerprint' => 'firefox'])
+            ->and(vmessSubFind($clash, 'name', $name)['client-fingerprint'])->toBe('firefox')
+            ->and(vmessSubFind($clash, 'name', $this->vmessTcp))->not->toHaveKey('client-fingerprint');
+    });
+
     it('renders sing-box vmess outbounds from the node security, host, path and service name', function () {
         $outbounds = json_decode(Subscribe::getContent($this->vmessUser, 'singbox'), true)['outbounds'];
         $uuid = $this->vmessUser->uuid;
@@ -209,6 +220,7 @@ describe('VMess subscription output', function () {
 
         expect(vmessSubFind($outbounds, 'tag', $this->vmessWsTls))
             ->toMatchArray([
+                'security' => 'aes-128-gcm',
                 'tls' => ['enabled' => true, 'server_name' => 'cdn.example.com', 'utls' => ['enabled' => false, 'fingerprint' => 'chrome']],
                 'transport' => ['type' => 'ws', 'path' => '/vmess', 'headers' => ['Host' => 'cdn.example.com']],
             ]);
@@ -221,7 +233,7 @@ describe('VMess subscription output', function () {
                 'server' => 'legacy.example.com',
                 'server_port' => 443,
                 'uuid' => $uuid,
-                'security' => 'auto',
+                'security' => 'aes-128-gcm',
                 'alter_id' => 0,
                 'tls' => ['enabled' => true, 'server_name' => 'ws.legacy.example.com', 'utls' => ['enabled' => true, 'fingerprint' => 'chrome']],
                 'packet_encoding' => 'xudp',
@@ -307,8 +319,9 @@ describe('VMess subscription output', function () {
         $outbounds = json_decode(Subscribe::getContent($this->vmessUser, 'v2rayjson'), true)['outbounds'];
 
         expect(vmessSubFind($outbounds, 'tag', $this->vmessGrpc)['streamSettings'])
-            ->toMatchArray(['security' => 'tls', 'securitySettings' => ['tls' => ['server_name' => 'grpc.example.com']]])
+            ->toMatchArray(['security' => 'tls', 'securitySettings' => ['serverName' => 'grpc.example.com']])
             ->and(vmessSubFind($outbounds, 'tag', $this->vmessWs)['streamSettings'])
-            ->toMatchArray(['security' => 'none', 'securitySettings' => []]);
+            ->toMatchArray(['security' => 'none'])
+            ->not->toHaveKey('securitySettings');
     });
 });

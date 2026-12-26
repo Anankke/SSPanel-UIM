@@ -105,6 +105,15 @@
                                                 </select>
                                             </div>
                                         </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">
+                                                客户端自动更新订阅的间隔（小时）
+                                            </label>
+                                            <div class="col">
+                                                <input id="subscribe_update_interval" type="text" class="form-control"
+                                                       value="{$settings['subscribe_update_interval']}">
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

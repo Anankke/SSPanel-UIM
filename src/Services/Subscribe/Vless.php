@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
+use App\Services\Node\NodeSpec;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -21,28 +22,18 @@ final class Vless
 
     public static function client(array $config, string $server): array
     {
-        foreach (['network', 'security', 'flow', 'host', 'fingerprint', 'path', 'servicename'] as $field) {
+        foreach (['network', 'security', 'flow', 'host', 'fingerprint', 'path', 'servicename', 'vless_encryption', 'vless_decryption'] as $field) {
             if (isset($config[$field]) && ! is_string($config[$field])) {
-                throw new InvalidArgumentException('VLESS ' . $field . ' must be a string.');
+                throw new InvalidArgumentException($field . ' must be a string.');
             }
         }
         if (isset($config['enable_reality']) && ! is_bool($config['enable_reality'])) {
-            throw new InvalidArgumentException('VLESS enable_reality must be a JSON boolean.');
+            throw new InvalidArgumentException('enable_reality must be a JSON boolean.');
         }
         if (isset($config['reality_x25519mlkem768']) && ! is_bool($config['reality_x25519mlkem768'])) {
-            throw new InvalidArgumentException('VLESS reality_x25519mlkem768 must be a JSON boolean.');
+            throw new InvalidArgumentException('reality_x25519mlkem768 must be a JSON boolean.');
         }
-        $network = strtolower((string) ($config['network'] ?? 'tcp'));
-        if ($network === '') {
-            $network = 'tcp';
-        }
-        if ($network === 'raw') {
-            $network = 'tcp';
-        } elseif ($network === 'splithttp') {
-            $network = 'xhttp';
-        } elseif ($network === 'websocket') {
-            $network = 'ws';
-        }
+        $network = (new NodeSpec($config))->network();
         if (! in_array($network, ['tcp', 'ws', 'grpc', 'httpupgrade', 'xhttp'], true)) {
             throw new InvalidArgumentException('Unsupported VLESS subscription network.');
         }
@@ -62,7 +53,7 @@ final class Vless
             throw new InvalidArgumentException('Unsupported VLESS flow.');
         }
         $port = filter_var(
-            $config['offset_port_user'] ?? ($config['offset_port_node'] ?? 443),
+            (new NodeSpec($config))->clientPort(),
             FILTER_VALIDATE_INT,
             ['options' => ['min_range' => 1, 'max_range' => 65535]]
         );
@@ -72,14 +63,17 @@ final class Vless
         if ($security === 'reality' && ! $reality) {
             throw new InvalidArgumentException('REALITY requires enable_reality=true in custom_config.');
         }
-        if (($config['flow'] ?? '') === 'xtls-rprx-vision' && ($network !== 'tcp' || ! in_array($security, ['tls', 'reality'], true))) {
-            throw new InvalidArgumentException('Vision requires TCP with TLS or REALITY.');
+        $encryption = self::encryption($config);
+        if (($config['flow'] ?? '') === 'xtls-rprx-vision' && $encryption === 'none' &&
+            ($network !== 'tcp' || ! in_array($security, ['tls', 'reality'], true))) {
+            throw new InvalidArgumentException('Vision requires TCP with TLS or REALITY, or VLESS encryption.');
         }
         $result = [
             'port' => $port,
             'network' => $network,
             'security' => $security,
             'flow' => (string) ($config['flow'] ?? ''),
+            'encryption' => $encryption,
             'server_name' => (string) ($config['host'] ?? $server),
             'fingerprint' => (string) ($config['fingerprint'] ?? 'chrome'),
             'allow_insecure' => filter_var($config['allow_insecure'] ?? false, FILTER_VALIDATE_BOOLEAN),
@@ -100,9 +94,9 @@ final class Vless
                 throw new InvalidArgumentException('REALITY requires server_names and short_ids in custom_config.');
             }
 
-            $preferredName = (string) ($config['host'] ?? '');
-            $result['server_name'] = in_array($preferredName, $names, true) ? $preferredName : $names[0];
-            $result['short_id'] = $ids[0];
+            $listener = (new NodeSpec($config))->reality();
+            $result['server_name'] = $listener['server_name'];
+            $result['short_id'] = $listener['short_id'];
             if (preg_match('/^(?:[0-9a-fA-F]{2}){0,8}$/', $result['short_id']) !== 1) {
                 throw new InvalidArgumentException('REALITY short ID must be even-length hexadecimal, at most 16 characters.');
             }
@@ -116,7 +110,7 @@ final class Vless
     {
         $client ??= self::client($config, (string) $node->server);
         $query = [
-            'encryption' => 'none',
+            'encryption' => $client['encryption'],
             'security' => $client['security'],
             'type' => $client['network'],
         ];
@@ -130,18 +124,23 @@ final class Vless
             $query['sid'] = $client['short_id'];
         } elseif ($client['security'] === 'tls') {
             $query['sni'] = $client['server_name'];
+            if (isset($config['fingerprint'])) {
+                $query['fp'] = $client['fingerprint'];
+            }
             if ($client['allow_insecure']) {
                 $query['allowInsecure'] = '1';
             }
         }
+        $spec = new NodeSpec($config);
+
         if (in_array($client['network'], ['ws', 'httpupgrade', 'xhttp'], true)) {
-            $query['host'] = (string) ($config['host'] ?? '');
-            $query['path'] = (string) ($config['path'] ?? '/');
+            $query['host'] = $spec->transportHost((string) ($config['host'] ?? ''));
+            $query['path'] = $spec->path();
             if ($client['network'] === 'xhttp') {
-                $query['mode'] = 'auto';
+                $query['mode'] = $spec->xhttpMode();
             }
         } elseif ($client['network'] === 'grpc') {
-            $query['serviceName'] = (string) ($config['servicename'] ?? '');
+            $query['serviceName'] = $spec->serviceName();
         }
 
         $host = (string) $node->server;
@@ -151,6 +150,20 @@ final class Vless
 
         return 'vless://' . rawurlencode((string) $user->uuid) . '@' . $host . ':' . $client['port']
             . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) . '#' . rawurlencode((string) $node->name);
+    }
+
+    private static function encryption(array $config): string
+    {
+        $encryption = $config['vless_encryption'] ?? '';
+        if (in_array($encryption, ['', 'none'], true) && in_array($config['vless_decryption'] ?? '', ['', 'none'], true)) {
+            return 'none';
+        }
+        if (preg_match('/^mlkem768x25519plus\.(native|xorpub|random)\.[01]rtt(\.[\d-]{1,19})*(\.[\w-]{20,})+$/D', $encryption) !== 1 ||
+            (new NodeSpec($config))->vlessDecryption() === null) {
+            throw new InvalidArgumentException('vless_decryption and vless_encryption must be the pair printed by xray vlessenc.');
+        }
+
+        return $encryption;
     }
 
     private static function publicKey(string $privateKey): string

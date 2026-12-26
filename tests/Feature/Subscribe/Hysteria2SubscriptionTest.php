@@ -90,7 +90,7 @@ function hy2SubValidCustomConfig(): string
 beforeEach(function () {
     $this->hy2EnvBackup = $_ENV;
     // The subscription templates are not part of the test config, load the shipped example profile.
-    require BASE_PATH . '/config/appprofile.example.php';
+    \App\Services\AppProfile::get('SingBox_Config');
 
     $this->hy2Nodes = [];
     $this->hy2User = hy2SubCreateUser();

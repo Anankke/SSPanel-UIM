@@ -179,7 +179,7 @@ function vlessSubVmessNames(string $content): array
 beforeEach(function () {
     $this->vlessEnvBackup = $_ENV;
     // The subscription templates are not part of the test config, load the shipped example profile.
-    require BASE_PATH . '/config/appprofile.example.php';
+    \App\Services\AppProfile::get('SingBox_Config');
 
     $this->vlessNodes = [];
     $this->vlessUser = vlessSubCreateUser();
@@ -436,6 +436,26 @@ describe('VLESS subscription output', function () {
             ->and($content)->not->toContain($this->vlessXhttp)
             ->and($content)->not->toContain(vlessSubPrivateKey());
     });
+});
+
+it('gives an encrypted VLESS node to the clients that can decrypt it', function () {
+    $name = 'vless-enc-' . bin2hex(random_bytes(4));
+    $encryption = 'mlkem768x25519plus.native.0rtt.' . str_repeat('c', 43);
+    $this->vlessNodes[] = vlessSubCreateNode($name, 'enc.example.com', json_encode([
+        'enable_vless' => '1',
+        'network' => 'tcp',
+        'flow' => 'xtls-rprx-vision',
+        'offset_port_node' => '443',
+        'vless_decryption' => 'mlkem768x25519plus.native.600s.' . str_repeat('s', 43),
+        'vless_encryption' => $encryption,
+    ]));
+
+    $proxy = vlessSubFind(yaml_parse(Subscribe::getContent($this->vlessUser, 'clash'))['proxies'], 'name', $name);
+    [, $query] = vlessSubParseLink(Subscribe::getContent($this->vlessUser, 'v2ray'), $name);
+
+    expect($proxy)->toMatchArray(['type' => 'vless', 'tls' => false, 'flow' => 'xtls-rprx-vision', 'encryption' => $encryption])
+        ->and($query)->toBe(['encryption' => $encryption, 'security' => 'none', 'type' => 'tcp', 'flow' => 'xtls-rprx-vision'])
+        ->and(Subscribe::getContent($this->vlessUser, 'singbox'))->not->toContain($name);
 });
 
 describe('VLESS subscription with unusable nodes', function () {

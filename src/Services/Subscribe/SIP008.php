@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Models\Config;
-use App\Services\Subscribe;
-use function json_decode;
+use App\Services\Node\NodeSpec;
 use function json_encode;
 
 final class SIP008 extends Base
@@ -19,21 +18,23 @@ final class SIP008 extends Base
             return '';
         }
 
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = $this->nodes($user);
 
         foreach ($nodes_raw as $node_raw) {
-            $node_custom_config = json_decode($node_raw->custom_config, true);
+            $node_custom_config = NodeSpec::of($node_raw)->config;
 
-            if ((int) $node_raw->sort === 0) {
+            $client = $this->shadowsocks($node_raw, $user);
+
+            if ($client !== null) {
                 $plugin = $node_custom_config['plugin'] ?? '';
                 $plugin_option = $node_custom_config['plugin_option'] ?? '';
                 $nodes[] = [
                     'id' => $node_raw->id,
                     'remarks' => $node_raw->name,
                     'server' => $node_raw->server,
-                    'server_port' => (int) $user->port,
-                    'password' => $user->passwd,
-                    'method' => $user->method,
+                    'server_port' => (int) $client['port'],
+                    'password' => $client['password'],
+                    'method' => $client['method'],
                     'plugin' => $plugin,
                     'plugin_opts' => $plugin_option,
                 ];

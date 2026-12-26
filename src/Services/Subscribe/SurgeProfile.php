@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Subscribe;
+
+use App\Models\Config;
+use App\Models\User;
+use App\Services\Subscribe;
+use App\Utils\Tools;
+use function array_diff;
+use function array_values;
+use function file_get_contents;
+use function implode;
+use function in_array;
+use function is_file;
+use function is_int;
+use function is_string;
+use function parse_url;
+use function preg_match;
+use function preg_replace;
+use function preg_replace_callback;
+use function sprintf;
+use function str_replace;
+use function str_starts_with;
+use function strtr;
+use const BASE_PATH;
+use const PHP_URL_HOST;
+
+/**
+ * A whole profile in the syntax of Surge: the template of the site, or else the default one, with the nodes put in.
+ *
+ * A policy is what stands after the name of a proxy there: first the type, the server and the port, then parameters by name.
+ *
+ * @phpstan-type Policy array<int|string, bool|int|string>
+ */
+abstract class SurgeProfile extends Base
+{
+    private const SS2022_METHODS = ['2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm'];
+    // Surge for iOS 6.0 and for Mac 6.12. Older ones take a line that starts so for a comment.
+    private const FOR_NEW = '#!REQUIREMENT CORE_VERSION>=6012000 ';
+    private const FOR_OLD = ' //!REQUIREMENT CORE_VERSION<6012000';
+
+    /**
+     * @param User $user
+     */
+    final public function getContent($user): string
+    {
+        $lines = $names = $new = [];
+
+        foreach ((new Clash($this->nodes($user)))->proxies($user) as $proxy) {
+            $policy = $this->policy($proxy);
+
+            if ($policy === null) {
+                continue;
+            }
+
+            $name = $names[] = self::name($proxy['name']);
+            $line = $name . ' = ' . self::render($policy);
+
+            if ($this->isNew($policy)) {
+                $new[] = $name;
+                $line = self::FOR_NEW . $line;
+            }
+
+            $lines[] = $line;
+        }
+
+        $link = Subscribe::getUniversalSubLink($user) . '/' . $this->format();
+
+        return strtr($new === [] ? $this->template() : self::groupForEachVersion($this->template()), [
+            '$subs_link' => $link,
+            '$subs_interval' => (string) ((int) Config::obtain('subscribe_update_interval') * 3600),
+            '$subs_domain' => (string) parse_url($link, PHP_URL_HOST),
+            '$proxies' => implode("\n", $lines),
+            '$proxy_group' => self::members($names),
+            '$old_proxy_group' => self::members(array_values(array_diff($names, $new))),
+            '$subscribe_info' => self::usage($user),
+        ]);
+    }
+
+    /**
+     * A name ends at a comma or an equals sign, and after a space each of the other three starts a comment.
+     */
+    final public static function name(string $name): string
+    {
+        return (string) preg_replace(
+            ['/(^|\s)#/', '/(^|\s);/', '~(^|\s)//~'],
+            ['$1＃', '$1；', '$1／／'],
+            strtr($name, [',' => '，', '=' => '＝'])
+        );
+    }
+
+    /**
+     * The name of the format, which its template has too.
+     */
+    abstract protected function format(): string;
+
+    /**
+     * @param array<string, mixed> $proxy as Clash has it
+     *
+     * @return Policy|null null if the client cannot connect to it
+     */
+    protected function policy(array $proxy): ?array
+    {
+        return match ($proxy['type']) {
+            'ss' => self::ss($proxy),
+            'vmess' => $this->overTransport($proxy, [
+                'username' => $proxy['uuid'],
+                'vmess-aead' => true,
+                'tls' => $proxy['tls'],
+                ...$proxy['tls'] ? self::tls($proxy) : [],
+            ]),
+            'trojan' => $this->overTransport($proxy, ['password' => $proxy['password'], ...self::tls($proxy)]),
+            'anytls' => ['anytls', ...self::address($proxy), 'password' => $proxy['password'], ...self::tls($proxy)],
+            default => null,
+        };
+    }
+
+    /**
+     * Whether only a recent client knows it. An older one would refuse the whole profile.
+     *
+     * @param Policy $policy
+     */
+    protected function isNew(array $policy): bool
+    {
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $proxy
+     *
+     * @return Policy|null null if the client does not have it
+     */
+    protected function transport(array $proxy): ?array
+    {
+        $options = $proxy['ws-opts'] ?? [];
+        $headers = [];
+
+        foreach ($options['headers'] ?? [] as $name => $value) {
+            $headers[] = $name . ':' . $value;
+        }
+
+        return match ($proxy['network'] ?? '') {
+            '', 'tcp' => [],
+            'ws' => [
+                'ws' => true,
+                'ws-http-upgrade' => (bool) ($options['v2ray-http-upgrade'] ?? false),
+                'ws-path' => $options['path'] ?? '/',
+                'ws-headers' => implode('|', $headers),
+            ],
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $proxy
+     * @param Policy $parameters
+     *
+     * @return Policy|null
+     */
+    final protected function overTransport(array $proxy, array $parameters): ?array
+    {
+        $transport = $this->transport($proxy);
+
+        return $transport === null
+            ? null
+            : [$proxy['type'], ...self::address($proxy), ...$parameters, ...$transport, 'udp-relay' => $proxy['udp']];
+    }
+
+    /**
+     * @param array<string, mixed> $proxy
+     *
+     * @return Policy
+     */
+    final protected static function address(array $proxy): array
+    {
+        return [$proxy['server'], $proxy['port']];
+    }
+
+    /**
+     * @param array<string, mixed> $proxy
+     *
+     * @return Policy
+     */
+    final protected static function tls(array $proxy): array
+    {
+        return [
+            'sni' => $proxy['servername'] ?? $proxy['sni'] ?? '',
+            'skip-cert-verify' => $proxy['skip-cert-verify'] ?? false,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $proxy
+     *
+     * @return Policy|null
+     */
+    private static function ss(array $proxy): ?array
+    {
+        $has_plugin = ($proxy['plugin'] ?? '') !== '';
+        $obfs = $has_plugin && $proxy['plugin'] === 'obfs' ? $proxy['plugin-opts'] : [];
+
+        if ($has_plugin && ! isset($obfs['mode'])
+            || str_starts_with($proxy['cipher'], '2022-') && ! in_array($proxy['cipher'], self::SS2022_METHODS, true)
+        ) {
+            return null;
+        }
+
+        return [
+            'ss',
+            ...self::address($proxy),
+            'encrypt-method' => $proxy['cipher'],
+            'password' => $proxy['password'],
+            'obfs' => $obfs['mode'] ?? '',
+            'obfs-host' => $obfs['host'] ?? '',
+            'udp-relay' => $proxy['udp'],
+        ];
+    }
+
+    /**
+     * @param Policy $policy
+     */
+    private static function render(array $policy): string
+    {
+        $parts = [];
+
+        foreach ($policy as $name => $value) {
+            if ($value === '' || $value === false) {
+                continue;
+            }
+
+            $value = $value === true ? 'true' : (string) $value;
+            $value = preg_match('/[,;"\s]/', $value) === 1 ? '"' . $value . '"' : $value;
+            $parts[] = is_int($name) ? $value : $name . '=' . $value;
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * @param list<string> $names
+     */
+    private static function members(array $names): string
+    {
+        return $names === [] ? 'REJECT' : implode(', ', $names);
+    }
+
+    private static function groupForEachVersion(string $template): string
+    {
+        return (string) preg_replace_callback(
+            '/^.*\$proxy_group.*$/m',
+            static fn (array $line): string => self::FOR_NEW . $line[0] . "\n"
+                . str_replace('$proxy_group', '$old_proxy_group', $line[0]) . self::FOR_OLD,
+            $template
+        );
+    }
+
+    private static function usage(User $user): string
+    {
+        $site = Config::obtain('appName');
+
+        return sprintf(
+            'title="%s订阅信息", content="上传流量：%s\n下载流量：%s\n剩余流量：%s\n套餐流量：%s\n到期时间：%s"',
+            str_replace('"', '', is_string($site) ? $site : ''),
+            Tools::autoBytes($user->u),
+            Tools::autoBytes($user->d),
+            $user->unusedTraffic(),
+            $user->enableTraffic(),
+            $user->class > 0 ? $user->class_expire : '无'
+        );
+    }
+
+    private function template(): string
+    {
+        $file = BASE_PATH . '/resources/subscribe/' . $this->format() . '.conf';
+
+        foreach (['/local/', '/config/'] as $directory) {
+            if (is_file(BASE_PATH . $directory . $this->format() . '.conf')) {
+                $file = BASE_PATH . $directory . $this->format() . '.conf';
+                break;
+            }
+        }
+
+        return str_replace("\r\n", "\n", (string) file_get_contents($file));
+    }
+}

@@ -183,6 +183,17 @@ it('reads bandwidth hints in the formats of each client', function () {
         ->and($config['down_mbps'])->toEqual(1024);
 });
 
+it('fixes the rate of the node only when it asks for one', function (array $quic, array $bandwidth) {
+    $node = (object) ['server' => 'hy.example.com', 'custom_config' => json_encode(['hysteria2' => ['finalmask' => ['quicParams' => $quic]]])];
+
+    expect(Hysteria2::nodeBandwidth($node))->toBe($bandwidth);
+})->with([
+    [['brutalUp' => '100 mbps', 'brutalDown' => '50 mbps'], ['up' => 100, 'down' => 50]],
+    [['congestion' => 'bbr', 'brutalUp' => '100 mbps', 'brutalDown' => '50 mbps'], ['up' => 0, 'down' => 0]],
+    [['brutalDown' => '50 mbps'], ['up' => 0, 'down' => 0]],
+    [[], ['up' => 0, 'down' => 0]],
+]);
+
 it('returns no config for nodes whose custom_config cannot describe a hysteria2 node', function (string $raw) {
     $node = (object) ['name' => 'Broken', 'server' => 'hy.example.com', 'custom_config' => $raw];
 

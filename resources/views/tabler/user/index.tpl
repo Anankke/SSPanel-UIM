@@ -139,6 +139,12 @@
             <div class="row row-cards">
                 <div class="col-12">
                     <div class="row row-cards">
+                        {$info_cards = [
+                            ['color' => 'blue', 'icon' => 'ti-vip', 'title' => '账户等级', 'value' => ($user_class === 0) ? '免费' : "Lv. $user_class"],
+                            ['color' => 'green', 'icon' => 'ti-coin', 'title' => '账户余额', 'value' => "$user_money 元", 'action_url' => '/user/money'],
+                            ['color' => 'azure', 'icon' => 'ti-devices-pc', 'title' => '同时连接 IP 限制', 'value' => ($ip_limit === 0) ? '不限制' : "$ip_limit 个"],
+                            ['color' => 'indigo', 'icon' => 'ti-rocket', 'title' => '速度限制', 'value' => ($speed_limit === 0) ? '不限制' : "$speed_limit Mbps"]
+                        ]}
                         {foreach $info_cards as $card}
                         <div class="col-sm-6 col-lg-3">
                             <div class="card card-sm">
@@ -180,7 +186,7 @@
                         <div class="card-body">
                             <div class="mb-4">
                                 <h4 class="mb-3">
-                                    <i class="ti ti-link"></i> 您的专属订阅地址
+                                    <i class="ti ti-link"></i> 通用订阅
                                 </h4>
                                 <div class="input-group mb-2">
                                     <input type="text" class="form-control" value="{$UniversalSub}" readonly id="universal-sub-link">
@@ -189,7 +195,7 @@
                                     </button>
                                 </div>
                                 <p class="text-muted mb-0">
-                                    <small>此订阅地址适用于所有客户端，请妥善保管</small>
+                                    <small>适用于所有客户端，会按客户端自动给出对应的格式，请妥善保管</small>
                                 </p>
                             </div>
 
@@ -219,11 +225,14 @@
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
                                     <div class="btn-group btn-group-sm flex-wrap">
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/json">
-                                            JSON 格式
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
+                                            Surge
                                         </button>
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/v2rayjson">
-                                            V2Ray JSON
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surfboard">
+                                            Surfboard
+                                        </button>
+                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/quantumultx">
+                                            Quantumult X
                                         </button>
                                         {if $public_setting['enable_ss_sub']}
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/sip008">
@@ -320,15 +329,41 @@
                                         <span>剩余流量 {$user->unusedTraffic()}</span>
                                     </div>
                                 </div>
+                                {if $resets_on !== ''}
+                                <div class="text-secondary mt-2">{$resets_on}重置</div>
+                                {/if}
                                 <p class="my-3">
-                                    {if $user->class === 0}
+                                    {if $plan_ended}
+                                    套餐已到期，前往
+                                    <a href="/user/product">商店</a>
+                                    续费
+                                    {elseif $user->class === 0}
                                     前往
                                     <a href="/user/product">商店</a>
                                     购买套餐
                                     {else}
-                                    你的 LV. {$user->class} 账户会在 {$class_expire_days} 天后到期（{$user->class_expire}）
+                                    你的 LV. {$user->class} 账户{if $class_expire_days > 3650}长期有效{else}会在{if $class_expire_days === 0}今天到期{else} {$class_expire_days} 天后到期{/if}（{$user->class_expire}）{/if}
                                     {/if}
                                 </p>
+                                {if $reset_price !== null}
+                                <div class="d-flex align-items-center mb-2">
+                                    <span>流量不够用时，可以花 {$reset_price} 元把已用流量清零</span>
+                                    <button class="btn ms-auto" type="button" hx-post="/user/order/create" hx-swap="none"
+                                            hx-vals='{ "type": "reset" }'>
+                                        重置流量
+                                    </button>
+                                </div>
+                                {/if}
+                                {if $day_trade !== null}
+                                <div class="d-flex align-items-center">
+                                    <span>流量不够用时，可以用 {$day_trade->days} 天等级时间换 {$day_trade->gb} GB 流量</span>
+                                    <button class="btn ms-auto" type="button" hx-post="/user/trade_days" hx-swap="none"
+                                            hx-vals='{ "days": {$day_trade->days} }'
+                                            hx-confirm="等级到期时间会提前 {$day_trade->days} 天，流量增加 {$day_trade->gb} GB，用到下次重置流量为止。确定要换吗？">
+                                        换流量
+                                    </button>
+                                </div>
+                                {/if}
                             </div>
                         </div>
                         {if $public_setting['traffic_log']}
@@ -376,7 +411,7 @@
                                 {include file='captcha/div.tpl'}
                                 {/if}
                                 <button id="check-in" class="btn btn-primary ms-auto"
-                                    hx-post="/user/checkin" hx-swap="none" hx-vals='js:{
+                                    hx-post="/user/checkin" hx-swap="none" hx-disabled-elt="this" hx-vals='js:{
                                     {if $public_setting['enable_checkin_captcha']}
                                     {include file='captcha/ajax.tpl'}
                                     {/if}
@@ -420,13 +455,14 @@
     {/if}
 
     {if $public_setting['traffic_log']}
-    <script src="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/libs/apexcharts/dist/apexcharts.min.js"></script>
+    <script src="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/libs/apexcharts/dist/apexcharts.min.js"></script>
     <script>
         function getTrafficChartConfig(trafficData) {
             return {
                 chart: {
                     type: "line",
                     fontFamily: "inherit",
+                    foreColor: "currentColor",
                     height: '100%',
                     parentHeightOffset: 0,
                     toolbar: {
@@ -514,7 +550,6 @@
 
     <script>
     window.APP_CONFIG = {
-        enableR2Download: {if $config['enable_r2_client_download']}true{else}false{/if},
         universalSubUrl: {$UniversalSub|js nofilter},
         appName: {$config['appName']|js nofilter},
         enableSsSub: {if $public_setting['enable_ss_sub']}true{else}false{/if},
@@ -667,11 +702,7 @@
     function generateClientHtml(client, isRecommended) {
         const config = window.APP_CONFIG;
         
-        let downloadUrl = client.downloadUrl;
-        if (!client.isAppStore && downloadUrl.includes('/clients/')) {
-            downloadUrl = config.enableR2Download ? '/user' + downloadUrl : downloadUrl;
-        }
-        
+        const downloadUrl = client.downloadUrl;
         const subUrl = config.universalSubUrl + '/' + client.format;
         const importUrl = client.importUrl;
         
