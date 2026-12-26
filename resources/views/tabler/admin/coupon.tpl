@@ -1,11 +1,11 @@
 {include file='admin/header.tpl'}
 
-<link rel="stylesheet" href="//{$config['jsdelivr_url']}/npm/flatpickr/dist/flatpickr.min.css">
+<link rel="stylesheet" href="//{$config['jsdelivr_url']}/npm/flatpickr@v4/dist/flatpickr.min.css">
 {if $user->is_dark_mode}
-    <link rel="stylesheet" href="//{$config['jsdelivr_url']}/npm/flatpickr/dist/themes/dark.min.css">
+    <link rel="stylesheet" href="//{$config['jsdelivr_url']}/npm/flatpickr@v4/dist/themes/dark.min.css"{if $user->is_dark_mode === 2} media="(prefers-color-scheme: dark)"{/if}>
 {/if}
-<script src="//{$config['jsdelivr_url']}/npm/flatpickr"></script>
-<script src="//{$config['jsdelivr_url']}/npm/flatpickr/dist/l10n/zh.js"></script>
+<script src="//{$config['jsdelivr_url']}/npm/flatpickr@v4"></script>
+<script src="//{$config['jsdelivr_url']}/npm/flatpickr@v4/dist/l10n/zh.js"></script>
 
 <div class="page-wrapper">
     <div class="container-xl">

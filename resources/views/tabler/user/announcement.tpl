@@ -36,6 +36,10 @@
                                         <td>{$ann->date}</td>
                                         <td>{$ann->content nofilter}</td>
                                     </tr>
+                                {foreachelse}
+                                    <tr>
+                                        <td colspan="3">暂无公告</td>
+                                    </tr>
                                 {/foreach}
                                 </tbody>
                             </table>

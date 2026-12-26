@@ -46,6 +46,10 @@
                                             <td>数据包 hex 匹配</td>
                                         {/if}
                                     </tr>
+                                {foreachelse}
+                                    <tr>
+                                        <td colspan="5">暂无审计规则</td>
+                                    </tr>
                                 {/foreach}
                                 </tbody>
                             </table>

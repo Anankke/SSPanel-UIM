@@ -37,7 +37,7 @@
         </div>
     </div>
 
-    <script src="//{$config['jsdelivr_url']}/npm/jquery/dist/jquery.min.js"></script>
+    <script src="//{$config['jsdelivr_url']}/npm/jquery@v4/dist/jquery.min.js"></script>
 
     {include file='datatable.tpl'}
 

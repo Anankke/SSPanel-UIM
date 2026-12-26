@@ -52,6 +52,7 @@
                 chart: {
                     type: "bar",
                     fontFamily: 'inherit',
+                    foreColor: 'currentColor',
                     height: '250%',
                     parentHeightOffset: 0,
                     toolbar: {
@@ -124,6 +125,46 @@
                 legend: {
                     show: false,
                 },
+                responsive: [{
+                    breakpoint: 992,
+                    options: {
+                        chart: {
+                            height: 640,
+                        },
+                        plotOptions: {
+                            bar: {
+                                horizontal: true,
+                                barHeight: '80%',
+                                borderRadius: 3,
+                                dataLabels: {
+                                    position: 'bottom',
+                                }
+                            }
+                        },
+                        dataLabels: {
+                            textAnchor: 'start',
+                            offsetX: 4,
+                            style: {
+                                colors: ['currentColor'],
+                            },
+                        },
+                        grid: {
+                            padding: {
+                                left: 10,
+                            },
+                        },
+                        xaxis: {
+                            title: {
+                                text: '倍率',
+                            },
+                        },
+                        yaxis: {
+                            title: {
+                                text: '',
+                            },
+                        },
+                    },
+                }],
             });
             document.getElementById('dropdown-toggle').textContent = evt.detail.msg;
             chart.render();
@@ -136,6 +177,6 @@
         })
     </script>
 
-    <script src="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/libs/apexcharts/dist/apexcharts.min.js"></script>
+    <script src="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/libs/apexcharts/dist/apexcharts.min.js"></script>
 
 {include file='user/footer.tpl'}
