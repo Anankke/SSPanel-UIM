@@ -21,8 +21,11 @@ final class BodyLimit implements MiddlewareInterface
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $body = $request->getParsedBody();
+        $head = $request->getRequestTarget() . $request->getHeaderLine('Cookie');
 
-        if ($body !== null && (! is_array($body) || strlen(serialize($body)) > self::MAX_BYTES)) {
+        if (strlen($head) > self::MAX_BYTES ||
+            ($body !== null && (! is_array($body) || strlen(serialize($body)) > self::MAX_BYTES))
+        ) {
             return ResponseHelper::error(AppFactory::determineResponseFactory()->createResponse(), '提交的内容太长', 413);
         }
 

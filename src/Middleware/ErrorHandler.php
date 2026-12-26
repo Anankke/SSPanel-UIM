@@ -17,7 +17,11 @@ use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
 use Slim\Handlers\ErrorHandler as SlimErrorHandler;
 use Throwable;
+use function error_log;
+use function preg_replace;
 use function Sentry\captureException;
+use function str_replace;
+use const PHP_EOL;
 
 final class ErrorHandler implements MiddlewareInterface
 {
@@ -51,6 +55,7 @@ final class ErrorHandler implements MiddlewareInterface
             $response->getBody()->write($smarty->fetch("{$code}.tpl"));
             $response = $response->withStatus($code);
         } catch (Throwable $e) {
+            self::log($request, $e);
             $response_factory = AppFactory::determineResponseFactory();
 
             if ($_ENV['sentry_dsn'] !== '') {
@@ -69,5 +74,37 @@ final class ErrorHandler implements MiddlewareInterface
         }
 
         return $response;
+    }
+
+    private static function log(ServerRequestInterface $request, Throwable $e): void
+    {
+        $entry = '500 ' . $request->getMethod() . ' ' . self::withoutSecrets($request->getUri()->getPath());
+
+        for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
+            $entry .= PHP_EOL . $cause::class . ': ' . self::withoutSecrets($cause->getMessage())
+                . ' in ' . $cause->getFile() . ':' . $cause->getLine();
+
+            // Not getTraceAsString(): depending on php.ini it shows the arguments, passwords among them.
+            foreach ($cause->getTrace() as $number => $frame) {
+                $entry .= PHP_EOL . '#' . $number . ' ' . ($frame['file'] ?? '[internal]') . ':' . ($frame['line'] ?? 0)
+                    . ' ' . ($frame['class'] ?? '') . ($frame['type'] ?? '') . $frame['function'] . '()';
+            }
+        }
+
+        // It stops at a NUL, and the names of anonymous classes have one.
+        error_log(str_replace("\0", ' ', $entry));
+    }
+
+    /**
+     * Without the tokens in addresses, those of users and that of the Telegram bot, and without the queries of
+     * QueryException, which have the values filled in.
+     */
+    private static function withoutSecrets(string $text): string
+    {
+        return (string) preg_replace(
+            ['~, SQL: .*~s', '~/(link|sub|token)/[^/\s]+~', '~/[\w:-]{32,}(?![\w.:-])~'],
+            [')', '/$1/***', '/***'],
+            $text
+        );
     }
 }
