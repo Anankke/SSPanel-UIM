@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace App\Services\LLM;
 
 use App\Models\Config;
+use App\Services\LLMFailed;
 use Aws\BedrockRuntime\BedrockRuntimeClient;
 use Aws\Credentials\Credentials;
+use Aws\Handler\Guzzle\GuzzleHandler;
+use function array_column;
+use function array_map;
+use function implode;
 
 final class AwsBedrock extends Base
 {
@@ -20,40 +25,32 @@ final class AwsBedrock extends Base
         ]);
     }
 
-    public function textPromptWithContext(array $context): string
-    {
-        return 'This service does not support context';
-    }
-
     private function makeRequest(array $conversation): string
     {
         if (Config::obtain('aws_bedrock_access_key_id') === '' ||
             Config::obtain('aws_bedrock_access_key_secret') === '') {
-            return 'Access Key ID or Access Key Secret is empty';
+            throw new LLMFailed('没有填写 AWS Bedrock 的 Access Key ID 或 Access Key Secret');
         }
 
         $client = new BedrockRuntimeClient([
             'region' => Config::obtain('aws_bedrock_region'),
             'version' => 'latest',
-            'profile' => 'default',
             'credentials' => new Credentials(
                 Config::obtain('aws_bedrock_access_key_id'),
                 Config::obtain('aws_bedrock_access_key_secret'),
             ),
+            'http_handler' => new GuzzleHandler($this->client),
         ]);
-        // Note: Different models in AWS Bedrock have different inference parameters, this service currently only supports
-        // Meta Llama series models
-        // https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-meta.html
-        $request = [
-            'contentType' => 'application/json',
-            'body' => json_encode([
-                'prompt' => $conversation[0]['content'],
-                'temperature' => 0.5,
-                'max_gen_len' => 2048,
-            ]),
-            'modelId' => Config::obtain('aws_bedrock_model_id'),
-        ];
 
-        return json_decode($client->invokeModel($request)['body'])->generation;
+        $result = $client->converse([
+            'modelId' => Config::obtain('aws_bedrock_model_id'),
+            'messages' => array_map(static fn (array $message): array => [
+                'role' => $message['role'],
+                'content' => [['text' => $message['content']]],
+            ], $conversation),
+        ]);
+
+        // Blocks of another type, such as reasoning, may come before the text.
+        return implode('', array_column($result['output']['message']['content'] ?? [], 'text'));
     }
 }

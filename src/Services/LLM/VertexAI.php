@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\LLM;
 
 use App\Models\Config;
-use GuzzleHttp\Exception\GuzzleException;
+use App\Services\LLMFailed;
+use function array_column;
+use function implode;
 use function json_decode;
 
 final class VertexAI extends Base
@@ -28,17 +30,15 @@ final class VertexAI extends Base
     {
         $conversation = [];
 
-        if (count($context) > 0) {
-            foreach ($context as $role => $content) {
-                $conversation[] = [
-                    'parts' => [
-                        [
-                            'text' => $content,
-                        ],
+        foreach ($context as $message) {
+            $conversation[] = [
+                'parts' => [
+                    [
+                        'text' => $message['content'],
                     ],
-                    'role' => $role === 'user' ? 'user' : 'model',
-                ];
-            }
+                ],
+                'role' => $message['role'] === 'user' ? 'user' : 'model',
+            ];
         }
 
         return $this->makeRequest($conversation);
@@ -47,12 +47,18 @@ final class VertexAI extends Base
     private function makeRequest(array $conversation): string
     {
         if (Config::obtain('vertex_ai_access_token') === '') {
-            return 'Vertex AI API key not set';
+            throw new LLMFailed('没有填写 Vertex AI 的 Access Token');
         }
 
-        $api_url = 'https://' . Config::obtain('vertex_ai_location') . '-aiplatform.googleapis.com/v1/projects/' .
-            Config::obtain('vertex_ai_project_id') . '/locations/' . Config::obtain('vertex_ai_location') .
-            '/publishers/google/models/' . Config::obtain('vertex_ai_model_id') . ':streamGenerateContent';
+        $location = Config::obtain('vertex_ai_location');
+        $host = match ($location) {
+            'global' => 'aiplatform.googleapis.com',
+            'us', 'eu' => 'aiplatform.' . $location . '.rep.googleapis.com',
+            default => $location . '-aiplatform.googleapis.com',
+        };
+        $api_url = 'https://' . $host . '/v1/projects/' .
+            Config::obtain('vertex_ai_project_id') . '/locations/' . $location .
+            '/publishers/google/models/' . Config::obtain('vertex_ai_model_id') . ':generateContent';
 
         $headers = [
             'Authorization' => 'Bearer ' . Config::obtain('vertex_ai_access_token'),
@@ -85,16 +91,12 @@ final class VertexAI extends Base
             ],
         ];
 
-        try {
-            $response = json_decode($this->client->post($api_url, [
-                'headers' => $headers,
-                'json' => $data,
-                'timeout' => 30,
-            ])->getBody()->getContents());
-        } catch (GuzzleException $e) {
-            return '';
-        }
+        $response = json_decode($this->client->post($api_url, [
+            'headers' => $headers,
+            'json' => $data,
+            'timeout' => 30,
+        ])->getBody()->getContents(), true);
 
-        return $response->candidates[0]->content->parts[0]->text;
+        return implode('', array_column($response['candidates'][0]['content']['parts'] ?? [], 'text'));
     }
 }

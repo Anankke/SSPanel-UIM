@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\LLM;
 
 use App\Models\Config;
-use GuzzleHttp\Exception\GuzzleException;
+use App\Services\LLMFailed;
+use function array_column;
+use function implode;
 use function json_decode;
 
 final class GoogleAI extends Base
@@ -28,17 +30,15 @@ final class GoogleAI extends Base
     {
         $conversation = [];
 
-        if (count($context) > 0) {
-            foreach ($context as $role => $content) {
-                $conversation[] = [
-                    'parts' => [
-                        [
-                            'text' => $content,
-                        ],
+        foreach ($context as $message) {
+            $conversation[] = [
+                'parts' => [
+                    [
+                        'text' => $message['content'],
                     ],
-                    'role' => $role === 'user' ? 'user' : 'model',
-                ];
-            }
+                ],
+                'role' => $message['role'] === 'user' ? 'user' : 'model',
+            ];
         }
 
         return $this->makeRequest($conversation);
@@ -47,13 +47,14 @@ final class GoogleAI extends Base
     private function makeRequest(array $conversation): string
     {
         if (Config::obtain('google_ai_api_key') === '') {
-            return 'Google AI API key not set';
+            throw new LLMFailed('没有填写 Google AI 的 API Key');
         }
 
         $api_url = 'https://generativelanguage.googleapis.com/v1/models/' .
-            Config::obtain('google_ai_model_id') . ':generateContent?key=' . Config::obtain('google_ai_api_key');
+            Config::obtain('google_ai_model_id') . ':generateContent';
 
         $headers = [
+            'x-goog-api-key' => Config::obtain('google_ai_api_key'),
             'Content-Type' => 'application/json',
         ];
 
@@ -83,16 +84,12 @@ final class GoogleAI extends Base
             ],
         ];
 
-        try {
-            $response = json_decode($this->client->post($api_url, [
-                'headers' => $headers,
-                'json' => $data,
-                'timeout' => 30,
-            ])->getBody()->getContents());
-        } catch (GuzzleException $e) {
-            return '';
-        }
+        $response = json_decode($this->client->post($api_url, [
+            'headers' => $headers,
+            'json' => $data,
+            'timeout' => 30,
+        ])->getBody()->getContents(), true);
 
-        return $response->candidates[0]->content->parts[0]->text;
+        return implode('', array_column($response['candidates'][0]['content']['parts'] ?? [], 'text'));
     }
 }

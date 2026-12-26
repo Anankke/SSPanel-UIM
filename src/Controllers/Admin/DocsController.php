@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Models\Docs;
 use App\Services\LLM;
+use App\Services\LLMFailed;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
@@ -16,6 +17,8 @@ use function time;
 
 final class DocsController extends BaseController
 {
+    private const array SORT = ['sort' => ['排序', 0, 255]];
+
     private static array $details =
         [
             'field' => [
@@ -71,6 +74,14 @@ final class DocsController extends BaseController
         $sort = (int) $request->getParam('sort');
         $title = $request->getParam('title');
         $content = $request->getParam('content');
+        $problem = Tools::numberProblem(['sort' => $request->getParam('sort') ?: 0], self::SORT);
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
 
         if ($title === '' || $content === '') {
             return $response->withJson([
@@ -81,7 +92,7 @@ final class DocsController extends BaseController
 
         $doc = new Docs();
         $doc->status = in_array($status, [0, 1]) ? $status : 1;
-        $doc->sort = $sort > 999 || $sort < 0 ? 0 : $sort;
+        $doc->sort = $sort;
         $doc->date = Tools::toDateTime(time());
         $doc->title = $title;
         $doc->content = $content;
@@ -110,7 +121,14 @@ final class DocsController extends BaseController
      */
     public function generate(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $content = LLM::genTextResponse($request->getParam('question'));
+        try {
+            $content = LLM::genTextResponse((string) $request->getParam('question'));
+        } catch (LLMFailed $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        }
 
         return $response->withJson([
             'ret' => 1,
@@ -149,6 +167,14 @@ final class DocsController extends BaseController
         $sort = (int) $request->getParam('sort');
         $title = $request->getParam('title');
         $content = $request->getParam('content');
+        $problem = Tools::numberProblem(['sort' => $request->getParam('sort') ?: 0], self::SORT);
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
 
         if ($title === '' || $content === '') {
             return $response->withJson([
@@ -167,7 +193,7 @@ final class DocsController extends BaseController
         }
 
         $doc->status = in_array($status, [0, 1]) ? $status : 1;
-        $doc->sort = $sort > 999 || $sort < 0 ? 0 : $sort;
+        $doc->sort = $sort;
         $doc->title = $request->getParam('title');
         $doc->content = $request->getParam('content');
         $doc->date = Tools::toDateTime(time());
@@ -190,7 +216,7 @@ final class DocsController extends BaseController
      */
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $doc = (new Docs())->find($args['id']);
+        $doc = (new Docs())->findOrFail($args['id']);
 
         if (! $doc->delete()) {
             return $response->withJson([
