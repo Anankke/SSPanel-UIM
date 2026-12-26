@@ -261,6 +261,42 @@
         "mark": "Smogate APP Secret"
     },
     {
+        "item": "activate_immediately",
+        "value": "0",
+        "class": "billing",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "付款后当场激活"
+    },
+    {
+        "item": "plan_change",
+        "value": "stack",
+        "class": "billing",
+        "is_public": 0,
+        "type": "string",
+        "default": "stack",
+        "mark": "当场换成别的商品时，旧套餐怎么算：stack、credit、void"
+    },
+    {
+        "item": "enable_day_trade",
+        "value": "0",
+        "class": "billing",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "按周期重置流量的用户可以用等级天数换流量"
+    },
+    {
+        "item": "purchase_resets_traffic",
+        "value": "1",
+        "class": "billing",
+        "is_public": 0,
+        "type": "int",
+        "default": "1",
+        "mark": "买时间流量包时，流量怎么算：0 在现有的上面加，1 重置成套餐的，2 等级没到期时只加天数"
+    },
+    {
         "item": "email_driver",
         "value": "none",
         "class": "email",
@@ -322,6 +358,15 @@
         "type": "string",
         "default": "",
         "mark": "smtp发信地址"
+    },
+    {
+        "item": "smtp_reply_to",
+        "value": "",
+        "class": "email",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "用户回信寄到的地址"
     },
     {
         "item": "smtp_ssl",
@@ -1143,6 +1188,15 @@
         "mark": "用戶工单配額（每月）"
     },
     {
+        "item": "ticket_auto_close_days",
+        "value": "0",
+        "class": "support",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "客服回复后多少天没有下文就关闭工单，0 为不关闭"
+    },
+    {
         "item": "reg_mode",
         "value": "open",
         "class": "reg",
@@ -1269,6 +1323,15 @@
         "mark": "是否默认接收每日用量邮件推送"
     },
     {
+        "item": "invite_min_class",
+        "value": "0",
+        "class": "ref",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "邀请人至少几级"
+    },
+    {
         "item": "invite_reg_money_reward",
         "value": "0",
         "class": "ref",
@@ -1285,6 +1348,15 @@
         "type": "int",
         "default": "0",
         "mark": "邀请注册流量奖励（GB）"
+    },
+    {
+        "item": "invite_pay_traffic_reward",
+        "value": "0",
+        "class": "ref",
+        "is_public": 1,
+        "type": "int",
+        "default": "0",
+        "mark": "被邀请者首次付款流量奖励（GB）"
     },
     {
         "item": "invite_mode",
@@ -1332,6 +1404,24 @@
         "mark": "返利金额限制"
     },
     {
+        "item": "withdraw_min",
+        "value": "0",
+        "class": "ref",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "满多少元能提现，0 为不能提现，返利直接进余额"
+    },
+    {
+        "item": "withdraw_methods",
+        "value": "支付宝\nUSDT",
+        "class": "ref",
+        "is_public": 0,
+        "type": "string",
+        "default": "支付宝\nUSDT",
+        "mark": "提现方式，一行一种"
+    },
+    {
         "item": "display_detect_log",
         "value": "1",
         "class": "feature",
@@ -1357,6 +1447,33 @@
         "type": "bool",
         "default": "0",
         "mark": "文档仅付费用户可见"
+    },
+    {
+        "item": "enable_v2board_api",
+        "value": "0",
+        "class": "feature",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "V2Board 用户接口"
+    },
+    {
+        "item": "free_node_access",
+        "value": "0",
+        "class": "feature",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "0 级用户不看等级到期时间，可使用 0 级节点"
+    },
+    {
+        "item": "resolve_node_ip",
+        "value": "1",
+        "class": "feature",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "节点的 IPv4、IPv6 地址由连接地址解析得出，关闭后由站长填写"
     },
     {
         "item": "traffic_log",
@@ -1485,6 +1602,15 @@
         "mark": "Trojan 订阅开关"
     },
     {
+        "item": "subscribe_update_interval",
+        "value": "6",
+        "class": "subscribe",
+        "is_public": 0,
+        "type": "int",
+        "default": "6",
+        "mark": "客户端自动更新订阅的间隔(小时)"
+    },
+    {
         "item": "enable_daily_finance_mail",
         "value": "0",
         "class": "cron",
@@ -1593,22 +1719,40 @@
         "mark": "每日任务执行时间(分钟)"
     },
     {
-        "item": "last_daily_job_time",
+        "item": "last_cron_alert_time",
         "value": "0",
-        "class": "cron",
+        "class": "health",
         "is_public": 0,
         "type": "int",
         "default": "0",
-        "mark": "上次执行每日任务的时间"
+        "mark": "上次发出定时任务告警的时间"
     },
     {
-        "item": "db_version",
-        "value": "2023020100",
-        "class": "db",
+        "item": "mail_failures",
+        "value": "0",
+        "class": "health",
         "is_public": 0,
         "type": "int",
-        "default": "2023020100",
-        "mark": "当前数据库版本"
+        "default": "0",
+        "mark": "发信连续失败的次数"
+    },
+    {
+        "item": "mail_failing_since",
+        "value": "0",
+        "class": "health",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "发信从什么时候起一直失败"
+    },
+    {
+        "item": "last_mail_alert_time",
+        "value": "0",
+        "class": "health",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "上次发出发信告警的时间"
     },
     {
         "item": "cryptomus_api_key",
@@ -1675,11 +1819,11 @@
     },
     {
         "item": "openai_model_id",
-        "value": "gpt-4o",
+        "value": "gpt-6-luna",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "gpt-4o",
+        "default": "gpt-6-luna",
         "mark": "OpenAI Model ID"
     },
     {
@@ -1693,11 +1837,11 @@
     },
     {
         "item": "google_ai_model_id",
-        "value": "gemini-1.5-flash",
+        "value": "gemini-3.5-flash-lite",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "gemini-1.5-flash",
+        "default": "gemini-3.5-flash-lite",
         "mark": "Google AI Model ID"
     },
     {
@@ -1711,11 +1855,11 @@
     },
     {
         "item": "vertex_ai_location",
-        "value": "us-central1",
+        "value": "global",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "us-central1",
+        "default": "global",
         "mark": "Vertex AI Location"
     },
     {
@@ -1729,11 +1873,11 @@
     },
     {
         "item": "vertex_ai_model_id",
-        "value": "gemini-1.5-flash-preview-0514",
+        "value": "gemini-3.5-flash-lite",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "gemini-1.5-flash-preview-0514",
+        "default": "gemini-3.5-flash-lite",
         "mark": "Vertex AI Model ID"
     },
     {
@@ -1774,11 +1918,11 @@
     },
     {
         "item": "cf_workers_ai_model_id",
-        "value": "@cf/meta/llama-3-8b-instruct",
+        "value": "@cf/zai-org/glm-4.7-flash",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "@cf/meta/llama-3-8b-instruct",
+        "default": "@cf/zai-org/glm-4.7-flash",
         "mark": "Cloudflare Workers AI Model ID"
     },
     {
@@ -1792,11 +1936,11 @@
     },
     {
         "item": "anthropic_model_id",
-        "value": "claude-3-sonnet-20240229",
+        "value": "claude-haiku-5-5",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "claude-3-sonnet-20240229",
+        "default": "claude-haiku-5-5",
         "mark": "Anthropic Model ID"
     },
     {
@@ -1828,11 +1972,497 @@
     },
     {
         "item": "aws_bedrock_model_id",
-        "value": "meta.llama3-8b-instruct-v1:0",
+        "value": "global.amazon.nova-2-lite-v1:0",
         "class": "llm",
         "is_public": 0,
         "type": "string",
-        "default": "meta.llama3-8b-instruct-v1:0",
+        "default": "global.amazon.nova-2-lite-v1:0",
         "mark": "AWS Bedrock Model ID"
+    },
+    {
+        "item": "appName",
+        "value": "SSPanel-UIM",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "SSPanel-UIM",
+        "mark": "站点名称"
+    },
+    {
+        "item": "theme",
+        "value": "tabler",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "tabler",
+        "mark": "默认主题"
+    },
+    {
+        "item": "locale",
+        "value": "zh_CN",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "zh_CN",
+        "mark": "默认语言"
+    },
+    {
+        "item": "jump_delay",
+        "value": "1000",
+        "class": "site",
+        "is_public": 0,
+        "type": "int",
+        "default": "1000",
+        "mark": "操作成功后跳转前的等待时间（毫秒）"
+    },
+    {
+        "item": "jsdelivr_url",
+        "value": "fastly.jsdelivr.net",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "fastly.jsdelivr.net",
+        "mark": "jsDelivr 的域名，可选 cdn.jsdelivr.net、fastly.jsdelivr.net、testingcf.jsdelivr.net"
+    },
+    {
+        "item": "maxmind_account_id",
+        "value": "",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "MaxMind 账号 ID，填了才显示 IP 归属地"
+    },
+    {
+        "item": "maxmind_license_key",
+        "value": "",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "MaxMind 许可证密钥"
+    },
+    {
+        "item": "geoip_locale",
+        "value": "en",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "en",
+        "mark": "IP 归属地的语言，如 en、zh-CN"
+    },
+    {
+        "item": "enable_change_email",
+        "value": "1",
+        "class": "account",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "允许用户更改账户邮箱"
+    },
+    {
+        "item": "enable_kill",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "允许用户注销账户"
+    },
+    {
+        "item": "rememberMeDuration",
+        "value": "7",
+        "class": "account",
+        "is_public": 0,
+        "type": "int",
+        "default": "7",
+        "mark": "勾选「记住此设备」后保持登录的天数"
+    },
+    {
+        "item": "enable_login_bind_ip",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "登录状态和 IP 绑定，换 IP 需重新登录"
+    },
+    {
+        "item": "enable_login_bind_device",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "登录状态和设备绑定，换浏览器需重新登录"
+    },
+    {
+        "item": "class_expire_reset_traffic",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "等级到期时把流量重置为（GB），小于 0 时不重置"
+    },
+    {
+        "item": "expire_remind_days",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "等级还剩不到多少天时提醒用户续费（每天 11:30 发），0 为不提醒"
+    },
+    {
+        "item": "idle_account_days",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "从没付过款、没有余额的 0 级账号，多少天没用过流量就删除，0 为不删除"
+    },
+    {
+        "item": "notify_limit_mode",
+        "value": "",
+        "class": "account",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "剩余流量不足时提醒用户"
+    },
+    {
+        "item": "notify_limit_value",
+        "value": "500",
+        "class": "account",
+        "is_public": 0,
+        "type": "int",
+        "default": "500",
+        "mark": "剩余流量低于多少时提醒（百分比或 MB，由上一项决定）"
+    },
+    {
+        "item": "mail_filter",
+        "value": "0",
+        "class": "account",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "注册邮箱后缀限制"
+    },
+    {
+        "item": "mail_filter_list",
+        "value": "[]",
+        "class": "account",
+        "is_public": 0,
+        "type": "array",
+        "default": "[]",
+        "mark": "邮箱后缀名单，每行一个，如 example.com"
+    },
+    {
+        "item": "webAPI",
+        "value": "1",
+        "class": "node",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "开启节点接口（WebAPI）"
+    },
+    {
+        "item": "checkNodeIp",
+        "value": "1",
+        "class": "node",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "核对节点接口请求的来源 IP"
+    },
+    {
+        "item": "keep_connect",
+        "value": "0",
+        "class": "node",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "流量耗尽的用户限速到 1 Mbps，而不是断开"
+    },
+    {
+        "item": "enable_detect_offline",
+        "value": "1",
+        "class": "node",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "节点离线时通知管理员"
+    },
+    {
+        "item": "detect_gfw_port",
+        "value": "443",
+        "class": "node",
+        "is_public": 0,
+        "type": "int",
+        "default": "443",
+        "mark": "检测节点是否被墙时连接的 TCP 端口"
+    },
+    {
+        "item": "detect_gfw_url",
+        "value": "https://example.com/v1/tcping?ip={ip}&port={port}",
+        "class": "node",
+        "is_public": 0,
+        "type": "string",
+        "default": "https://example.com/v1/tcping?ip={ip}&port={port}",
+        "mark": "检测节点是否被墙的接口地址（NetStatus-API-Go）"
+    },
+    {
+        "item": "auto_detect_ban_number",
+        "value": "30",
+        "class": "node",
+        "is_public": 0,
+        "type": "int",
+        "default": "30",
+        "mark": "审计自动封禁：触发多少次后封禁"
+    },
+    {
+        "item": "auto_detect_ban_time",
+        "value": "60",
+        "class": "node",
+        "is_public": 0,
+        "type": "int",
+        "default": "60",
+        "mark": "审计自动封禁：每次封禁多少分钟"
+    },
+    {
+        "item": "auto_detect_ban_allow_admin",
+        "value": "1",
+        "class": "node",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "审计自动封禁：不封禁管理员"
+    },
+    {
+        "item": "auto_detect_ban_allow_users",
+        "value": "[]",
+        "class": "node",
+        "is_public": 0,
+        "type": "array",
+        "default": "[]",
+        "mark": "审计自动封禁：不封禁的用户 ID，每行一个"
+    },
+    {
+        "item": "enable_rate_limit",
+        "value": "1",
+        "class": "limit",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "开启请求限制"
+    },
+    {
+        "item": "rate_limit_sub_ip",
+        "value": "10",
+        "class": "limit",
+        "is_public": 0,
+        "type": "int",
+        "default": "10",
+        "mark": "订阅：每个 IP 每分钟最多几次"
+    },
+    {
+        "item": "rate_limit_sub",
+        "value": "10",
+        "class": "limit",
+        "is_public": 0,
+        "type": "int",
+        "default": "10",
+        "mark": "订阅：每个用户每分钟最多几次"
+    },
+    {
+        "item": "rate_limit_webapi_ip",
+        "value": "120",
+        "class": "limit",
+        "is_public": 0,
+        "type": "int",
+        "default": "120",
+        "mark": "节点接口：同一个 IP 每分钟最多错几次密钥"
+    },
+    {
+        "item": "Subscribe",
+        "value": "1",
+        "class": "template",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "提供订阅"
+    },
+    {
+        "item": "sub_token_len",
+        "value": "16",
+        "class": "template",
+        "is_public": 0,
+        "type": "int",
+        "default": "16",
+        "mark": "新订阅地址中随机串的长度，至少 8"
+    },
+    {
+        "item": "tcp_concurrent",
+        "value": "1",
+        "class": "template",
+        "is_public": 0,
+        "type": "bool",
+        "default": "1",
+        "mark": "Clash Meta：TCP 并发连接"
+    },
+    {
+        "item": "dns_select",
+        "value": "google",
+        "class": "template",
+        "is_public": 0,
+        "type": "string",
+        "default": "google",
+        "mark": "sing-box：规则模式使用的 DNS"
+    },
+    {
+        "item": "dns_server_853",
+        "value": "dns.google",
+        "class": "template",
+        "is_public": 0,
+        "type": "string",
+        "default": "dns.google",
+        "mark": "sing-box mine_853：服务器地址"
+    },
+    {
+        "item": "dns_server_port_853",
+        "value": "853",
+        "class": "template",
+        "is_public": 0,
+        "type": "int",
+        "default": "853",
+        "mark": "sing-box mine_853：端口"
+    },
+    {
+        "item": "dns_type_853",
+        "value": "tls",
+        "class": "template",
+        "is_public": 0,
+        "type": "string",
+        "default": "tls",
+        "mark": "sing-box mine_853：类型"
+    },
+    {
+        "item": "dns_server_443",
+        "value": "dns.google",
+        "class": "template",
+        "is_public": 0,
+        "type": "string",
+        "default": "dns.google",
+        "mark": "sing-box mine_443：服务器地址"
+    },
+    {
+        "item": "dns_server_port_443",
+        "value": "443",
+        "class": "template",
+        "is_public": 0,
+        "type": "int",
+        "default": "443",
+        "mark": "sing-box mine_443：端口"
+    },
+    {
+        "item": "dns_path_443",
+        "value": "/dns-query",
+        "class": "template",
+        "is_public": 0,
+        "type": "string",
+        "default": "/dns-query",
+        "mark": "sing-box mine_443：路径"
+    },
+    {
+        "item": "dns_type_443",
+        "value": "https",
+        "class": "template",
+        "is_public": 0,
+        "type": "string",
+        "default": "https",
+        "mark": "sing-box mine_443：类型"
+    },
+    {
+        "item": "github_access_token",
+        "value": "",
+        "class": "download",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "GitHub 访问令牌，下载客户端被限次时填写"
+    },
+    {
+        "item": "enable_r2_client_download",
+        "value": "0",
+        "class": "download",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "用 Cloudflare R2 提供客户端下载"
+    },
+    {
+        "item": "r2_account_id",
+        "value": "",
+        "class": "download",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "R2 账户 ID"
+    },
+    {
+        "item": "r2_bucket_name",
+        "value": "",
+        "class": "download",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "R2 存储桶"
+    },
+    {
+        "item": "r2_access_key_id",
+        "value": "",
+        "class": "download",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "R2 访问密钥 ID"
+    },
+    {
+        "item": "r2_access_key_secret",
+        "value": "",
+        "class": "download",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "R2 访问密钥"
+    },
+    {
+        "item": "r2_client_download_timeout",
+        "value": "10",
+        "class": "download",
+        "is_public": 0,
+        "type": "int",
+        "default": "10",
+        "mark": "R2 下载链接的有效时间（分钟）"
+    },
+    {
+        "item": "uniproxy_node_ids",
+        "value": "[]",
+        "class": "import",
+        "is_public": 0,
+        "type": "array",
+        "default": "[]",
+        "mark": "从旧站搬来的节点：后端用的协议和旧编号对新编号"
+    },
+    {
+        "item": "v2board_subscribe_path",
+        "value": "",
+        "class": "import",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "从旧站搬来的订阅路径，令牌在路径里的写 {token}"
     }
 ]

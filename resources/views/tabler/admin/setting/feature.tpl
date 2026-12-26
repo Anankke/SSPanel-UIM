@@ -39,6 +39,12 @@
                                 <li class="nav-item">
                                     <a href="#checkin" class="nav-link" data-bs-toggle="tab">签到</a>
                                 </li>
+                                <li class="nav-item">
+                                    <a href="#node" class="nav-link" data-bs-toggle="tab">节点</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a href="#client" class="nav-link" data-bs-toggle="tab">第三方客户端</a>
+                                </li>
                             </ul>
                         </div>
                         <div class="card-body">
@@ -204,6 +210,59 @@
                                                 <input id="checkin_max" type="text"
                                                        class="form-control"
                                                        value="{$settings['checkin_max']}">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="node">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">等级到期的 0 级用户可使用 0 级节点</label>
+                                            <div class="col">
+                                                <select id="free_node_access" class="col form-select"
+                                                        value="{$settings['free_node_access']}">
+                                                    <option value="0" {if ! $settings['free_node_access']}selected{/if}>
+                                                        关闭
+                                                    </option>
+                                                    <option value="1" {if $settings['free_node_access']}selected{/if}>开启
+                                                    </option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">由连接地址解析节点 IP</label>
+                                            <div class="col">
+                                                <select id="resolve_node_ip" class="col form-select"
+                                                        value="{$settings['resolve_node_ip']}">
+                                                    <option value="0" {if ! $settings['resolve_node_ip']}selected{/if}>
+                                                        关闭
+                                                    </option>
+                                                    <option value="1" {if $settings['resolve_node_ip']}selected{/if}>开启
+                                                    </option>
+                                                </select>
+                                                <small class="form-hint">
+                                                    开启时，节点的 IPv4 和 IPv6 地址由连接地址解析得出。关闭后，在节点编辑页填写机器的真实地址。连接地址指向中转机的节点需要关闭，否则开启节点 IP 校验（checkNodeIp）时，节点的请求会被拒绝。
+                                                </small>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane" id="client">
+                                    <div class="card-body">
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">V2Board 用户接口</label>
+                                            <div class="col">
+                                                <select id="enable_v2board_api" class="col form-select"
+                                                        value="{$settings['enable_v2board_api']}">
+                                                    <option value="0" {if ! $settings['enable_v2board_api']}selected{/if}>
+                                                        关闭
+                                                    </option>
+                                                    <option value="1" {if $settings['enable_v2board_api']}selected{/if}>开启
+                                                    </option>
+                                                </select>
+                                                <small class="form-hint">
+                                                    开启后，为 V2Board、Xboard 做的客户端和主题把面板地址填成本站就能注册、登录、看订阅、下单付款。从这里登录和注册不经过验证码，开了二步认证的账号只能在网页登录，PayPal 只能在网页付。
+                                                </small>
                                             </div>
                                         </div>
                                     </div>

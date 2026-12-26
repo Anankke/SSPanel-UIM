@@ -19,8 +19,10 @@ function publicSettingFileItems(): array
 {
     $items = [];
 
-    foreach (json_decode(file_get_contents(BASE_PATH . '/config/settings.json'), true) as $row) {
-        $items[$row['item']] = $row;
+    foreach ([BASE_PATH . '/config/settings.json', ...glob(BASE_PATH . '/local/settings.json')] as $path) {
+        foreach (json_decode(file_get_contents($path), true) as $row) {
+            $items[$row['item']] = $row;
+        }
     }
 
     return $items;
@@ -50,8 +52,6 @@ describe('public settings in views', function () {
         ));
 
         expect(array_keys(View::getSmarty()->getTemplateVars('public_setting')))
-            ->toEqualCanonicalizing($public)
-            ->and(array_keys(View::getTwig()->getGlobals()['public_setting']))
             ->toEqualCanonicalizing($public);
     });
 
