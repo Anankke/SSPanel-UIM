@@ -4,14 +4,9 @@
     <meta charset="UTF-8">
     <meta name="robots" content="noindex">
     <title>{$config['appName']}</title>
-    {if $user->isLogin}
-        <script>
-            window.location.href = "/user"
-        </script>
-    {else}
-        <script>
-            window.location.href = "/auth/login"
-        </script>
-    {/if}
+    <script>
+        const invite = window.location.hash.match(/^#\/register\?(?:.*&)?code=([^&]+)/);
+        window.location.href = invite ? "/auth/register?code=" + invite[1] : "{if $user->isLogin}/user{else}/auth/login{/if}"
+    </script>
 </head>
 </html>
