@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Controllers\UserApi;
 
-use App\Models\Config;
 use App\Models\InviteCode;
 use App\Models\Payback;
 use App\Models\User;
+use App\Services\Reward;
 use App\Services\Wallet;
 use App\Services\Withdrawals;
 use Psr\Http\Message\ResponseInterface;
@@ -15,7 +15,6 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function bcdiv;
 use function ctype_digit;
-use function is_numeric;
 use function max;
 use function round;
 use function strtotime;
@@ -29,7 +28,7 @@ final class InviteController extends Base
         $user = self::user($request);
         $since = (int) strtotime($user->reg_date);
         $codes = [];
-        $own = InviteCode::refusal($user) === '' ? InviteCode::query()->where('user_id', $user->id)->get() : [];
+        $own = InviteCode::refusal($user) === '' ? InviteCode::query()->where('user_id', $user->id)->orderBy('id')->get() : [];
 
         foreach ($own as $code) {
             $codes[] = [
@@ -43,8 +42,6 @@ final class InviteController extends Base
             ];
         }
 
-        $rate = Config::obtain('invite_reward_rate');
-
         return self::answer($response, [
             'codes' => $codes,
             // Users invited, rewards received, rewards on their way, percentage, rewards to withdraw.
@@ -52,7 +49,7 @@ final class InviteController extends Base
                 User::query()->where('ref_by', $user->id)->count(),
                 self::cents(Payback::query()->where('ref_by', $user->id)->sum('ref_get')),
                 0,
-                is_numeric($rate) ? (int) round((float) $rate * 100) : 0,
+                (int) round(Reward::rateOf($user) * 100),
                 self::cents($user->commission),
             ],
         ]);

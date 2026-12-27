@@ -17,6 +17,11 @@
                 </div>
                 {include file='auth/https_notice.tpl'}
                 {if $public_setting['reg_mode'] !== 'close'}
+                    {if $is_dead_link}
+                        <div class="auth-row">
+                            <p>邀请链接已经失效，可以直接注册</p>
+                        </div>
+                    {/if}
                     <div class="rowtocol">
                         <div class="auth-row">
                             <div class="form-group-label auth-row">

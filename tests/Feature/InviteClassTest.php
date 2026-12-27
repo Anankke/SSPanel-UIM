@@ -52,6 +52,29 @@ it('counts every inviter unless the site asks for a class', function () {
         ->and(($this->page)('material'))->toContain($this->code);
 });
 
+it('takes any code of a user who has several, and shows one', function () {
+    InviteCode::query()->insert(['code' => 'another1', 'user_id' => $this->inviter->id]);
+    $shown = $this->code;
+    $this->code = 'another1';
+
+    expect(($this->register)()[1])->toBe($this->inviter->id)
+        ->and(($this->page)('tabler'))->toContain($shown)->not->toContain('another1');
+});
+
+it('says so when the code in a link is gone, and lets people sign up without', function (string $mode, bool $is_open) {
+    Config::set('reg_mode', $mode);
+    $GLOBALS['user'] = null;
+
+    foreach (['tabler', 'material'] as $theme) {
+        Config::set('theme', $theme);
+        $page = fn (string $code): string => (string) $this->get('/auth/register?code=' . $code)->getBody();
+
+        expect(str_contains($page('gone1234'), '邀请链接已经失效，可以直接注册'))->toBe($is_open)
+            ->and(str_contains($page('gone1234'), 'value="gone1234"'))->toBe(! $is_open)
+            ->and($page(strtoupper($this->code)))->toContain('value="' . strtoupper($this->code) . '"')->not->toContain('邀请链接已经失效');
+    }
+})->with([['open', true], ['invite', false]]);
+
 it('signs a user up without an inviter whose class is too low, unless codes are required', function () {
     Config::set('invite_min_class', 1);
     expect(($this->register)()[1])->toBe(0);
