@@ -189,6 +189,10 @@ final class PPanel extends BaseController
             return 'ppanel-node does not support Mieru.';
         }
 
+        if ($spec->protocol() === 'tuic') {
+            return 'TUIC is not served on this interface.';
+        }
+
         if ($spec->protocol() === 'shadowsocks' && self::serverKey($spec) === null) {
             return 'ppanel-node can only use a server_key that is the Base64 of plain text.';
         }

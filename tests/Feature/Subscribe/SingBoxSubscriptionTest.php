@@ -51,6 +51,13 @@ afterEach(function () {
     $_GET = [];
 });
 
+it('gives TUIC the protocol that its servers ask for', function () {
+    $name = nodeApiNode(2, ['offset_port_node' => 443, 'host' => 'sni.example.com'])->name;
+
+    expect(array_column(($this->profile)('SFM (sing-box 1.14.0; language zh_CN)')['outbounds'], null, 'tag')[$name]['tls'])
+        ->toBe(['enabled' => true, 'server_name' => 'sni.example.com', 'alpn' => ['h3']]);
+});
+
 it('gives sing-box 1.14 and later the template as it is', function (string $client, string $path = '/singbox') {
     $profile = ($this->profile)($client, $path);
 

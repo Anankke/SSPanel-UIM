@@ -71,12 +71,14 @@ final class Links extends Base
     {
         $spec = NodeSpec::of($node);
 
-        return 'tuic://' . $user->uuid . ':' . rawurlencode($user->passwd) . self::place($node, $spec) . '?' .
+        return 'tuic://' . $user->uuid . ':' . rawurlencode($spec->tuicPassword($user)) . self::place($node, $spec) . '?' .
             http_build_query([
                 'sni' => $spec->config['host'] ?? $node->server,
                 'alpn' => 'h3',
-                'congestion_control' => $spec->config['congestion_control'] ?? 'bbr',
-                'udp_relay_mode' => 'native',
+                'congestion_control' => $spec->tuicCongestionControl(),
+                'udp_relay_mode' => $spec->tuicUdpRelayMode(),
+                // 各家客户端认的名字不一样
+                ...$spec->config['allow_insecure'] ?? false ? ['allow_insecure' => '1', 'insecure' => '1'] : [],
             ], '', '&', PHP_QUERY_RFC3986) . self::name($node);
     }
 

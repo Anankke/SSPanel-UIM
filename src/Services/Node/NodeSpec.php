@@ -67,12 +67,13 @@ final readonly class NodeSpec
 
     /**
      * 除 /mod_mu 以外的节点接口用的协议名。那些接口每个用户只有一个凭据字段，也没有每用户的端口，
-     * 所以 TUIC、多端口 Shadowsocks、加密方式不认识的单端口 Shadowsocks、没有 server_key 的 Shadowsocks 2022 为 null
+     * 所以口令不是 uuid 的 TUIC、多端口 Shadowsocks、加密方式不认识的单端口 Shadowsocks、没有 server_key 的 Shadowsocks 2022 为 null
      */
     public function protocol(): ?string
     {
         return match ($this->sort) {
             1 => $this->isAead() || ($this->ssServerKey() !== '' && Tools::genSs2022UserPk('', $this->ssMethod()) !== false) ? 'shadowsocks' : null,
+            2 => $this->takesUuidAsKey() ? 'tuic' : null,
             11 => Vless::enabled($this->config) ? 'vless' : 'vmess',
             14 => 'trojan',
             15 => 'hysteria2',
@@ -160,7 +161,7 @@ final readonly class NodeSpec
      */
     public function security(): string
     {
-        if (in_array($this->sort, [14, 15], true)) {
+        if (in_array($this->sort, [2, 14, 15], true)) {
             return 'tls';
         }
 
@@ -254,11 +255,45 @@ final readonly class NodeSpec
     }
 
     /**
+     * V2Board 的 TUIC 用户名和口令都是 uuid
+     */
+    public function tuicPassword(object $user): string
+    {
+        return $this->takesUuidAsKey() ? $user->uuid : $user->passwd;
+    }
+
+    public function tuicCongestionControl(): string
+    {
+        return $this->config['congestion_control'] ?? 'bbr';
+    }
+
+    public function tuicZeroRtt(): bool
+    {
+        return (bool) ($this->config['zero_rtt_handshake'] ?? true);
+    }
+
+    /**
+     * native 或 quic
+     */
+    public function tuicUdpRelayMode(): string
+    {
+        return $this->config['udp_relay_mode'] ?? 'native';
+    }
+
+    /**
      * 这个节点上的用户凭据。Shadowsocks 2022 给摘要全长，后端截前 16 或 32 位，和 ssUserKey 得到同一把密钥
      */
     public function credential(object $user): string
     {
-        return $this->sort === 1 && ! $this->isAead() && ! $this->takesUuidAsKey() ? hash('sha3-256', $user->passwd) : $user->uuid;
+        return $this->hashesPassword() ? hash('sha3-256', $user->passwd) : $user->uuid;
+    }
+
+    /**
+     * credential() 是从 passwd 算的，还是直接给 uuid
+     */
+    public function hashesPassword(): bool
+    {
+        return $this->sort === 1 && ! $this->isAead() && ! $this->takesUuidAsKey();
     }
 
     /**
@@ -354,7 +389,7 @@ final readonly class NodeSpec
     }
 
     /**
-     * Shadowsocks 2022 的用户密钥是不是照 V2Board 从 uuid 取，搬来的节点是，用户手里的配置才接着能用
+     * Shadowsocks 2022 的用户密钥、TUIC 的口令是不是照 V2Board 从 uuid 取，搬来的节点是，用户手里的配置才接着能用
      */
     private function takesUuidAsKey(): bool
     {

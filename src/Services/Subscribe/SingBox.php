@@ -65,7 +65,6 @@ final class SingBox extends Base
                     $tuic_port = $spec->clientPort();
                     $host = $node_custom_config['host'] ?? '';
                     $allow_insecure = $node_custom_config['allow_insecure'] ?? false;
-                    $congestion_control = $node_custom_config['congestion_control'] ?? 'bbr';
 
                     $node = [
                         'type' => 'tuic',
@@ -73,13 +72,16 @@ final class SingBox extends Base
                         'server' => $node_raw->server,
                         'server_port' => (int) $tuic_port,
                         'uuid' => $user->uuid,
-                        'password' => $user->passwd,
-                        'congestion_control' => $congestion_control,
-                        'zero_rtt_handshake' => true,
+                        'password' => $spec->tuicPassword($user),
+                        'congestion_control' => $spec->tuicCongestionControl(),
+                        'udp_relay_mode' => $spec->tuicUdpRelayMode(),
+                        'zero_rtt_handshake' => $spec->tuicZeroRtt(),
                         'tls' => [
                             'enabled' => true,
                             'server_name' => $host,
                             'insecure' => (bool) $allow_insecure,
+                            // 不写 sing-box 就不带，服务端会拒绝握手
+                            'alpn' => ['h3'],
                         ],
                     ];
 

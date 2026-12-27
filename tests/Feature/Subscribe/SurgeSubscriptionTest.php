@@ -229,6 +229,13 @@ it('writes a node the way each client reads it', function (int $sort, array $con
             null,
             null,
         ],
+        'TUIC with the UUID for a password' => [
+            2,
+            ['host' => 'sni.example.com', 'user_key' => 'uuid', 'allow_insecure' => true],
+            "tuic-v5, {$address}, uuid={$uuid}, password={$uuid}, sni=sni.example.com, skip-cert-verify=true",
+            null,
+            null,
+        ],
         'Mieru' => [17, [], null, null, null],
     ];
 });

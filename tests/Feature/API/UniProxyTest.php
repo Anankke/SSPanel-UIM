@@ -356,6 +356,30 @@ it('sends Xboard-Node to polling, with the token in the body', function () {
         ->toBe('{"websocket":{"enabled":false},"settings":{"push_interval":60,"pull_interval":60}}');
 });
 
+it('bills by the time of day, and outside of the ranges at the usual rate', function (string $start, string $end, int $billed) {
+    $this->node->update(['is_dynamic_rate' => 1, 'dynamic_rate_type' => 2, 'dynamic_rate_config' => json_encode(['ranges' => [
+        ['start' => date('H:i', strtotime($start)), 'end' => date('H:i', strtotime($end)), 'rate' => 3],
+    ]])]);
+    $user = nodeApiUser();
+    ($this->send)(UNIPROXY . 'push', json_encode([$user->id => [0, 1000]]));
+
+    expect($user->refresh()->d)->toBe($billed);
+})->with([
+    'inside' => ['00:00', '23:59', 3000],
+    'outside' => ['+12 hours', '+12 hours', 2000],
+]);
+
+it('serves TUIC when the password is the UUID', function () {
+    $this->node = nodeApiNode(2, ['offset_port_node' => '8443', 'host' => 'cdn.example.com', 'user_key' => 'uuid', 'congestion_control' => 'cubic', 'zero_rtt_handshake' => 0]);
+    $user = nodeApiUser();
+
+    expect(($this->read)(UNIPROXY . 'config', ['node_type' => 'tuic']))
+        ->toMatchArray(['protocol' => 'tuic', 'server_port' => 8443, 'server_name' => 'cdn.example.com', 'tls' => 1, 'congestion_control' => 'cubic', 'zero_rtt_handshake' => false])
+        ->and(($this->read)('/api/v2/server/config')['tls_settings']['server_name'])->toBe('cdn.example.com')
+        ->and(array_column(($this->read)(UNIPROXY . 'user')['users'], 'uuid'))->toBe([$user->uuid])
+        ->and(($this->read)('/mod_mu/users', ['key' => $_ENV['muKey']])['data'][0]['passwd'])->toBe($user->uuid);
+});
+
 describe('for a machine', function () {
     beforeEach(function () {
         $this->hidden = nodeApiNode(11, ['offset_port_node' => '8444'], ['type' => 0]);
@@ -391,6 +415,12 @@ describe('for a machine', function () {
             ->and(($this->post)('machine/nodes', ['token' => 'four'])[0])->toBe(401)
             ->and(($this->post)('machine/nodes', ['token' => $_ENV['muKey']])[0])->toBe(401)
             ->and(($this->post)('machine/status', ['token' => 'four'])[0])->toBe(401);
+    });
+
+    it('takes its token from the query too', function () {
+        $status = fn (string $token): int => $this->json('POST', '/api/v2/server/machine/nodes?machine_id=3&token=' . $token)->getStatusCode();
+
+        expect($status('three'))->toBe(200)->and($status('four'))->toBe(401);
     });
 
     it('takes what it sends without a node', function () {
