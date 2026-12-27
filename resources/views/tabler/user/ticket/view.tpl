@@ -12,7 +12,6 @@
                         <span class="home-subtitle">你可以在这里查看工单消息并添加回复</span>
                     </div>
                 </div>
-                {if ! $ticket->closed}
                 <div class="col-auto">
                     <div class="btn-list">
                         <a href="#" class="btn btn-primary" data-bs-toggle="modal"
@@ -22,7 +21,6 @@
                         </a>
                     </div>
                 </div>
-                {/if}
             </div>
         </div>
     </div>
@@ -112,6 +110,9 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <textarea id="reply-comment" class="form-control" rows="15" placeholder="请输入回复内容"></textarea>
+                        {if $ticket->closed}
+                            <div class="form-hint">回复后会重新打开</div>
+                        {/if}
                     </div>
                 </div>
                 <div class="modal-footer">

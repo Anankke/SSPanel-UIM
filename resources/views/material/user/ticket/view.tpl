@@ -23,21 +23,22 @@
                     </div>
                 </div>
             </div>
-            {if ! $ticket->closed}
-                <div class="card">
-                    <div class="card-main">
-                        <div class="card-inner">
-                            <div class="form-group form-group-label">
-                                <label class="floating-label" for="reply-comment">回复内容</label>
-                                <textarea class="form-control maxwidth-edit" id="reply-comment" rows="8"></textarea>
-                            </div>
-                            <button class="btn btn-brand" id="reply" type="button"
-                                    hx-post="/user/ticket/{$ticket->id}" hx-swap="none" hx-disabled-elt="this"
-                                    hx-vals='js:{ comment: document.getElementById("reply-comment").value }'>回复</button>
+            <div class="card">
+                <div class="card-main">
+                    <div class="card-inner">
+                        <div class="form-group form-group-label">
+                            <label class="floating-label" for="reply-comment">回复内容</label>
+                            <textarea class="form-control maxwidth-edit" id="reply-comment" rows="8"></textarea>
+                            {if $ticket->closed}
+                                <p class="form-control-guide">回复后会重新打开</p>
+                            {/if}
                         </div>
+                        <button class="btn btn-brand" id="reply" type="button"
+                                hx-post="/user/ticket/{$ticket->id}" hx-swap="none" hx-disabled-elt="this"
+                                hx-vals='js:{ comment: document.getElementById("reply-comment").value }'>回复</button>
                     </div>
                 </div>
-            {/if}
+            </div>
             {for $i = count($comments) - 1 to 0 step -1}
                 {$comment = $comments[$i]}
                 <div class="card">

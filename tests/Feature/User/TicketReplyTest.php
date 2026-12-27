@@ -61,9 +61,11 @@ it('answers a reply to the ticket of someone else', function () {
     expect(ticketReplySend(ticketReplyTicket($GLOBALS['user']->id + 1)->id)['ret'] ?? null)->toBe(0);
 });
 
-it('adds an accepted reply', function () {
+it('adds an accepted reply and opens the ticket again', function () {
     $ticket = ticketReplyTicket($GLOBALS['user']->id);
     ticketReplySend($ticket->id);
 
-    expect(array_column(json_decode($ticket->fresh()->content, true), 'comment'))->toBe(['first', 'second']);
+    expect(array_column(json_decode($ticket->fresh()->content, true), 'comment'))->toBe(['first', 'second'])
+        ->and($ticket->fresh()->status)->toBe('open_wait_admin')
+        ->and((new Ticket())->where('userid', $ticket->userid)->count())->toBe(1);
 });

@@ -66,7 +66,7 @@ final class TicketController extends BaseController
         }
 
         try {
-            $ticket = Tickets::replyAsAdmin((int) $args['id'], $this->antiXss->xss_clean($comment));
+            $ticket = Tickets::replyAsAdmin((int) $args['id'], $comment);
         } catch (TicketRefused $e) {
             return ResponseHelper::error($response, $e->getMessage());
         }
@@ -102,7 +102,7 @@ final class TicketController extends BaseController
 
         try {
             $answer = LLM::genTextResponseWithContext($context);
-            $ticket = Tickets::replyAsAssistant($ticket->id, $this->antiXss->xss_clean($answer));
+            $ticket = Tickets::replyAsAssistant($ticket->id, $answer);
         } catch (LLMFailed|TicketRefused $e) {
             return ResponseHelper::error($response, $e->getMessage());
         }

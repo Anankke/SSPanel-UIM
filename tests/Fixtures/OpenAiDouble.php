@@ -13,7 +13,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * Stands in for api.openai.com: once installed, the OpenAI client sends its requests here and gets "answer".
+ * Stands in for api.openai.com: once installed, the OpenAI client sends its requests here and gets $answer.
  */
 final class OpenAiDouble implements ClientInterface, DiscoveryStrategy
 {
@@ -21,6 +21,8 @@ final class OpenAiDouble implements ClientInterface, DiscoveryStrategy
      * @var list<array<string, mixed>>
      */
     public static array $sent = [];
+
+    public static string $answer = 'answer';
 
     /**
      * What happens while the answer is being written.
@@ -30,6 +32,7 @@ final class OpenAiDouble implements ClientInterface, DiscoveryStrategy
     public static function install(): void
     {
         self::$sent = [];
+        self::$answer = 'answer';
         self::$meanwhile = null;
         Psr18ClientDiscovery::prependStrategy(self::class);
     }
@@ -55,7 +58,7 @@ final class OpenAiDouble implements ClientInterface, DiscoveryStrategy
             'created' => 0,
             'model' => 'gpt-4o',
             'choices' => [
-                ['index' => 0, 'message' => ['role' => 'assistant', 'content' => 'answer'], 'finish_reason' => 'stop'],
+                ['index' => 0, 'message' => ['role' => 'assistant', 'content' => self::$answer], 'finish_reason' => 'stop'],
             ],
         ]));
     }
