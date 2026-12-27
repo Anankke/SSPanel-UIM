@@ -75,6 +75,7 @@ final class NodeCredential
 
             try {
                 DB::table('node_credential')->insert([...$wanted, 'verifier' => $verifier, 'issued_at' => $now]);
+                PushNotice::due();
 
                 return ['result' => 'issued', 'credential' => self::present(self::findByVerifier($verifier)->firstWhere('node_id', $node_id))];
             } catch (UniqueConstraintViolationException) {
@@ -85,6 +86,7 @@ final class NodeCredential
         if ($row->revoked_at !== null) {
             self::checkShared($rows, $deployment, $purpose);
             DB::table('node_credential')->where('id', $row->id)->update(['issued_at' => $now, 'revoked_at' => null]);
+            PushNotice::due();
 
             return ['result' => 'issued', 'credential' => self::present(self::findByVerifier($verifier)->firstWhere('node_id', $node_id))];
         }
@@ -178,6 +180,8 @@ final class NodeCredential
             throw new NodeCredentialException('node_not_found', 4, "node {$node_id} does not exist");
         }
 
+        PushNotice::due();
+
         return $node->where('legacy_mu_allowed', '<>', 0)->update(['legacy_mu_allowed' => 0]) > 0 ? 'closed' : 'unchanged';
     }
 
@@ -255,6 +259,7 @@ final class NodeCredential
 
             if ($ids !== []) {
                 DB::table('node_credential')->whereIn('id', $ids)->update(['revoked_at' => $now]);
+                PushNotice::due();
             }
 
             return [

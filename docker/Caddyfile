@@ -18,6 +18,19 @@
 
 	{$CADDY_SERVER_EXTRA_DIRECTIVES}
 
+	# Only nodes connect here, once /api/v2/server/handshake has offered it, which takes a running push service.
+	reverse_proxy /ws/node push:8076 {
+		header_up X-Real-IP {client_ip}
+	}
+
+	# An error that is answered here is not logged, and the address that a node connects to has its key in it.
+	handle_errors {
+		@node path /ws/node
+		@other not path /ws/node
+		respond @node 502
+		error @other "{err.message}" {err.status_code}
+	}
+
 	php_server {
 		# FrankenPHP sets REMOTE_ADDR to the TCP peer, and the panel reads the client
 		# address only from REMOTE_ADDR. {client_ip} is the same peer unless

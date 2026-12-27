@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\LegacyConfigFile;
+use App\Services\Node\PushNotice;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use JsonException;
@@ -129,6 +130,7 @@ final class Config extends Model
         }
 
         self::reload();
+        PushNotice::due();
 
         return true;
     }

@@ -6,6 +6,7 @@ namespace App\Services\Schedule;
 
 use App\Models\ScheduledJob;
 use App\Services\Mail;
+use App\Services\Node\PushNotice;
 use DateTimeImmutable;
 use Throwable;
 use function array_map;
@@ -41,6 +42,7 @@ final class Schedule
                 self::start($job);
             } else {
                 $ok = self::runOne($job, $now) && $ok;
+                PushNotice::send();
             }
         }
 
