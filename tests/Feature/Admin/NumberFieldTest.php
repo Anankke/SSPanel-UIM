@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Node;
 use App\Models\User;
 use App\Services\DB;
+use App\Services\DynamicRate;
 
 const NUMBER_FIELD_FORMS = [
     '/admin/node' => [
@@ -79,6 +80,20 @@ it('takes the time of the highest rate from that of the lowest on', function (st
     ['3', '3', ''],
     ['3', '22', '最大倍率时间不能早于最小倍率时间'],
 ]);
+
+it('keeps the rates by time of day', function () {
+    $form = ['is_dynamic_rate' => 'true', 'dynamic_rate_type' => '2'] + NUMBER_FIELD_FORMS['/admin/node'];
+    $id = ($this->send)('/admin/node', ['rate_ranges' => "00:00-07:59 0.5\n19:00-23:59 2"] + $form)['node_id'];
+    $save = fn (array $fields): string => json_decode((string) $this->put('/admin/node/' . $id, $fields + $form)->getBody(), true)['msg'];
+
+    // As a page that was open before there were ranges
+    expect($save([]))->toBe('修改成功')
+        ->and(DynamicRate::ranges(Node::find($id))->text())->toBe("00:00-07:59 0.5\n19:00-23:59 2")
+        ->and($save(['rate_ranges' => '']))->toBe('动态倍率选了按时段，至少要写一个时段')
+        ->and($save(['rate_ranges' => '22:00-02:00 2']))->toContain('跨零点')
+        ->and($save(['rate_ranges' => '22:00-23:00 2']))->toBe('修改成功')
+        ->and(json_decode(Node::find($id)->dynamic_rate_config, true)['ranges'])->toBe([['start' => '22:00', 'end' => '23:00', 'rate' => 2]]);
+});
 
 it('keeps the node as it was when a number is wrong', function () {
     $id = ($this->send)('/admin/node', ['node_speedlimit' => '300'])['node_id'];

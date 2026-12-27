@@ -4,26 +4,39 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Node;
+use App\Services\Node\RateRanges;
+use function array_map;
+use function date;
+use function is_numeric;
+use function json_decode;
+use function range;
+use function sprintf;
+
 final class DynamicRate
 {
-    public static function getFullDayRates(
-        float $max_rate,
-        int $max_rate_time,
-        float $min_rate,
-        int $min_rate_time,
-        string $method = 'logistic',
-    ): array {
-        if (! self::validateData($max_rate, $max_rate_time, $min_rate, $min_rate_time)) {
-            return [];
-        }
+    public const RANGES = 2;
+    private const METHODS = [0 => 'logistic', 1 => 'linear'];
 
-        $rates = [];
+    /**
+     * 这个节点此刻几倍，计费和给人看的都问这里
+     */
+    public static function now(Node $node): float
+    {
+        return self::at($node, (int) date('H'), (int) date('i'));
+    }
 
-        for ($i = 0; $i < 24; $i++) {
-            $rates[] = self::getRateByTime($max_rate, $max_rate_time, $min_rate, $min_rate_time, $i, $method);
-        }
+    /**
+     * @return list<float> 每个整点几倍
+     */
+    public static function ofDay(Node $node): array
+    {
+        return array_map(static fn (int $hour): float => self::at($node, $hour, 0), range(0, 23));
+    }
 
-        return $rates;
+    public static function ranges(Node $node): RateRanges
+    {
+        return RateRanges::of(json_decode($node->dynamic_rate_config, true)['ranges'] ?? []);
     }
 
     public static function getRateByTime(
@@ -106,6 +119,35 @@ final class DynamicRate
         return round(
             $k * $time + $b,
             2
+        );
+    }
+
+    private static function at(Node $node, int $hour, int $minute): float
+    {
+        if (! $node->is_dynamic_rate) {
+            return $node->traffic_rate;
+        }
+
+        if ($node->dynamic_rate_type === self::RANGES) {
+            return self::ranges($node)->at(sprintf('%02d:%02d', $hour, $minute)) ?? $node->traffic_rate;
+        }
+
+        $method = self::METHODS[$node->dynamic_rate_type] ?? null;
+        $config = json_decode($node->dynamic_rate_config, true);
+
+        foreach (['max_rate', 'max_rate_time', 'min_rate', 'min_rate_time'] as $key) {
+            if ($method === null || ! is_numeric($config[$key] ?? null)) {
+                return $node->traffic_rate;
+            }
+        }
+
+        return self::getRateByTime(
+            (float) $config['max_rate'],
+            (int) $config['max_rate_time'],
+            (float) $config['min_rate'],
+            (int) $config['min_rate_time'],
+            $hour,
+            $method
         );
     }
 }

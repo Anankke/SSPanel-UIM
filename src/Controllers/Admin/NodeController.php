@@ -8,9 +8,11 @@ use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\Node;
 use App\Models\User;
+use App\Services\DynamicRate;
 use App\Services\I18n;
 use App\Services\Node\NodeConfig;
 use App\Services\Node\NodeSpec;
+use App\Services\Node\RateRanges;
 use App\Services\Notification;
 use App\Services\Subscribe\AnyTls;
 use App\Utils\Tools;
@@ -70,6 +72,7 @@ final class NodeController extends BaseController
 
     private static array $update_field = [
         'name',
+        'type',
         'server',
         'traffic_rate',
         'is_dynamic_rate',
@@ -78,6 +81,7 @@ final class NodeController extends BaseController
         'max_rate_time',
         'min_rate',
         'min_rate_time',
+        'rate_ranges',
         'node_group',
         'node_speedlimit',
         'sort',
@@ -127,7 +131,7 @@ final class NodeController extends BaseController
      */
     public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        if ($request->getParam('type') === 'true' && self::isNameTaken($request->getParam('name'))) {
+        if (self::typeOf($request) === Node::SHOWN && self::isNameTaken($request->getParam('name'))) {
             return $response->withJson(['ret' => 0, 'msg' => self::$name_taken_msg]);
         }
 
@@ -137,20 +141,13 @@ final class NodeController extends BaseController
         $node->node_group = $request->getParam('node_group');
         $node->server = trim($request->getParam('server'));
         $node->traffic_rate = $request->getParam('traffic_rate') ?? 1;
-        $node->is_dynamic_rate = $request->getParam('is_dynamic_rate') === 'true' ? 1 : 0;
-        $node->dynamic_rate_type = $request->getParam('dynamic_rate_type') ?? 0;
-        $node->dynamic_rate_config = json_encode([
-            'max_rate' => $request->getParam('max_rate') ?? 1,
-            'max_rate_time' => $request->getParam('max_rate_time') ?? 22,
-            'min_rate' => $request->getParam('min_rate') ?? 1,
-            'min_rate_time' => $request->getParam('min_rate_time') ?? 3,
-        ]);
 
         $custom_config = NodeConfig::complete((int) $request->getParam('sort'), $request->getParam('custom_config') ?? '{}');
         $error = self::numberProblem($request)
             ?? $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config)
             ?? $this->setAddresses($node, $request)
-            ?? $this->setParent($node, $request);
+            ?? $this->setParent($node, $request)
+            ?? self::setDynamicRate($node, $request);
         if ($error) {
             return $response->withJson(['ret' => 0, 'msg' => $error]);
         }
@@ -162,7 +159,7 @@ final class NodeController extends BaseController
         }
 
         $node->node_speedlimit = $request->getParam('node_speedlimit');
-        $node->type = $request->getParam('type') === 'true' ? 1 : 0;
+        $node->type = self::typeOf($request);
         $node->sort = $request->getParam('sort');
         $node->node_class = $request->getParam('node_class');
         $node->node_bandwidth_limit = Tools::gbToB($request->getParam('node_bandwidth_limit'));
@@ -222,6 +219,7 @@ final class NodeController extends BaseController
         $node->max_rate_time = $dynamic_rate_config?->max_rate_time ?? 22;
         $node->min_rate = $dynamic_rate_config?->min_rate ?? 1;
         $node->min_rate_time = $dynamic_rate_config?->min_rate_time ?? 3;
+        $node->rate_ranges = DynamicRate::ranges($node)->text();
 
         $node->node_bandwidth = Tools::autoBytes($node->node_bandwidth);
         $node->node_bandwidth_limit = Tools::bToGB($node->node_bandwidth_limit);
@@ -243,7 +241,7 @@ final class NodeController extends BaseController
     {
         $node = (new Node())->findOrFail($args['id']);
 
-        if ($request->getParam('type') === 'true' && self::isNameTaken($request->getParam('name'), $node->id)) {
+        if (self::typeOf($request) === Node::SHOWN && self::isNameTaken($request->getParam('name'), $node->id)) {
             return $response->withJson(['ret' => 0, 'msg' => self::$name_taken_msg]);
         }
 
@@ -251,20 +249,13 @@ final class NodeController extends BaseController
         $node->node_group = $request->getParam('node_group') ?? 0;
         $node->server = trim($request->getParam('server'));
         $node->traffic_rate = $request->getParam('traffic_rate') ?? 1;
-        $node->is_dynamic_rate = $request->getParam('is_dynamic_rate') === 'true' ? 1 : 0;
-        $node->dynamic_rate_type = $request->getParam('dynamic_rate_type') ?? 0;
-        $node->dynamic_rate_config = json_encode([
-            'max_rate' => $request->getParam('max_rate') ?? 1,
-            'max_rate_time' => $request->getParam('max_rate_time') ?? 0,
-            'min_rate' => $request->getParam('min_rate') ?? 1,
-            'min_rate_time' => $request->getParam('min_rate_time') ?? 0,
-        ]);
 
         $custom_config = NodeConfig::complete((int) $request->getParam('sort'), $request->getParam('custom_config') ?? '{}');
         $error = self::numberProblem($request)
             ?? $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config)
             ?? $this->setAddresses($node, $request)
-            ?? $this->setParent($node, $request);
+            ?? $this->setParent($node, $request)
+            ?? self::setDynamicRate($node, $request);
         if ($error) {
             return $response->withJson(['ret' => 0, 'msg' => $error]);
         }
@@ -276,7 +267,7 @@ final class NodeController extends BaseController
         }
 
         $node->node_speedlimit = $request->getParam('node_speedlimit');
-        $node->type = $request->getParam('type') === 'true' ? 1 : 0;
+        $node->type = self::typeOf($request);
         $node->sort = $request->getParam('sort');
         $node->node_class = $request->getParam('node_class');
         $node->node_bandwidth_limit = Tools::gbToB($request->getParam('node_bandwidth_limit'));
@@ -475,9 +466,50 @@ final class NodeController extends BaseController
         return null;
     }
 
+    private static function setDynamicRate(Node $node, ServerRequest $request): ?string
+    {
+        $text = $request->getParam('rate_ranges');
+
+        try {
+            $ranges = $text === null ? DynamicRate::ranges($node) : RateRanges::parse($text);
+        } catch (InvalidArgumentException $e) {
+            return $e->getMessage();
+        }
+
+        $node->is_dynamic_rate = $request->getParam('is_dynamic_rate') === 'true' ? 1 : 0;
+        $node->dynamic_rate_type = (int) $request->getParam('dynamic_rate_type');
+
+        if ($node->is_dynamic_rate === 1 && $node->dynamic_rate_type === DynamicRate::RANGES && $ranges->ranges === []) {
+            return '动态倍率选了按时段，至少要写一个时段';
+        }
+
+        $node->dynamic_rate_config = json_encode([
+            'max_rate' => $request->getParam('max_rate') ?? 1,
+            'max_rate_time' => $request->getParam('max_rate_time') ?? 22,
+            'min_rate' => $request->getParam('min_rate') ?? 1,
+            'min_rate_time' => $request->getParam('min_rate_time') ?? 3,
+            'ranges' => $ranges->ranges,
+        ]);
+
+        return null;
+    }
+
+    /**
+     * 26.4 的页面只有一个开关，发的是 true 或 false
+     */
+    private static function typeOf(ServerRequest $request): int
+    {
+        return match ($request->getParam('type')) {
+            (string) Node::SHOWN, 'true' => Node::SHOWN,
+            (string) Node::OFF => Node::OFF,
+            default => Node::HIDDEN,
+        };
+    }
+
     private static function numberProblem(ServerRequest $request): ?string
     {
-        $is_dynamic = $request->getParam('is_dynamic_rate') === 'true';
+        $is_dynamic = $request->getParam('is_dynamic_rate') === 'true'
+            && (int) $request->getParam('dynamic_rate_type') !== DynamicRate::RANGES;
         $problem = Tools::numberProblem([
             'display_order' => $request->getParam('display_order') ?: 0,
             'node_bandwidth_limit' => $request->getParam('node_bandwidth_limit') ?: 0,
@@ -502,7 +534,7 @@ final class NodeController extends BaseController
      */
     private static function isNameTaken(string $name, int $except = 0): bool
     {
-        $names = (new Node())->where('type', 1)->where('id', '!=', $except)->pluck('name')->all();
+        $names = (new Node())->where('type', Node::SHOWN)->where('id', '!=', $except)->pluck('name')->all();
 
         return in_array($name, $names, true);
     }

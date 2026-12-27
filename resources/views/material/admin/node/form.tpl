@@ -61,11 +61,13 @@
                             <p class="form-control-guide"><i class="material-icons">info</i>只有中转入口才选，它的流量由落地节点上报，按落地节点的倍率计费</p>
                         </div>
                         <div class="form-group form-group-label">
-                            <div class="checkbox switch">
-                                <label for="type">
-                                    <input class="access-hide" id="type" type="checkbox"{if $method === 'POST' || $node->type} checked{/if}><span class="switch-toggle"></span>显示此节点
-                                </label>
-                            </div>
+                            <label class="floating-label" for="type">状态</label>
+                            <select class="form-control maxwidth-edit" id="type">
+                                {foreach [1 => '显示', 0 => '不显示', 2 => '停用'] as $type => $type_name}
+                                    <option value="{$type}"{if $method === 'PUT' && $node->type === $type} selected{/if}>{$type_name}</option>
+                                {/foreach}
+                            </select>
+                            <p class="form-control-guide"><i class="material-icons">info</i>不显示：用户页和订阅里没有它，已经拿到配置的人照样能连，流量照记。停用：不给任何人用，节点机上的程序停不停由你定；一两分钟后就连不上，还没断开的连接用掉的流量照记。InazumaV 版 V2bX 停用时会崩溃退出，恢复后要自己重新启动它。</p>
                         </div>
                     </div>
                 </div>
@@ -95,6 +97,7 @@
                             <select class="form-control maxwidth-edit" id="dynamic_rate_type">
                                 <option value="0">Logistic</option>
                                 <option value="1"{if $method === 'PUT' && $node->dynamic_rate_type === 1} selected{/if}>Linear</option>
+                                <option value="2"{if $method === 'PUT' && $node->dynamic_rate_type === 2} selected{/if}>按时段</option>
                             </select>
                         </div>
                         <div class="form-group form-group-label">
@@ -117,6 +120,11 @@
                             <input class="form-control maxwidth-edit" id="min_rate_time" type="text"
                                    value="{$node->min_rate_time|default:''}">
                             <p class="form-control-guide"><i class="material-icons">info</i>最大倍率时间必须大于最小倍率时间，否则将不会生效</p>
+                        </div>
+                        <div class="form-group form-group-label">
+                            <label class="floating-label" for="rate_ranges">时段</label>
+                            <textarea class="form-control maxwidth-edit" id="rate_ranges" rows="3">{$node->rate_ranges|default:''}</textarea>
+                            <p class="form-control-guide"><i class="material-icons">info</i>每行写起点、终点和倍率，例如 19:00-23:59 2。选了按时段才用：两头都算在内，先写的先算，不在任何一段里的时间用流量倍率；跨零点的拆成两段写</p>
                         </div>
                     </div>
                 </div>
@@ -251,7 +259,6 @@
             {foreach $update_field as $key}
             {$key}: document.getElementById('{$key}')?.value,
             {/foreach}
-            type: document.getElementById('type').checked,
             is_dynamic_rate: document.getElementById('is_dynamic_rate').checked,
             custom_config: custom_config
         }, () => setTimeout(() => location.href = document.referrer, {$config['jump_delay']}));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\User;
 
 use App\Controllers\BaseController;
+use App\Models\Node;
 use App\Services\DynamicRate;
 use App\Services\Subscribe;
 use App\Utils\ResponseHelper;
@@ -12,9 +13,9 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
-use function array_fill;
+use function array_map;
 use function count;
-use function json_decode;
+use function implode;
 use function json_encode;
 
 final class RateController extends BaseController
@@ -57,34 +58,32 @@ final class RateController extends BaseController
             return ResponseHelper::error($response, '节点不存在');
         }
 
-        if ($node->is_dynamic_rate) {
-            $dynamic_rate_config = json_decode($node->dynamic_rate_config);
-
-            $dynamic_rate_type = match ($node->dynamic_rate_type) {
-                1 => 'linear',
-                default => 'logistic',
-            };
-
-            $rates = DynamicRate::getFullDayRates(
-                (float) $dynamic_rate_config?->max_rate,
-                (int) $dynamic_rate_config?->max_rate_time,
-                (float) $dynamic_rate_config?->min_rate,
-                (int) $dynamic_rate_config?->min_rate_time,
-                $dynamic_rate_type
-            );
-        } else {
-            $rates = array_fill(0, 24, $node->traffic_rate);
-        }
-
         $event = json_encode([
             'drawChart' => [
                 'msg' => $node->name,
-                'data' => $rates,
+                'data' => DynamicRate::ofDay($node),
+                'note' => self::ranges($node),
             ],
         ]);
 
         return $response->withHeader('HX-Trigger', $event)->withJson([
             'ret' => 1,
         ]);
+    }
+
+    /**
+     * 图上只有每个整点的，时段不在整点变的要写出来
+     */
+    private static function ranges(Node $node): string
+    {
+        $ranges = $node->is_dynamic_rate && $node->dynamic_rate_type === DynamicRate::RANGES ? DynamicRate::ranges($node)->ranges : [];
+
+        if ($ranges === []) {
+            return '';
+        }
+
+        $parts = array_map(static fn (array $range): string => "{$range['start']} 到 {$range['end']} {$range['rate']} 倍", $ranges);
+
+        return implode('，', [...$parts, '其余时间 ' . $node->traffic_rate . ' 倍']);
     }
 }

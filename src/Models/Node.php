@@ -8,6 +8,7 @@ use App\Utils\Tools;
 use Illuminate\Database\Query\Builder;
 use function array_column;
 use function dns_get_record;
+use function in_array;
 use function time;
 use const DNS_A;
 use const DNS_AAAA;
@@ -15,7 +16,7 @@ use const DNS_AAAA;
 /**
  * @property int    $id                      节点ID
  * @property string $name                    节点名称
- * @property int    $type                    节点启用
+ * @property int    $type                    显示、不显示还是停用，见 SHOWN 等
  * @property string $server                  节点地址
  * @property string $custom_config           自定义配置
  * @property int    $sort                    节点类型
@@ -45,6 +46,21 @@ use const DNS_AAAA;
  */
 final class Node extends Model
 {
+    /** 用户看不到，已经拿到配置的照样能用 */
+    public const HIDDEN = 0;
+    public const SHOWN = 1;
+    /** 不给任何人用 */
+    public const OFF = 2;
+
+    private const NOT_SEEN_BY_NODES = [
+        'node_heartbeat',
+        'online_user',
+        'online',
+        'gfw_block',
+        'legacy_mu_last_used_at',
+        'display_order',
+    ];
+
     protected $connection = 'default';
     protected $table = 'node';
     protected $attributes = [
@@ -78,12 +94,14 @@ final class Node extends Model
         return $this->ipv6 === '::1' ? 0 : ($this->ipv4 === '127.0.0.1' ? 1 : 2);
     }
 
-    /**
-     * 节点是否显示和隐藏
-     */
     public function type(): string
     {
-        return $this->type ? '显示' : '隐藏';
+        return match ($this->type) {
+            self::HIDDEN => '不显示',
+            self::SHOWN => '显示',
+            self::OFF => '停用',
+            default => '未知',
+        };
     }
 
     /**
@@ -115,6 +133,7 @@ final class Node extends Model
         return match ($this->dynamic_rate_type) {
             0 => 'Logistic',
             1 => 'Linear',
+            2 => '按时段',
             default => '未知',
         };
     }
@@ -160,5 +179,10 @@ final class Node extends Model
             $this->ipv4 = $ipv4[0] ?? '127.0.0.1';
             $this->ipv6 = $ipv6[0] ?? '::1';
         }
+    }
+
+    protected static function isSeenByNodes(string $column): bool
+    {
+        return ! in_array($column, self::NOT_SEEN_BY_NODES, true);
     }
 }
