@@ -18,6 +18,13 @@ const DB_WAIT_SECONDS = 60;
 const VERSION_FILE = '/data/sspanel/.version';
 const NO_BACKUP = 'no-backup';
 
+try {
+    DB::createSqliteFile();
+} catch (RuntimeException $e) {
+    fwrite(STDERR, "[sspanel] {$e->getMessage()}; SSPANEL_DB_DATABASE must be a path inside /data" . PHP_EOL);
+    exit(1);
+}
+
 $deadline = time() + DB_WAIT_SECONDS;
 
 while (true) {
@@ -64,6 +71,15 @@ foreach ($commands as $command) {
         }
 
         exit($code);
+    }
+}
+
+if ($last !== VERSION) {
+    echo '[sspanel] php xcat Tool updateAppProfile' . PHP_EOL;
+    passthru('php /app/xcat Tool updateAppProfile', $code);
+
+    if ($code !== 0) {
+        fwrite(STDERR, '[sspanel] /data/sspanel/appprofile.php is left as it is, PHP cannot run it (see above)' . PHP_EOL);
     }
 }
 

@@ -1,5 +1,6 @@
 # SSPanel-UIM with MariaDB and Redis. Put this file and a .env (see .env.example)
 # in an empty directory and run: docker compose up -d
+# PostgreSQL, SQLite or a database of your own is chosen in .env alone, see README.md.
 # The web server is FrankenPHP in classic mode (one PHP request per script run, as
 # with php-fpm); worker mode is not used.
 

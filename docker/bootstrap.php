@@ -46,8 +46,10 @@ foreach ($files as $path => $content) {
     }
 }
 
-if (! is_dir('/data/sspanel/backups')) {
-    mkdir('/data/sspanel/backups', 0700);
+foreach (['backups', 'geoip'] as $directory) {
+    if (! is_dir("/data/sspanel/{$directory}")) {
+        mkdir("/data/sspanel/{$directory}", 0700);
+    }
 }
 
 require '/app/config/.config.php';

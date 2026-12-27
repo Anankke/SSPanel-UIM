@@ -17,10 +17,18 @@ $_ENV['mailUrl'] = $_ENV['baseUrl'];
 $_ENV['webAPIUrl'] = $_ENV['baseUrl'];
 $_ENV['subUrl'] = $_ENV['baseUrl'];
 
+$_ENV['db_driver'] = sspanel_env('SSPANEL_DB_DRIVER', 'mariadb');
 $_ENV['db_host'] = sspanel_env('SSPANEL_DB_HOST', 'mariadb');
 $_ENV['db_socket'] = '';
-$_ENV['db_port'] = sspanel_env('SSPANEL_DB_PORT', '3306');
-$_ENV['db_database'] = sspanel_env('SSPANEL_DB_DATABASE', 'sspanel');
+$_ENV['db_port'] = sspanel_env('SSPANEL_DB_PORT', match ($_ENV['db_driver']) {
+    'pgsql' => '5432',
+    'sqlsrv' => '1433',
+    default => '3306',
+});
+$_ENV['db_database'] = sspanel_env(
+    'SSPANEL_DB_DATABASE',
+    $_ENV['db_driver'] === 'sqlite' ? '/data/sspanel/sspanel.sqlite' : 'sspanel'
+);
 $_ENV['db_username'] = sspanel_env('SSPANEL_DB_USERNAME', 'sspanel');
 $_ENV['db_password'] = sspanel_env('SSPANEL_DB_PASSWORD', '');
 

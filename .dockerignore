@@ -1,4 +1,3 @@
-.git
 .github
 .phpunit.cache
 coverage
@@ -18,5 +17,6 @@ storage/framework/smarty/cache/*
 storage/framework/smarty/compile/*
 storage/LocalClientVersion.json
 storage/backups
+storage/geoip
 storage/maintenance
 storage/update.*

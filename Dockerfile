@@ -7,18 +7,28 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --no-autoloader --no-scripts --ignore-platform-reqs
 COPY . .
-RUN composer dump-autoload --no-dev --optimize
+# xcat tells by the earlier default templates what a site never changed in its copy.
+RUN composer dump-autoload --no-dev --optimize \
+    && mkdir config/appprofile.history \
+    && for commit in $(git log --diff-filter=AM --format=%h -- config/appprofile.example.php); do \
+        git show "$commit:config/appprofile.example.php" > "config/appprofile.history/$commit.php" || exit 1; \
+    done \
+    && rm -rf .git
 
 FROM dunglas/frankenphp:1-php8.4-trixie
 
 ARG TARGETARCH
 ARG SUPERCRONIC_VERSION=v0.2.51
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends mariadb-client \
+# pg_dump refuses a server newer than itself, so this is the newest release rather than Debian's.
+RUN curl -fsSLo /usr/share/keyrings/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends mariadb-client postgresql-client-19 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN install-php-extensions bcmath gmp opcache pdo_mysql redis yaml zip \
+RUN install-php-extensions bcmath gmp opcache pcntl pdo_mysql pdo_pgsql redis yaml zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
 # Checksums are the SHA1SUM values published with the supercronic release.
@@ -45,6 +55,7 @@ RUN ln -s /data/sspanel/.config.php config/.config.php \
     && ln -s /data/sspanel/surge.conf config/surge.conf \
     && ln -s /data/sspanel/surfboard.conf config/surfboard.conf \
     && ln -s /data/sspanel/backups storage/backups \
+    && ln -s /data/sspanel/geoip storage/geoip \
     && mkdir -p /data/sspanel /data/caddy /config/caddy \
     && chown -R www-data:www-data /data /config storage/framework
 
