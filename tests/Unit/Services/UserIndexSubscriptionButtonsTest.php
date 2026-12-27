@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Smarty\Smarty;
 
 it(
-    'offers Clash and sing-box subscription copy buttons only when the client cards are hidden',
+    'offers client-specific subscription copy buttons only when the client cards are hidden',
     function (bool $displayClients) {
         $source = file_get_contents(BASE_PATH.'/resources/views/tabler/user/index.tpl');
         expect($source)->toBeString();
@@ -39,7 +39,7 @@ it(
             rmdir($compileDir);
         }
 
-        foreach (['clash', 'singbox'] as $subtype) {
+        foreach (['clash', 'singbox', 'surge', 'surfboard', 'quantumultx'] as $subtype) {
             $button = 'data-clipboard-text="https://sub.example.invalid/sub/token/'.$subtype.'"';
 
             if ($displayClients === true) {
