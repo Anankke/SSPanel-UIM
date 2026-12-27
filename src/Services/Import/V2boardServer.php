@@ -42,6 +42,7 @@ final readonly class V2boardServer
         'shadowsocks' => 1,
         'vmess' => 11,
         'vless' => 11,
+        'tuic' => 2,
         'trojan' => 14,
         'hysteria2' => 15,
         'anytls' => 16,
@@ -99,7 +100,7 @@ final readonly class V2boardServer
         $cipher = (string) ($this->row->cipher ?? '');
 
         return match (true) {
-            $this->protocol === 'tuic' => 'TUIC 节点（新站的 TUIC 只能走 /mod_mu）',
+            $this->protocol === 'tuic' && (int) ($this->row->version ?? 5) === 4 => 'TUIC 4 节点',
             ! isset(self::SORTS[$this->protocol]) => $label,
             $this->protocol === 'hysteria2' && $this->table_protocol !== 'v2node' && (int) ($this->row->version ?? 1) !== 2 => 'Hysteria 1 节点',
             $this->protocol === 'hysteria2' && ! in_array((string) ($this->row->obfs ?? ''), ['', 'salamander'], true) => $label . '（混淆 ' . $this->row->obfs . '）',
@@ -135,6 +136,13 @@ final readonly class V2boardServer
             'vless' => $this->vless(),
             'trojan' => $this->trojan(),
             'hysteria2' => $this->hysteria2(),
+            'tuic' => [
+                'host' => $this->serverName(),
+                'user_key' => 'uuid',
+                'congestion_control' => $this->row->congestion_control ?? '' ?: 'cubic',
+                'udp_relay_mode' => $this->row->udp_relay_mode ?? '',
+                'zero_rtt_handshake' => (int) ($this->row->zero_rtt_handshake ?? 0),
+            ],
             'mieru' => ['transport' => $this->row->transport, 'traffic_pattern' => $this->row->traffic_pattern],
             default => [
                 'host' => $this->serverName(),

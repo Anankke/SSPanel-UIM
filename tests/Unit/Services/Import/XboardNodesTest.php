@@ -82,7 +82,7 @@ it('leaves out what is switched off', function () {
 it('counts the nodes that have no equal here by kind', function () {
     foreach ([
         ['hysteria', ['version' => 1]],
-        ['tuic', ['version' => 5]],
+        ['tuic', ['version' => 4]],
         ['socks', ['tls' => 0]],
         ['http', ['tls' => 1]],
         ['naive', ['tls' => 1]],
@@ -96,7 +96,7 @@ it('counts the nodes that have no equal here by kind', function () {
 
     expect($this->panel->nodes())->toBe([])
         ->and(array_keys($this->panel->leftBehind()))->toBe([
-            'Hysteria 1 节点', 'TUIC 节点（新站的 TUIC 只能走 /mod_mu）', 'SOCKS 节点', 'HTTP 节点', 'NaiveProxy 节点', 'Shadowsocks 节点（开了混淆）',
+            'Hysteria 1 节点', 'TUIC 4 节点', 'SOCKS 节点', 'HTTP 节点', 'NaiveProxy 节点', 'Shadowsocks 节点（开了混淆）',
             'Trojan 节点（REALITY）', 'VMess 节点（传输方式 h2）', 'VLESS 节点（开了 ECH）',
         ]);
 });

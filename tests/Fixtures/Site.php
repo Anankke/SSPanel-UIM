@@ -82,6 +82,17 @@ final class Site
         return [$code, implode(PHP_EOL, $output)];
     }
 
+    /**
+     * @return array{int, string} exit code and output
+     */
+    public function xcatAnswering(string $answer, string ...$arguments): array
+    {
+        $command = array_map('escapeshellarg', [PHP_BINARY, 'xcat', ...$arguments]);
+        exec('cd ' . escapeshellarg($this->path) . ' && echo ' . escapeshellarg($answer) . ' | ' . implode(' ', $command) . ' 2>&1', $output, $code);
+
+        return [$code, implode(PHP_EOL, $output)];
+    }
+
     public function install(): void
     {
         foreach ([['Migration', 'new'], ['Migration', 'latest'], ['Tool', 'importSetting']] as $command) {

@@ -113,6 +113,8 @@ final class Shop
                 ], JSON_THROW_ON_ERROR),
                 'limit' => json_encode([
                     'product_id' => implode(',', $this->productIds($coupon->plan_ids)),
+                    'periods' => implode(',', $coupon->periods),
+                    'start_time' => $coupon->starts_at,
                     'use_time' => (string) ($coupon->uses_per_user ?? self::NO_LIMIT),
                     'total_use_time' => (string) ($coupon->uses_left ?? self::NO_LIMIT),
                     'new_user' => 0,

@@ -11,6 +11,7 @@ final readonly class OldCoupon
      * @param list<int> $plan_ids empty for all
      * @param int|null $uses_left null for no limit
      * @param int|null $uses_per_user null for no limit
+     * @param list<int> $periods the days of those that it is for, empty for all
      * @param string $unfit what the new site cannot hold it to, '' when it can: such a coupon is brought switched off
      */
     public function __construct(
@@ -25,6 +26,8 @@ final readonly class OldCoupon
         public string $unfit,
         public int $created_at,
         public int $expires_at,
+        public int $starts_at = 0,
+        public array $periods = [],
     ) {
     }
 }

@@ -6,8 +6,10 @@ namespace App\Services\Import;
 
 use App\Models\Config;
 use App\Models\Node;
+use App\Services\DynamicRate;
 use App\Services\Node\NodeCredential;
 use App\Utils\Tools;
+use stdClass;
 use function array_column;
 use function array_search;
 use function json_encode;
@@ -22,7 +24,7 @@ use const JSON_UNESCAPED_UNICODE;
 final class Nodes
 {
     // Whose node keeps a number that several protocols have.
-    private const PROTOCOLS = ['vmess', 'trojan', 'shadowsocks', 'vless', 'hysteria2', 'anytls', 'mieru', 'v2node'];
+    private const PROTOCOLS = ['vmess', 'trojan', 'shadowsocks', 'vless', 'hysteria2', 'anytls', 'tuic', 'mieru', 'v2node'];
 
     /**
      * @param list<OldNode> $nodes
@@ -40,10 +42,12 @@ final class Nodes
             $rows[] = [
                 'id' => $id,
                 'name' => $node->name,
-                'type' => (int) $node->is_shown,
+                'type' => $node->is_off ? Node::OFF : (int) $node->is_shown,
                 'server' => $node->server,
                 'custom_config' => json_encode($node->custom_config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-                'dynamic_rate_config' => '{}',
+                'is_dynamic_rate' => (int) ($node->rate_ranges !== []),
+                'dynamic_rate_type' => $node->rate_ranges === [] ? 0 : DynamicRate::RANGES,
+                'dynamic_rate_config' => json_encode($node->rate_ranges === [] ? new stdClass() : ['ranges' => $node->rate_ranges], JSON_THROW_ON_ERROR),
                 'sort' => $node->sort,
                 'traffic_rate' => $node->rate,
                 'node_class' => $needed['class'],

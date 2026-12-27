@@ -14,7 +14,7 @@ use function str_starts_with;
  */
 final class ProxyFacts
 {
-    private const ALWAYS_TLS = ['trojan', 'hysteria2', 'anytls'];
+    private const ALWAYS_TLS = ['trojan', 'hysteria2', 'tuic', 'anytls'];
 
     /**
      * @param array<string, mixed> $proxy
@@ -46,6 +46,11 @@ final class ProxyFacts
             '混淆' => (string) ($proxy['obfs'] ?? ''),
             '混淆口令' => (string) ($proxy['obfs-password'] ?? ''),
             'Mieru 传输' => (string) ($proxy['transport'] ?? ''),
+            ...$type === 'tuic' ? [
+                'TUIC 口令' => (string) ($proxy['password'] ?? ''),
+                '拥塞控制' => (string) ($proxy['congestion-controller'] ?? 'cubic'),
+                'UDP 转发方式' => (string) ($proxy['udp-relay-mode'] ?? 'native'),
+            ] : [],
         ];
     }
 

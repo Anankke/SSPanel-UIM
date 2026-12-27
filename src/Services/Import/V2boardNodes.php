@@ -137,6 +137,8 @@ final readonly class V2boardNodes
             traffic_limit: $row->traffic_limit ?? 0,
             traffic_used: $row->traffic_used ?? 0,
             own_key: $row->own_key ?? null,
+            rate_ranges: $row->rate_ranges ?? [],
+            is_off: $row->is_off ?? false,
         );
     }
 

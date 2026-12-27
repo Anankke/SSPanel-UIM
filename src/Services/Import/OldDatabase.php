@@ -6,6 +6,7 @@ namespace App\Services\Import;
 
 use App\Services\DB;
 use Illuminate\Database\Connection;
+use ParseError;
 use PDOException;
 use SQLite3;
 use SQLite3Exception;
@@ -67,7 +68,13 @@ final class OldDatabase
             throw new ImportRefused('读不到旧站的 config/v2board.php');
         }
 
-        return new V2board($db, self::withMail((array) require $config, $env), time(), self::templates($directory));
+        try {
+            $settings = (array) require $config;
+        } catch (ParseError $e) {
+            throw new ImportRefused('旧站的 config/v2board.php 有语法错误，请重新拷一次：' . $e->getMessage());
+        }
+
+        return new V2board($db, self::withMail($settings, $env), time(), self::templates($directory));
     }
 
     /**

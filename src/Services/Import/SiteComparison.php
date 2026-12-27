@@ -187,6 +187,8 @@ final class SiteComparison
 
             if (! isset($after[$id]) && $node->traffic_limit > 0 && $node->traffic_used >= $node->traffic_limit) {
                 $this->result->expect('流量用完的节点：旧站只从订阅里拿掉，新站连后端也不给用户');
+            } elseif (! isset($after[$id]) && $node->is_off) {
+                $this->result->expect('停用的节点：旧站只是不让机器跑，新站对谁都不给');
             } elseif (! isset($after[$id])) {
                 $this->result->differences[] = $whose . '：旧站给了' . $user . '，新站没给';
             } elseif (! isset($before[$id])) {
@@ -276,6 +278,8 @@ final class SiteComparison
                     $this->compareProxy($user, $node, $whose . '里的节点 ' . $name, $olds[$i], $news[$i]);
                 } elseif (isset($olds[$i]) && $flag !== SiteAnswers::CLASH && $node !== null && self::isBeyondLines($node)) {
                     $this->result->expect('旧站的' . self::SUBSCRIPTIONS[$flag] . '把节点的传输方式漏掉了，本来就连不上，新站不给');
+                } elseif (isset($olds[$i]) && $node?->is_off) {
+                    $this->result->expect('停用的节点：旧站的订阅里还有，新站没有');
                 } elseif (isset($olds[$i])) {
                     $this->result->differences[] = $whose . '：旧站有节点 ' . $name . '，新站没有';
                 } elseif ($user->is_admin) {

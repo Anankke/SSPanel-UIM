@@ -11,6 +11,7 @@ use function array_intersect_key;
 use function array_keys;
 use function array_map;
 use function array_values;
+use function implode;
 use function in_array;
 use function intdiv;
 use function md5;
@@ -94,9 +95,35 @@ final class Xboard extends V2boardFamily
     {
         return array_filter([
             ...parent::leftBehind(),
-            '按时段变的节点倍率（新站一直用平时的那个）' => $this->db->table('v2_server')->where('rate_time_enable', true)->count(),
+            '按时段变的节点倍率（时段是上海时间，新站的时区不同，一直用平时的那个；要用请在后台节点页自己填）' => XboardNodes::hasSameClock($this->now)
+                ? 0
+                : $this->db->table('v2_server')->where('rate_time_enable', true)->count(),
             '启用着的插件（不算支付）' => $this->db->table('v2_plugins')->where('is_enabled', true)->where('type', 'feature')->count(),
         ]);
+    }
+
+    public function warnings(): array
+    {
+        $warnings = parent::warnings();
+        $off = $this->db->table('v2_server')->where('enabled', false);
+        $still_used = (clone $off)->whereNull('machine_id')->pluck('name')->all();
+        $by_machine = $off->whereNotNull('machine_id')->pluck('name')->all();
+
+        if ($by_machine !== []) {
+            $warnings[] = '这些节点在旧站停用了，新站也是停用。要恢复，除了在后台改状态，还要用 php xcat NodeCredential 把它加回那台机器：'
+                . implode('、', $by_machine);
+        }
+
+        if ($still_used !== []) {
+            $warnings[] = '旧站的「停用」只管按机器连的后端，这些节点停用了也一直有人能用，照旧带过来了，要停请在后台节点页把状态改成「停用」：'
+                . implode('、', $still_used);
+        }
+
+        foreach (XboardNodes::hasSameClock($this->now) ? XboardNodes::deadRanges($this->db) : [] as $name => $ranges) {
+            $warnings[] = '节点 ' . $name . ' 的倍率时段 ' . $ranges . ' 起点晚于终点，在旧站从来没有生效过，没有带过来。要跨零点的，请在后台节点页拆成两段填';
+        }
+
+        return $warnings;
     }
 
     protected function defaults(): array
@@ -106,7 +133,7 @@ final class Xboard extends V2boardFamily
 
     protected function nodeRows(): V2boardNodes
     {
-        return XboardNodes::of($this->db);
+        return XboardNodes::of($this->db, $this->now);
     }
 
     /**
