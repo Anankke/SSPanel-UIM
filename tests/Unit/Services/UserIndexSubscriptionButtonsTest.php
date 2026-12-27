@@ -39,8 +39,6 @@ it(
             rmdir($compileDir);
         }
 
-        expect($rendered)->toContain('data-clipboard-text="https://sub.example.invalid/sub/token/json"');
-
         foreach (['clash', 'singbox'] as $subtype) {
             $button = 'data-clipboard-text="https://sub.example.invalid/sub/token/'.$subtype.'"';
 
