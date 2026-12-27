@@ -71,4 +71,13 @@ final class Invoice extends Model
     {
         return in_array($this->status, ['paid_gateway', 'paid_balance', 'paid_admin'], true);
     }
+
+    /**
+     * 不再等付款，充值的话钱也已经进了余额
+     */
+    public function isSettled(): bool
+    {
+        return ! $this->acceptsPayment()
+            && ! ($this->type === 'topup' && (new Order())->where('id', $this->order_id)->where('status', 'pending_activation')->exists());
+    }
 }

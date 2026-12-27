@@ -12,7 +12,7 @@
                 <div class="card-main">
                     <div class="card-inner">
                         <p class="card-heading">注意!</p>
-                        <p>充值完成后需刷新网页以查看余额，通常一分钟内到账。</p>
+                        <p>充值付完款，这里的余额会自动更新，通常一分钟内到账。</p>
                         <p><i class="icon icon-lg">attach_money</i>当前余额：<span class="shop-balance" id="user-balance">{$user->money}</span> 元</p>
                     </div>
                 </div>
@@ -93,3 +93,7 @@
 </main>
 
 {include file='user/footer.tpl'}
+
+{if $awaited_topup !== null}
+    <script>watchInvoice({$awaited_topup});</script>
+{/if}
