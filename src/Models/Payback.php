@@ -12,9 +12,11 @@ use function time;
  * @property float $total      总金额
  * @property int   $userid     用户ID
  * @property int   $ref_by     推荐人ID
- * @property float $ref_get    推荐人获得金额
+ * @property numeric-string $ref_get 推荐人获得金额
  * @property int   $invoice_id 账单ID
  * @property int   $datetime   创建时间
+ * @property numeric-string $taken_back     订单退款时收回的金额
+ * @property numeric-string $not_taken_back 订单退款时推荐人不够扣的金额
  *
  * @mixin Builder
  */
@@ -25,6 +27,8 @@ final class Payback extends Model
     protected $casts = [
         'total' => 'decimal:2',
         'ref_get' => 'decimal:2',
+        'taken_back' => 'decimal:2',
+        'not_taken_back' => 'decimal:2',
     ];
 
     public function user(): \Illuminate\Database\Eloquent\Model|User|null

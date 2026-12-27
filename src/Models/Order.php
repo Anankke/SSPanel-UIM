@@ -35,6 +35,7 @@ final class Order extends Model
         'activated' => '已激活',
         'expired' => '已过期',
         'cancelled' => '已取消',
+        'refunded' => '已退款',
     ];
 
     public const array PRODUCT_TYPES = [

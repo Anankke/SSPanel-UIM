@@ -7,8 +7,11 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Models\Invoice;
 use App\Models\Order;
+use App\Models\Payback;
 use App\Models\Paylist;
+use App\Models\User;
 use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Refund;
 use App\Services\Purchase\Refused;
 use App\Utils\DataTable;
 use App\Utils\Tools;
@@ -82,6 +85,18 @@ final class OrderController extends BaseController
             return $response->withStatus(301)->withHeader('Location', '/admin/order');
         }
 
+        $refund = $after = null;
+        $starts = [];
+        $no_refund = '';
+
+        if ($order->status === 'activated' || $order->status === 'expired') {
+            try {
+                [$refund, $after, $starts] = Refund::preview($order);
+            } catch (Refused $e) {
+                $no_refund = $e->getMessage();
+            }
+        }
+
         $order->product_type_text = $order->productType();
         $order->status_text = $order->status();
         $order->create_time = Tools::toDateTime($order->create_time);
@@ -99,6 +114,14 @@ final class OrderController extends BaseController
             $this->view()
                 ->assign('order', $order)
                 ->assign('invoice', $invoice)
+                ->assign('refund', $refund)
+                ->assign('after', $after)
+                ->assign('starts', $starts)
+                ->assign('no_refund', $no_refund)
+                ->assign('buyer', $refund === null ? null : (new User())->find($order->user_id))
+                ->assign('rewards', $refund !== null || $order->status === 'refunded'
+                    ? (new Payback())->where('invoice_id', $invoice->id)->get()
+                    : [])
                 ->fetch('admin/order/view.tpl')
         );
     }
@@ -117,6 +140,34 @@ final class OrderController extends BaseController
         return $response->withJson([
             'ret' => 1,
             'msg' => $invoice->status === 'refunded_balance' ? '订单取消成功，关联账单已退款至余额' : '订单取消成功',
+        ]);
+    }
+
+    public function refund(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $part = $request->getParam('part');
+
+        if ($part !== 'full' && $part !== 'unused') {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '请选择全退，还是只退没用完的',
+            ]);
+        }
+
+        try {
+            $amount = Refund::give((int) $args['id'], $part === 'unused');
+        } catch (Refused $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        }
+
+        $topup = (new Order())->where('id', $args['id'])->value('product_type') === 'topup';
+
+        return $response->withHeader('HX-Refresh', 'true')->withJson([
+            'ret' => 1,
+            'msg' => $topup ? "已从余额扣回 {$amount} 元，请在支付渠道把钱退给用户" : "已退 {$amount} 元到用户余额",
         ]);
     }
 

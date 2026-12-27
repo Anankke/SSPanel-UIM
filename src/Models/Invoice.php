@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Query\Builder;
+use function count;
 use function in_array;
+use function json_decode;
+use function json_encode;
+use const JSON_THROW_ON_ERROR;
 
 /**
  * @property int    $id          账单ID
@@ -30,6 +34,7 @@ final class Invoice extends Model
         'paid_admin' => '已支付（管理员）',
         'cancelled' => '已取消',
         'refunded_balance' => '已退款（账户余额）',
+        'refunded_topup' => '已退款（余额已扣回）',
         'partially_paid' => '部分支付',
     ];
 
@@ -70,6 +75,17 @@ final class Invoice extends Model
     public function isPaid(): bool
     {
         return in_array($this->status, ['paid_gateway', 'paid_balance', 'paid_admin'], true);
+    }
+
+    public function addLine(string $name, string $price): void
+    {
+        $content = json_decode($this->content, true);
+        $content[] = [
+            'content_id' => count($content),
+            'name' => $name,
+            'price' => $price,
+        ];
+        $this->content = json_encode($content, JSON_THROW_ON_ERROR);
     }
 
     /**

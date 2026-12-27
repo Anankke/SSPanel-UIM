@@ -23,17 +23,16 @@ use Throwable;
 use function bccomp;
 use function bcsub;
 use function count;
+use function in_array;
 use function intdiv;
 use function json_decode;
-use function json_encode;
 use function max;
 use function sprintf;
 use function strtotime;
 use function time;
-use const JSON_THROW_ON_ERROR;
 
 /**
- * The only writer of the status of orders, invoices and payments.
+ * The only writer of the status of orders, invoices and payments, besides Refund for what has been activated.
  *
  * Every method is one transaction that may run again after a deadlock, so nothing in it may reach outside the database.
  * Rows are locked in the order order, invoice, paylist, user (by id), product, user_coupon, and before the first
@@ -90,8 +89,10 @@ final class Purchase
                 'auto_renew' => (int) ($auto_renew && $product->canAutoRenew()),
             ], 'product', [[self::lineOf($product, $period), $period->price]]);
 
+            self::addOwnDiscount($invoice, $user, $quote);
+
             if ($quote->coupon !== null) {
-                self::addLine($invoice, '优惠码 ' . $quote->coupon->code, '-' . $quote->discount);
+                $invoice->addLine('优惠码 ' . $quote->coupon->code, '-' . $quote->discount);
                 $invoice->save();
             }
 
@@ -141,18 +142,26 @@ final class Purchase
             }
 
             $price = $product->content()->reset_price ?? '0';
+            $quote = Quote::withoutCoupon($user->discount, $price);
             $name = '重置流量（' . $product->name . '）';
 
-            return self::place([
+            [$order, $invoice] = self::place([
                 'user_id' => $user->id,
                 'product_id' => $product->id,
                 'product_type' => 'reset',
                 'product_name' => $name,
                 'product_content' => '{}',
                 'coupon' => '',
-                'price' => $price,
+                'price' => $quote->price,
                 'activate_mode' => 'now',
-            ], 'product', [[$name, $price]])[1];
+            ], 'product', [[$name, $price]]);
+            self::addOwnDiscount($invoice, $user, $quote);
+
+            if (bccomp($quote->price, '0', 2) === 0) {
+                self::settle($order, $invoice, 'paid_gateway');
+            }
+
+            return $invoice;
         }, 3);
     }
 
@@ -311,7 +320,7 @@ final class Purchase
             }
 
             Wallet::debit($user->id, $money, '支付账单 #' . $invoice->id);
-            self::addLine($invoice, '余额部分支付', '-' . $money);
+            $invoice->addLine('余额部分支付', '-' . $money);
             $invoice->price = bcsub($price, $money, 2);
             $invoice->status = 'partially_paid';
             $invoice->pay_time = time();
@@ -451,6 +460,23 @@ final class Purchase
     }
 
     /**
+     * Activates what the user has paid for, oldest first. Only after the payment is committed: an activation that fails
+     * must not undo it, and is left to the cron job, which reports it.
+     */
+    public static function startPaid(?int $user_id): void
+    {
+        $orders = Order::query()->where('user_id', $user_id)->where('status', 'pending_activation');
+
+        foreach ($orders->orderBy('id')->pluck('id') as $id) {
+            try {
+                self::activate($id);
+            } catch (Throwable) {
+                continue;
+            }
+        }
+    }
+
+    /**
      * Turns the renewal of a plan on or off for its owner.
      *
      * @throws Refused
@@ -464,7 +490,7 @@ final class Purchase
                 throw new Refused('订单不存在');
             }
 
-            if ($on && ($order->status === 'expired' || $order->status === 'cancelled')) {
+            if ($on && in_array($order->status, ['expired', 'cancelled', 'refunded'], true)) {
                 throw new Refused('这个订单已经结束，不能再开启自动续费');
             }
 
@@ -509,8 +535,10 @@ final class Purchase
 
             $period = PlanTime::renewalPeriod($order, $product);
 
-            if (bccomp(sprintf('%.2F', $user->money), $period->price, 2) < 0) {
-                return self::renewalFailed($order, self::lineOf($product, $period), $period->price);
+            $quote = Quote::withoutCoupon($user->discount, $period->price);
+
+            if (bccomp(sprintf('%.2F', $user->money), $quote->price, 2) < 0) {
+                return self::renewalFailed($order, self::lineOf($product, $period), $quote->price);
             }
 
             if ($order->renew_notified === 1 && self::toppedUpJustNow($user)) {
@@ -520,12 +548,13 @@ final class Purchase
             [$next, $invoice] = self::place([
                 ...self::boughtBy($user, $product, $period),
                 'coupon' => '',
-                'price' => $period->price,
+                'price' => $quote->price,
                 'activate_mode' => $mode,
                 'auto_renew' => 1,
             ], 'product', [[self::lineOf($product, $period), $period->price]]);
+            self::addOwnDiscount($invoice, $user, $quote);
 
-            Wallet::debit($user->id, $period->price, '自动续费账单 #' . $invoice->id);
+            Wallet::debit($user->id, $quote->price, '自动续费账单 #' . $invoice->id);
             $product->increment('sale_count');
             $from = $order->status === 'activated' ? max(time(), PlanTime::endOf($order)) : time();
             self::retire($order);
@@ -535,7 +564,7 @@ final class Purchase
             return new Notice(
                 $user->id,
                 '续费成功',
-                '你好，系统已经为你自动续费 ' . self::lineOf($product, $period) . '，金额 ' . $period->price . ' 元。'
+                '你好，系统已经为你自动续费 ' . self::lineOf($product, $period) . '，金额 ' . $quote->price . ' 元。'
             );
         }, 3);
     }
@@ -727,7 +756,7 @@ final class Purchase
         $invoice->pay_time = 0;
 
         foreach ($lines as [$name, $price]) {
-            self::addLine($invoice, $name, $price);
+            $invoice->addLine($name, $price);
         }
 
         $invoice->save();
@@ -753,23 +782,6 @@ final class Purchase
         // The plan that a reset was for may be over by now.
         if ($order->activate_mode === 'now' && ! self::start($order) && $order->product_type === 'reset') {
             self::close($order, $invoice);
-        }
-    }
-
-    /**
-     * Activates what the user has paid for, oldest first. Only after the payment is committed: an activation that fails
-     * must not undo it, and is left to the cron job, which reports it.
-     */
-    private static function startPaid(?int $user_id): void
-    {
-        $orders = Order::query()->where('user_id', $user_id)->where('status', 'pending_activation');
-
-        foreach ($orders->orderBy('id')->pluck('id') as $id) {
-            try {
-                self::activate($id);
-            } catch (Throwable) {
-                continue;
-            }
         }
     }
 
@@ -803,7 +815,7 @@ final class Purchase
             $invoice->status = 'cancelled';
         } else {
             Wallet::credit($invoice->user_id, $paid, '账单 #' . $invoice->id . ' 退款至账户余额');
-            self::addLine($invoice, '退款至账户余额', '-' . $paid);
+            $invoice->addLine('退款至账户余额', '-' . $paid);
             $invoice->status = 'refunded_balance';
         }
 
@@ -838,15 +850,12 @@ final class Purchase
         }
     }
 
-    private static function addLine(Invoice $invoice, string $name, string $price): void
+    private static function addOwnDiscount(Invoice $invoice, User $user, Quote $quote): void
     {
-        $content = json_decode($invoice->content, true);
-        $content[] = [
-            'content_id' => count($content),
-            'name' => $name,
-            'price' => $price,
-        ];
-        $invoice->content = json_encode($content, JSON_THROW_ON_ERROR);
+        if (bccomp($quote->own_discount, '0', 2) > 0) {
+            $invoice->addLine('个人折扣 ' . $user->discount . '%', '-' . $quote->own_discount);
+            $invoice->save();
+        }
     }
 
     /**

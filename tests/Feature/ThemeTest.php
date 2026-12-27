@@ -302,6 +302,26 @@ it('says that a renewal drops the traffic that is left', function (string $theme
         ->and($order(0))->toContain('未开启')->not->toContain('作废');
 })->with('themes');
 
+it('offers a refund for an active order and says what came of it', function (string $theme) {
+    $GLOBALS['user'] = themeUser($theme);
+    $GLOBALS['user']->update(['class' => 1, 'class_expire' => date('Y-m-d H:i:s', time() + 365 * 86400), 'transfer_enable' => 500 * 1073741824]);
+    $ids = themeRows($GLOBALS['user']->id);
+    (new Order())->find($ids['order'])->update(['status' => 'activated']);
+    (new Payback())->where('invoice_id', $ids['invoice'])->update(['ref_get' => 100]);
+    $page = '/admin/order/' . $ids['order'];
+    $body = fn (): string => (string) $this->get($page . '/view')->getBody();
+
+    expect($body())->toContain('全退 10.00 元')->toContain('只退没用完的 10.00 元')->toContain('的返利 100.00 元');
+
+    expect(json_decode((string) $this->post($page . '/refund')->getBody(), true)['ret'])->toBe(0);
+
+    $answer = $this->post($page . '/refund', ['part' => 'unused']);
+
+    expect(json_decode((string) $answer->getBody(), true))->toBe(['ret' => 1, 'msg' => '已退 10.00 元到用户余额'])
+        ->and($body())->toContain('已退款')->toContain('已收回 10.00 元')->toContain('还差 90.00 元扣不到')->not->toContain($page . '/refund')
+        ->and((string) $this->get('/user/order/' . $ids['order'] . '/view')->getBody())->toContain('已退款')->not->toContain('自动续费');
+})->with('themes');
+
 it('names no date for an invoice nobody paid', function (string $theme) {
     $GLOBALS['user'] = themeUser($theme);
     $ids = themeRows($GLOBALS['user']->id);

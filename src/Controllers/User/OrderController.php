@@ -12,6 +12,7 @@ use App\Models\UserCoupon;
 use App\Services\Purchase\PlanTime;
 use App\Services\Purchase\PlanValue;
 use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Quote;
 use App\Services\Purchase\Refused;
 use App\Utils\Tools;
 use Exception;
@@ -83,6 +84,7 @@ final class OrderController extends BaseController
                 ->assign('product', $product)
                 ->assign('periods', $periods)
                 ->assign('period', $period)
+                ->assign('quote', Quote::withoutCoupon($this->user->discount, $period->price))
                 ->assign('can_renew', $can_renew)
                 ->assign('days_lost', PlanValue::isEndedBy($this->user, $draft) ? PlanValue::daysLeft($this->user) : 0)
                 ->assign('returned', PlanValue::returnedFor($this->user, $draft))
@@ -111,9 +113,9 @@ final class OrderController extends BaseController
         $ends_at = $running ? Tools::toDateTime(PlanTime::endOf($order)) : '';
         $next_reset = $running && PlanTime::periodOf($this->user)?->id === $order->id ? PlanTime::nextReset($this->user) : null;
         $resets_at = $next_reset === null ? '' : Tools::toDateTime($next_reset);
-        $can_renew = ! in_array($order->status, ['expired', 'cancelled'], true)
+        $can_renew = ! in_array($order->status, ['expired', 'cancelled', 'refunded'], true)
             && (new Product())->find($order->product_id)?->canAutoRenew() === true;
-        $shows_renewal = $order->product_type === 'tabp' && $order->status !== 'cancelled';
+        $shows_renewal = $order->product_type === 'tabp' && ! in_array($order->status, ['cancelled', 'refunded'], true);
         $waits_for_payment = $order->status === 'pending_payment';
 
         $order->product_type_text = $order->productType();

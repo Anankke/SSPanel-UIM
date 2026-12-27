@@ -62,7 +62,7 @@ function raceProduct(int $stock): Product
  */
 function raceRunningPlan(User $user): void
 {
-    $user->update(['class_expire' => Tools::toDateTime(time() + 30 * 86400)]);
+    $user->update(['class' => 1, 'class_expire' => Tools::toDateTime(time() + 30 * 86400)]);
     $order = (new Order())->find(paymentInvoice($user, '10', 'paid_admin')->order_id);
     $order->product_content = '{"time":"30","class":"1","class_time":"30"}';
     $order->status = 'activated';
@@ -226,6 +226,39 @@ it('adds a top-up to the balance once', function () {
 
     expect(raceMoney($user))->toBe(10.0)
         ->and((new Order())->find($invoice->order_id)->status)->toBe('activated');
+});
+
+it('pays an order back once, while the next plan starts', function () {
+    $user = paymentUser('0');
+    raceRunningPlan($user);
+    $plan = (new Order())->where('user_id', $user->id)->sole();
+    $next = (new Order())->find(paymentInvoice($user, '20', 'paid_gateway')->order_id);
+    $next->product_content = $plan->product_content;
+    $next->status = 'pending_activation';
+    $next->save();
+
+    race(array_merge(...array_fill(0, RACERS / 2, [['refund', $user->id, $plan->id], ['cron', $user->id, $next->id]])));
+
+    expect(raceMoney($user))->toBe(10.0)
+        ->and($plan->fresh()->status)->toBe('refunded')
+        ->and($next->fresh()->status)->toBe('activated')
+        ->and((new User())->find($user->id)->class)->toBe(1);
+});
+
+it('pays an order back or renews it', function () {
+    $user = paymentUser('50');
+    raceRunningPlan($user);
+    $product = raceProduct(-1);
+    $product->content = '{"time":"30","class":"1","class_time":"30","bandwidth":"1"}';
+    $product->save();
+    $plan = (new Order())->where('user_id', $user->id)->sole();
+    $plan->update(['product_id' => $product->id, 'auto_renew' => 1, 'update_time' => time() - 30 * 86400 + 60]);
+
+    race(array_merge(...array_fill(0, RACERS / 2, [['refund', $user->id, $plan->id], ['renew', $user->id, 0]])));
+
+    $renewed = (new Order())->where('user_id', $user->id)->where('id', '!=', $plan->id)->pluck('status')->all();
+    expect([$plan->fresh()->status, raceMoney($user), $renewed])
+        ->toBeIn([['refunded', 60.0, []], ['expired', 40.0, ['activated']]]);
 });
 
 it('activates an order once', function () {

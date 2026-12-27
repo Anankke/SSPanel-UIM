@@ -16,7 +16,7 @@ use function time;
 final class PlanTime
 {
     // Longer than two cron runs, so that the plan never ends before it is renewed.
-    private const RENEW_AHEAD = 600;
+    public const RENEW_AHEAD = 600;
 
     /**
      * When the plan of an activated order runs out.
@@ -140,7 +140,7 @@ final class PlanTime
             ->whereIn('order.status', ['activated', 'expired']);
         $due = $orders->where('order.auto_renew', 1)
             ->oldest('order.id')
-            ->get(['order.*', 'user.money'])
+            ->get(['order.*', 'user.money', 'user.discount'])
             ->filter(static fn (Order $order): bool => self::isDue($order));
         $products = Product::query()->findMany($due->pluck('product_id')->unique()->all());
 
@@ -149,7 +149,10 @@ final class PlanTime
 
             return $order->renew_notified === 0
                 || $product?->canAutoRenew() !== true
-                || (float) $order->getAttribute('money') >= (float) self::renewalPeriod($order, $product)->price;
+                || (float) $order->getAttribute('money') >= (float) Quote::withoutCoupon(
+                    (int) $order->getAttribute('discount'),
+                    self::renewalPeriod($order, $product)->price
+                )->price;
         })->pluck('id')->all();
     }
 
