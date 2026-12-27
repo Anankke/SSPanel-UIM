@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Query\Builder;
+use function array_map;
+use function explode;
+use function intval;
 use function json_decode;
 use function property_exists;
 use function strtolower;
@@ -59,6 +62,26 @@ final class UserCoupon extends Model
         $limit = json_decode($this->limit);
 
         return property_exists($limit, 'new_user') && (int) $limit->new_user === 1;
+    }
+
+    /**
+     * 只有这些天数的周期能用，空的不限
+     *
+     * @return list<int>
+     */
+    public function periods(): array
+    {
+        $periods = json_decode($this->limit)->periods ?? '';
+
+        return $periods === '' ? [] : array_map(intval(...), explode(',', $periods));
+    }
+
+    /**
+     * 从什么时候起能用，0 为不限
+     */
+    public function startsAt(): int
+    {
+        return (int) (json_decode($this->limit)->start_time ?? 0);
     }
 
     /**

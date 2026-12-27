@@ -21,6 +21,7 @@
     </div>
 </main>
 
+{$details['create_dialog'][] = ['id' => 'start_time', 'info' => '开始时间（留空则马上能用）', 'type' => 'input']}
 {$details['create_dialog'][] = ['id' => 'expire_time', 'info' => '过期时间（留空则为不限制）', 'type' => 'input']}
 {include file='create_dialog.tpl' title='添加优惠码'}
 
@@ -47,8 +48,10 @@
     const table = $('#data-table').DataTable(tableConfig);
     const reloadTable = () => table.ajax.reload(null, false);
 
-    document.getElementById('expire_time').type = 'datetime-local';
-    setValue('expire_time', '');
+    for (const id of ['start_time', 'expire_time']) {
+        document.getElementById(id).type = 'datetime-local';
+        setValue(id, '');
+    }
 
     document.getElementById('create-button').addEventListener('click', function () {
         const data = {
@@ -56,6 +59,7 @@
             {$field['id']}: document.getElementById('{$field['id']}').value,
             {/foreach}
         };
+        data.start_time = data.start_time && new Date(data.start_time) / 1000;
         data.expire_time = data.expire_time && new Date(data.expire_time) / 1000;
 
         request('POST', '/admin/coupon', data, reloadTable);

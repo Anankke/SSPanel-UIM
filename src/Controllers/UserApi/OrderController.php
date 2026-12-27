@@ -16,6 +16,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function bccomp;
 use function bcsub;
@@ -64,11 +65,17 @@ final class OrderController extends Base
             throw new RequestRefused('优惠码不存在或已过期');
         }
 
+        if ($coupon->startsAt() > time()) {
+            throw new RequestRefused('优惠码还没到开始时间');
+        }
+
         $plan_id = self::input($request, 'plan_id');
+        $name = self::input($request, 'period');
 
         if ($plan_id !== '') {
             $product = self::product($plan_id);
-            Quote::of(self::user($request), $product, $product->periods()[0], $code);
+            $period = $name === '' ? null : Periods::find($product, $name) ?? throw new RequestRefused('优惠码不适用于这个周期');
+            Quote::checkCoupon(self::user($request), $product, $period, $coupon);
         }
 
         $content = json_decode($coupon->content);
@@ -84,8 +91,11 @@ final class OrderController extends Base
             'limit_use' => null,
             'limit_use_with_user' => null,
             'limit_plan_ids' => null,
-            'limit_period' => null,
-            'started_at' => (int) $coupon->create_time,
+            'limit_period' => array_values(array_unique(array_map(
+                static fn (int $days): string => Periods::name($days) ?? 'onetime_price',
+                $coupon->periods()
+            ))) ?: null,
+            'started_at' => $coupon->startsAt() ?: (int) $coupon->create_time,
             'ended_at' => $coupon->expire_time ?: null,
         ]);
     }
@@ -269,7 +279,7 @@ final class OrderController extends Base
         return match ($order->status) {
             'pending_payment' => 0,
             'pending_activation' => 1,
-            'cancelled' => 2,
+            'cancelled', 'refunded' => 2,
             default => 3,
         };
     }
