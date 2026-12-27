@@ -83,9 +83,10 @@ failed(){
         open_site
         echo "The files were replaced by hand, so update.sh cannot roll them back."
         if [[ -n $backup_file ]]; then
-            echo "Restore the database and the configuration first: php xcat Restore $backup_file"
+            echo "Restore the database and the configuration first, and answer y, then N: php xcat Restore $backup_file"
         fi
-        echo "Put the previous release back, then run: ${composer[*]} install --no-dev --optimize-autoloader"
+        echo "Put the previous release back, delete $maintenance if it is there, then run:"
+        echo "${composer[*]} install --no-dev --optimize-autoloader"
     else
         undo
     fi
@@ -95,7 +96,7 @@ undo(){
     echo
     echo "Going back to $(git describe --tags --always "$old_rev") ..."
 
-    if ! go_back; then
+    if ! go_back failed; then
         echo "That did not work. Fix the problem above and run: $run_again rollback"
         echo "The site answers 503 until then."
         return
@@ -115,14 +116,15 @@ undo(){
     open_site
 }
 
-# The code, the dependencies and, if they may have changed, the configuration and the database.
+# The code, the dependencies and, if they may have changed, the configuration and the database. With "failed" what is
+# saved of the present state is deleted some day, see src/Services/UpgradeBackups.php.
 go_back(){
     if [[ $changed != yes || -z $backup_file ]]; then
         put_code "$old_rev"
     elif can_back_up "$old_rev"; then
-        put_code "$old_rev" && php xcat Restore "$backup_file" <<< y
+        put_code "$old_rev" && php xcat Restore "$backup_file" "$@" <<< y
     else
-        php xcat Restore "$backup_file" <<< y && changed=code && note && put_code "$old_rev"
+        php xcat Restore "$backup_file" "$@" <<< y && changed=code && note && put_code "$old_rev"
     fi
 }
 
@@ -317,6 +319,11 @@ note(){
 
 read_note(){
     { read -r SSPANEL_MAINTENANCE; read -r changed; read -r old_rev; read -r backup_file; } < "$maintenance"
+    # php xcat V2board import or Restore has closed the site.
+    if [[ $changed == import || $changed == restore ]] || ! flock -n "$maintenance" true; then
+        tail -n +5 "$maintenance"
+        exit 1
+    fi
     export SSPANEL_MAINTENANCE
 }
 
@@ -360,7 +367,8 @@ wait_until_closed(){
 close_site(){
     if [[ -s $maintenance ]]; then
         read_note
-        if [[ $changed == no ]]; then
+        if [[ $changed == no && ( ! -f $backup_file || $old_rev != $(git rev-parse HEAD) ) ]]; then
+            backup_file=''
             open_site
         fi
     fi
@@ -368,7 +376,6 @@ close_site(){
         echo "Going on with an update that was cut off."
         started=1
     else
-        backup_file=''
         old_rev=''
         if [[ -d .git ]]; then
             old_rev=$(git rev-parse HEAD)
@@ -384,7 +391,7 @@ backup(){
     [[ $skip_backup -eq 1 || -n $backup_file || $changed == yes ]] && return
     step='backup'
     local output
-    output=$(php xcat Backup) || { echo "$output"; return 1; }
+    output=$(php xcat Backup upgrade) || { echo "$output"; return 1; }
     echo "$output"
     backup_file=$(sed -n 's/^备份完成：//p' <<< "$output")
     [[ -n $backup_file ]]
@@ -463,6 +470,7 @@ update(){
         echo "Update completed."
     elif [[ -n $backup_file ]]; then
         echo "$old_rev $backup_file" > "$last_update"
+        php xcat Backup finish "$backup_file" || true
         echo "Update completed. To go back: ./update.sh rollback"
     else
         rm -f "$last_update"
@@ -517,6 +525,10 @@ rollback(){
         # What was cut off may have left other code or half of the dependencies.
         put_code "$newer"
     fi
+    # Here, because the code of before may not know how.
+    if [[ -n $backup_file && -f src/Services/UpgradeBackups.php ]]; then
+        php xcat Backup undone "$backup_file" || true
+    fi
     go_back
     rm -f "$last_update"
     echo "Rollback completed."
@@ -551,6 +563,7 @@ from_xcat(){
             started=1
             if [[ -n $old_rev && -n $backup_file ]]; then
                 echo "$old_rev $backup_file" > "$last_update"
+                php xcat Backup finish "$backup_file" || true
                 echo "To go back: ./update.sh rollback"
             else
                 rm -f "$last_update"
@@ -561,7 +574,7 @@ from_xcat(){
             if [[ $1 == undo && -n $old_rev ]]; then
                 find_composer
                 undo
-            elif php xcat Restore "$backup_file" <<< y; then
+            elif php xcat Restore "$backup_file" failed <<< y; then
                 open_site
                 echo "Configuration and database are what they were before."
             else
@@ -587,6 +600,12 @@ command=${1:-latest}
 if [[ ! $command =~ ^(latest|master|release|rollback|release-nogit|from-xcat)$ ]]; then
     usage
     exit 1
+fi
+
+if [[ $command == from-xcat && ${2:-} == give-back ]]; then
+    # The update.sh of 26.4.0 has the lock. It writes this file after that, which leaves the owner as it is.
+    [[ ! -d storage/backups || ! -d .git ]] || touch "$last_update"
+    exit
 fi
 
 lock

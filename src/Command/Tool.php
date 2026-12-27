@@ -12,7 +12,10 @@ use App\Services\AppProfile;
 use App\Services\Entitlement;
 use App\Services\GeoIP2;
 use App\Services\Health;
+use App\Services\ImageUpgrade;
 use App\Services\LegacyConfigFile;
+use App\Services\LegacyUpgrade;
+use App\Services\Node\PushNotice;
 use App\Services\ThemedSmarty;
 use App\Utils\Hash;
 use App\Utils\Tools;
@@ -20,15 +23,22 @@ use Exception;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
 use function array_pop;
+use function chmod;
 use function count;
 use function date;
 use function fgets;
+use function fileowner;
+use function fileperms;
 use function fwrite;
 use function implode;
 use function in_array;
+use function is_executable;
+use function is_file;
 use function method_exists;
+use function posix_geteuid;
 use function strtolower;
 use function trim;
+use const BASE_PATH;
 use const PHP_EOL;
 use const STDIN;
 use const STDOUT;
@@ -139,7 +149,7 @@ EOL;
         $db_settings = Config::all();
 
         foreach ($db_settings as $db_setting) {
-            if (! in_array($db_setting->item, $config)) {
+            if (! in_array($db_setting->item, [...$config, ImageUpgrade::MARK])) {
                 $db_setting->delete();
                 $del_counter += 1;
             }
@@ -160,10 +170,13 @@ EOL;
         }
 
         Health::deployed();
+        self::makeUpdateScriptExecutable();
 
         if ($ignored !== []) {
             echo '.config.php 里的 ' . implode('、', $ignored) . ' 已不起作用，请到后台「设置 → 站点」修改' . PHP_EOL;
         }
+
+        LegacyUpgrade::giveBack();
     }
 
     public function resetNodePassword(): void
@@ -181,6 +194,7 @@ EOL;
     public function resetNodeBandwidth(): void
     {
         Node::query()->update(['node_bandwidth' => 0]);
+        PushNotice::due();
 
         echo '已重置所有节点流量' . PHP_EOL;
     }
@@ -443,6 +457,18 @@ EOL;
 
         if ($missed !== []) {
             echo '订阅模板：' . implode('、', $missed) . ' 的默认模板这次有更新，你用的是自己的，没有跟着变，' . $where . PHP_EOL;
+        }
+    }
+
+    /**
+     * The installation guide used to take that away.
+     */
+    private static function makeUpdateScriptExecutable(): void
+    {
+        $script = BASE_PATH . '/update.sh';
+
+        if (is_file($script) && ! is_executable($script) && in_array(posix_geteuid(), [0, fileowner($script)], true)) {
+            chmod($script, (int) fileperms($script) | 0111);
         }
     }
 }

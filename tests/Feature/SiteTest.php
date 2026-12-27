@@ -173,6 +173,17 @@ it('imports the settings of the site with its own', function () {
         ->and($config('site_setting')->exists())->toBeFalse();
 });
 
+it('makes update.sh executable again', function () {
+    $this->site = new Site([]);
+    $script = $this->site->path . '/update.sh';
+    file_put_contents($script, '');
+    chmod($script, 0644);
+    $this->site->install();
+    clearstatcache();
+
+    expect(decoct(fileperms($script) & 0777))->toBe('755');
+});
+
 it('lets local/extension.php judge a registration', function () {
     $this->site = new Site(['local/extension.php']);
     $this->site->install();

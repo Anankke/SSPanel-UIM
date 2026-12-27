@@ -15,6 +15,7 @@ use function in_array;
 use function preg_match;
 use function preg_match_all;
 use function preg_quote;
+use function str_contains;
 use function str_replace;
 use function substr;
 use const BASE_PATH;
@@ -28,6 +29,12 @@ END;
 
     public function boot(): void
     {
+        if (str_contains((string) file_get_contents(BASE_PATH . '/config/.config.php'), '/docker/config.php')) {
+            echo '.config.php 里只有这个站自己的设置，其余的跟着 Docker 镜像更新，没有要合并的。' . PHP_EOL;
+
+            return;
+        }
+
         LegacyUpgrade::begin();
 
         // 迁移配置

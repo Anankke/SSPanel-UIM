@@ -14,6 +14,7 @@ use function getenv;
 use function is_dir;
 use function is_file;
 use function passthru;
+use function posix_geteuid;
 use function register_shutdown_function;
 use function str_contains;
 use const BASE_PATH;
@@ -74,6 +75,16 @@ final class LegacyUpgrade
         self::updateScript('done');
     }
 
+    /**
+     * The update.sh of 26.4.0 leaves what root has written to root. For the last command that it runs.
+     */
+    public static function giveBack(): void
+    {
+        if (posix_geteuid() === 0 && self::calledByUpdateScript()) {
+            self::updateScript('give-back');
+        }
+    }
+
     public static function calledByUpdateScript(): bool
     {
         $parent = explode(' ', (string) file_get_contents('/proc/self/stat'))[3];
@@ -102,6 +113,8 @@ final class LegacyUpgrade
             return;
         }
 
+        // Restore waits for it.
+        ProcessLock::releaseAll();
         self::updateScript(self::wayBack());
         clearstatcache();
 
