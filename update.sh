@@ -30,93 +30,176 @@ step=''
 started=0
 old_rev=''
 config_merged=0
-migrating=0
-migrated=0
 answered=0
 closed=0
+# no, code: only the code and the dependencies, yes: the database and the configuration as well
 changed=no
 tmp_dir=''
 composer=()
 skip_backup=0
 backup_file=''
+code_goes_back=0
+run_again=./update.sh
 
-# Runs on every exit. Before the checkout changes nothing needs undoing. After it the code, vendor, the configuration
-# and, once the migration has begun, the database go back to what they were. Only an import of the settings that fails
-# is finished forward: the new version works without it.
 on_exit(){
     local status=$?
     trap '' INT TERM
     set +e
     [[ -n $tmp_dir ]] && rm -rf "$tmp_dir"
 
-    if [[ $status -eq 0 ]]; then
-        [[ $closed -eq 1 ]] && open_site
-        return
-    fi
-
-    echo
-    echo "Error: update failed at step: $step (exit code $status)."
-
-    if [[ $started -eq 0 ]]; then
-        [[ $closed -eq 1 ]] && rm -f "$maintenance"
-        echo "Nothing has been changed. Fix the problem above and run update.sh again."
-        [[ $step == backup ]] && echo "To update without a backup, add --no-backup."
-    elif [[ $step == 'going back' ]]; then
-        echo "Fix the problem above and run ./update.sh rollback again. The site answers 503 until then."
-    elif [[ $step == 'importing settings' ]]; then
+    if [[ $status -ne 0 ]]; then
+        failed "$status"
+    elif [[ $closed -eq 1 ]]; then
         open_site
-        echo "Code, dependencies, .config.php and the database are already on the new version."
-        echo "Fix the problem above, then finish the update with: php xcat Tool importSetting"
-    elif [[ -z $old_rev ]]; then
-        rm -f "$maintenance"
-        echo "The files were replaced by hand, so update.sh cannot roll them back. Put the previous"
-        echo "release back, then run: ${composer[*]} install --no-dev --optimize-autoloader"
-        [[ -n $backup_file ]] && echo "and restore the database and the configuration with: php xcat Restore $backup_file"
-    else
-        undo "$status"
     fi
+    give_back
     exit "$status"
 }
 trap on_exit EXIT
+
+# Before the checkout changes nothing needs undoing. After it the code, vendor and, once they may have changed, the
+# configuration and the database go back to what they were.
+failed(){
+    local failed_at=$step
+    echo
+    echo "Error: update failed at step: $step (exit code $1)."
+
+    if [[ $started -eq 0 ]]; then
+        if [[ $code_goes_back -eq 1 && -n $old_rev ]]; then
+            # The other update.sh does it again and then finds nothing to write, so that no file is left to root.
+            find_composer && put_code "$old_rev"
+        fi
+        [[ $closed -eq 1 ]] && open_site
+        if [[ $command == from-xcat ]]; then
+            echo "Nothing has been changed in the database. Fix the problem above and run the same command again."
+            [[ $failed_at == backup ]] && echo "Or, without a backup: $run_again --no-backup"
+        else
+            echo "Nothing has been changed. Fix the problem above and run update.sh again."
+            [[ $step == backup ]] && echo "To update without a backup, add --no-backup."
+        fi
+    elif [[ $step == 'going back' ]]; then
+        echo "Fix the problem above and run ./update.sh rollback again. The site answers 503 until then."
+    elif [[ -z $old_rev ]]; then
+        open_site
+        echo "The files were replaced by hand, so update.sh cannot roll them back."
+        if [[ -n $backup_file ]]; then
+            echo "Restore the database and the configuration first: php xcat Restore $backup_file"
+        fi
+        echo "Put the previous release back, then run: ${composer[*]} install --no-dev --optimize-autoloader"
+    else
+        undo
+    fi
+}
 
 undo(){
     echo
     echo "Going back to $(git describe --tags --always "$old_rev") ..."
 
-    if ! put_code "$old_rev"; then
-        echo "That did not work. Fix the problem above and run: ./update.sh rollback"
+    if ! go_back; then
+        echo "That did not work. Fix the problem above and run: $run_again rollback"
         echo "The site answers 503 until then."
         return
     fi
 
-    # Migration exits with 2 or 3 if it has not changed anything.
-    if [[ $migrating -eq 0 || ( $migrated -eq 0 && ( $1 -eq 2 || $1 -eq 3 ) ) ]]; then
+    if [[ $changed == yes && -z $backup_file ]]; then
         if [[ $config_merged -eq 1 ]]; then
             cp config/.config.php.bak config/.config.php
         fi
-        open_site
-        echo "Code, dependencies and .config.php are what they were. The database has not been changed."
-    elif [[ -z $backup_file ]]; then
-        if [[ $config_merged -eq 1 ]]; then
-            cp config/.config.php.bak config/.config.php
-        fi
-        open_site
         echo "Code and dependencies are what they were. There is no backup to restore, so what the migration did"
         echo "stays in the database. Fix the cause and run update.sh again: it goes on with the migration that"
         echo "failed, which starts again from its first statement."
-    elif php xcat Restore "$backup_file" <<< y; then
-        open_site
-        echo "Code, dependencies, configuration and database are what they were before the update."
     else
-        echo "The database could not be restored. Fix the problem above and run: ./update.sh rollback"
-        echo "The site answers 503 until then."
+        echo "Code, dependencies, configuration and database are what they were before the update."
+        echo "Fix the problem above and run the same command again. If the update had been cut off before, just run it again."
+    fi
+    open_site
+}
+
+# The code, the dependencies and, if they may have changed, the configuration and the database.
+go_back(){
+    if [[ $changed != yes || -z $backup_file ]]; then
+        put_code "$old_rev"
+    elif can_back_up "$old_rev"; then
+        put_code "$old_rev" && php xcat Restore "$backup_file" <<< y
+    else
+        php xcat Restore "$backup_file" <<< y && changed=code && note && put_code "$old_rev"
     fi
 }
 
 put_code(){
-    git reset --hard "$1" &&
-        rm -rf storage/framework/smarty/compile/* &&
+    local kept=''
+    if is_old "$1"; then
+        kept=$(mktemp -d)
+        cp public/index.php xcat update.sh "$kept"
+    fi
+    git reset --hard "$1" || return
+    if [[ -n $kept ]]; then
+        # Until open_site, so that the site stays closed and ./update.sh rollback can be run again.
+        cat "$kept/index.php" > public/index.php
+        cat "$kept/xcat" > xcat
+        cat "$kept/update.sh" > update.sh
+        rm -rf "$kept"
+    fi
+    rm -rf storage/framework/smarty/compile/* &&
         "${composer[@]}" install --no-dev --optimize-autoloader
+}
+
+# Releases up to 26.3 do not, and have neither Backup nor Restore.
+looks_at_maintenance(){
+    git cat-file -e "$1:src/Command/Restore.php" 2> /dev/null
+}
+
+is_old(){
+    ! looks_at_maintenance "$1"
+}
+
+# The revision that was here last and that this holds for
+last_rev(){
+    local rev
+    for rev in $(git reflog -n 50 --format=%H); do
+        if "$1" "$rev"; then
+            echo "$rev"
+            return
+        fi
+    done
+}
+
+can_back_up(){
+    looks_at_maintenance "$1" || return
+    # shellcheck disable=SC2016
+    [[ $(php -r 'require "config/.config.php"; echo $_ENV["db_driver"] ?? "";') != sqlsrv ]] ||
+        git cat-file -e "$1:src/Services/SqlServerBackup.php" 2> /dev/null
+}
+
+# What root has written goes to the owner of the directory that it is in. An upgrade does not write what is left out.
+give_back(){
+    [[ $(id -u) -eq 0 ]] || return 0
+    # shellcheck disable=SC2016
+    php -r '
+        $left_out = ["./config/.config.php", "./config/appprofile.php", "./config/surge.conf", "./config/surfboard.conf",
+            "./local", "./public/local"];
+        $walk = function (string $directory, int $user, int $group) use (&$walk, $left_out): void {
+            foreach (array_diff(scandir($directory) ?: [], [".", ".."]) as $name) {
+                $path = $directory . "/" . $name;
+                if (in_array($path, $left_out) || ! $file = lstat($path)) {
+                    continue;
+                }
+                if ($file["uid"] === 0 && $user !== 0) {
+                    lchown($path, $file["uid"] = $user);
+                    lchgrp($path, $file["gid"] = $group);
+                }
+                if (is_dir($path) && ! is_link($path)) {
+                    $walk($path, $file["uid"], $file["gid"]);
+                }
+            }
+        };
+        $walk(".", fileowner("."), filegroup("."));
+    '
+    if [[ -d .git ]]; then
+        # Or git writes all of these files again, as root, the next time.
+        git update-index -q --refresh > /dev/null
+        chown --reference=.git .git/index
+    fi
 }
 
 # Composer evaluates the target's own composer.json and composer.lock against the
@@ -146,7 +229,7 @@ lock(){
     fi
 }
 
-preflight(){
+find_composer(){
     step='checking composer'
     # Cron starts with a shorter PATH.
     PATH=$PATH:/usr/local/bin
@@ -159,6 +242,10 @@ preflight(){
         echo "Install Composer as described in the installation guide."
         return 1
     fi
+}
+
+preflight(){
+    find_composer
     check_platform "${1:-}"
     step='checking permissions'
     local path
@@ -174,9 +261,10 @@ preflight(){
     fi
 }
 
-# Whether the panel answers at the address of the site. Asked on this host, so that no CDN is in between.
-answers(){
-    local url host port=443
+# What the site says to a request with the key. Asked on this host, so that no CDN is in between.
+ask(){
+    local url host port=443 path=$1
+    shift
     # shellcheck disable=SC2016
     url=$(php -r 'require "config/.config.php"; echo $_ENV["baseUrl"];')
     host=${url#*://}
@@ -185,12 +273,37 @@ answers(){
         port=${host##*:}
         host=${host%:*}
     fi
-    [[ $(curl -ks --max-time 20 --resolve "$host:$port:127.0.0.1" -H "X-Maintenance: ${SSPANEL_MAINTENANCE:-}" "$url/healthz") == '{"status":'* ]]
+    curl -ks --max-time 20 --resolve "$host:$port:127.0.0.1" -H "X-Maintenance: ${SSPANEL_MAINTENANCE:-}" "$@" "$url$path"
 }
 
-# Asked with the key, index.php also empties the opcache of PHP-FPM.
+answers(){
+    [[ $(ask /healthz) == '{"status":'* ]]
+}
+
+# 000 if nothing can be asked here
+status_of(){
+    ask "$1" -o /dev/null -w '%{http_code}' || true
+}
+
+reload_php(){
+    [[ $(id -u) -eq 0 ]] || return
+    local process reloaded=1
+    for process in /proc/[0-9]*; do
+        if grep -aqs '^php-fpm: master process' "$process/cmdline"; then
+            kill -USR2 "${process#/proc/}" && reloaded=0
+        fi
+    done
+    return $reloaded
+}
+
 open_site(){
-    answers || true
+    if [[ -d .git ]] && is_old HEAD; then
+        git checkout -q -- public/index.php xcat update.sh
+    fi
+    # Asked with the key, index.php also empties the opcache of PHP-FPM.
+    if [[ $(status_of /healthz) == 000 ]]; then
+        reload_php || true
+    fi
     rm -f "$maintenance"
 }
 
@@ -203,7 +316,8 @@ note(){
 }
 
 read_note(){
-    { read -r; read -r changed; read -r old_rev; read -r backup_file; } < "$maintenance"
+    { read -r SSPANEL_MAINTENANCE; read -r changed; read -r old_rev; read -r backup_file; } < "$maintenance"
+    export SSPANEL_MAINTENANCE
 }
 
 lock_site(){
@@ -212,31 +326,62 @@ lock_site(){
     export SSPANEL_MAINTENANCE
     closed=1
     note
+    if [[ -n ${1:-} ]] && is_old HEAD && looks_at_maintenance "$1"; then
+        git show "$1:public/index.php" > public/index.php
+        git show "$1:xcat" > xcat
+    fi
+    if [[ -z $old_rev ]] || is_old "$old_rev"; then
+        wait_until_closed
+    fi
+}
+
+# With opcache.validate_timestamps=0 PHP-FPM goes on with the index.php of before, which does not look at $maintenance.
+wait_until_closed(){
+    local status try
+    for try in 1 2 3 4 5 6 7 8; do
+        status=$(SSPANEL_MAINTENANCE='' status_of /auth/login)
+        [[ $status == 503 ]] && return
+        if [[ $status == 000 || $try -eq 4 ]]; then
+            reload_php || break
+        fi
+        [[ $status == 000 ]] && break
+        sleep 1
+    done
+    [[ $status == 000 ]] && return
+    if [[ $(id -u) -eq 0 ]]; then
+        echo "The site is still open, because PHP goes on with the files it has in memory. Restart it, then run this again."
+    else
+        echo "The site is still open, because PHP-FPM goes on with the files it has in memory (opcache.validate_timestamps=0)."
+        echo "Only root can have it take the new ones. Run this again as root; the files stay those of their owner."
+    fi
+    return 1
 }
 
 close_site(){
     if [[ -s $maintenance ]]; then
         read_note
+        if [[ $changed == no ]]; then
+            open_site
+        fi
     fi
-    if [[ $changed == yes ]]; then
+    if [[ $changed != no ]]; then
         echo "Going on with an update that was cut off."
         started=1
-        migrating=1
-        migrated=1
     else
         backup_file=''
+        old_rev=''
         if [[ -d .git ]]; then
             old_rev=$(git rev-parse HEAD)
         fi
-        if answers; then
+        if answers || { [[ -n $old_rev ]] && is_old HEAD && [[ $(status_of /auth/login) == 200 ]]; }; then
             answered=1
         fi
     fi
-    lock_site
+    lock_site "${1:-}"
 }
 
 backup(){
-    [[ $skip_backup -eq 1 || -n $backup_file ]] && return
+    [[ $skip_backup -eq 1 || -n $backup_file || $changed == yes ]] && return
     step='backup'
     local output
     output=$(php xcat Backup) || { echo "$output"; return 1; }
@@ -246,9 +391,21 @@ backup(){
     note
 }
 
+# Before anything is changed: the code that can make the backup only comes with the new version.
+check_backup_tool(){
+    step='looking for mariadb-dump'
+    if [[ $skip_backup -eq 0 ]] && is_old HEAD && ! command -v mariadb-dump mysqldump > /dev/null; then
+        echo "Neither mariadb-dump nor mysqldump was found, and without them there is no backup. Install mariadb-client on"
+        echo "Debian or Ubuntu, mariadb on CentOS, RHEL or Fedora. To update without a backup, add --no-backup."
+        return 1
+    fi
+}
+
 checkout(){
     started=1
-    changed=yes
+    if [[ $changed == no ]]; then
+        changed=code
+    fi
     note
     step='checkout'
     git reset --hard "$1"
@@ -260,14 +417,14 @@ upgrade(){
     rm -rf storage/framework/smarty/compile/*
     step='composer install'
     "${composer[@]}" install --no-dev --optimize-autoloader
+    backup
     step='updating .config.php'
+    changed=yes
+    note
     php xcat Update
     config_merged=1
     step='migration'
-    migrating=1
-    # Exit codes of Migration (0 done, 1 failed, 2 and 3 nothing changed) are in its help (php xcat).
     php xcat Migration "$1"
-    migrated=1
     step='importing settings'
     php xcat Tool importSetting
 }
@@ -275,7 +432,7 @@ upgrade(){
 check(){
     if [[ $answered -eq 0 ]]; then
         echo "The site could not be asked for /healthz from this host before the update, so it was not checked after it."
-        echo "If your php.ini has opcache.validate_timestamps=0, restart PHP-FPM."
+        [[ $(id -u) -eq 0 ]] || echo "If your php.ini has opcache.validate_timestamps=0, restart PHP-FPM."
         return
     fi
     step='checking the site'
@@ -293,13 +450,18 @@ check(){
 }
 
 update(){
+    check_backup_tool
     preflight "$1"
-    close_site
-    backup
+    close_site "$1"
+    if [[ $changed == no ]] && can_back_up HEAD; then
+        backup
+    fi
     checkout "$1"
     upgrade "$2"
     check
-    if [[ -n $backup_file ]]; then
+    if [[ $old_rev == "$1" ]]; then
+        echo "Update completed."
+    elif [[ -n $backup_file ]]; then
         echo "$old_rev $backup_file" > "$last_update"
         echo "Update completed. To go back: ./update.sh rollback"
     else
@@ -310,23 +472,35 @@ update(){
 
 rollback(){
     step='looking for the last upgrade'
-    local answer
+    local answer newer=HEAD cut_off=0
     if [[ -s $maintenance ]]; then
         read_note
+        cut_off=1
         if [[ $changed == no ]]; then
-            rm -f "$maintenance"
+            open_site
             echo "The update that was cut off had not changed anything yet. The site is open again."
             exit 0
         fi
     elif [[ -s $last_update ]]; then
         read -r old_rev backup_file < "$last_update"
+        changed=yes
     fi
     if [[ -z $old_rev ]]; then
         echo "There is no upgrade to go back from, or it was done without a backup or without git."
         return 1
     fi
+    if [[ $changed != yes ]]; then
+        backup_file=''
+    fi
     if [[ -n $backup_file && ! -f $backup_file ]]; then
         echo "$backup_file is gone."
+        return 1
+    fi
+    if is_old HEAD; then
+        newer=$(last_rev can_back_up)
+    fi
+    if [[ -z $newer ]]; then
+        echo "The files here are those of an earlier release, which cannot go back. Run ./update.sh first."
         return 1
     fi
     echo "Going back to $(git describe --tags --always "$old_rev")."
@@ -336,20 +510,66 @@ rollback(){
     read -r -p 'Continue? (y/N) ' answer
     [[ $answer == y ]] || exit 0
     preflight "$old_rev"
-    changed=yes
-    lock_site
+    lock_site "$newer"
     started=1
     step='going back'
-    # Up to 26.3 there was no xcat Restore, so there the backup goes in before the code changes.
-    if [[ -n $backup_file ]] && ! git cat-file -e "$old_rev:src/Command/Restore.php" 2> /dev/null; then
-        php xcat Restore "$backup_file" <<< y
-        put_code "$old_rev"
-    else
-        put_code "$old_rev"
-        [[ -z $backup_file ]] || php xcat Restore "$backup_file" <<< y
+    if [[ $cut_off -eq 1 && -n $backup_file ]] && ! can_back_up "$old_rev"; then
+        # What was cut off may have left other code or half of the dependencies.
+        put_code "$newer"
     fi
+    go_back
     rm -f "$last_update"
     echo "Rollback completed."
+}
+
+# What xcat Update and xcat Migration need when the update.sh of a release up to 26.3 runs them, or somebody by hand.
+from_xcat(){
+    # The update.sh that runs xcat puts the old files back, itself included.
+    run_again="git checkout $(git describe --tags --always HEAD) -- update.sh && ./update.sh"
+    if [[ -s $maintenance ]]; then
+        read_note
+    fi
+    case $1 in
+        close)
+            if [[ $changed == yes ]]; then
+                return
+            fi
+            if [[ -z $old_rev ]]; then
+                old_rev=$(last_rev is_old)
+            fi
+            if [[ ${2:-} == undo ]]; then
+                code_goes_back=1
+            fi
+            lock_site
+            backup
+            changed=yes
+            note
+            closed=0
+            ;;
+        done)
+            closed=1
+            started=1
+            if [[ -n $old_rev && -n $backup_file ]]; then
+                echo "$old_rev $backup_file" > "$last_update"
+                echo "To go back: ./update.sh rollback"
+            else
+                rm -f "$last_update"
+                echo "Which release was here before is not known, so ./update.sh rollback cannot go back to it."
+            fi
+            ;;
+        undo | restore)
+            if [[ $1 == undo && -n $old_rev ]]; then
+                find_composer
+                undo
+            elif php xcat Restore "$backup_file" <<< y; then
+                open_site
+                echo "Configuration and database are what they were before."
+            else
+                echo "Fix the problem above, run: php xcat Restore $backup_file"
+                echo "and then delete $maintenance. The site answers 503 until then."
+            fi
+            ;;
+    esac
 }
 
 args=()
@@ -362,18 +582,24 @@ for arg in "$@"; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-if [[ ! ${1:-latest} =~ ^(latest|master|release|rollback|release-nogit)$ ]]; then
+command=${1:-latest}
+
+if [[ ! $command =~ ^(latest|master|release|rollback|release-nogit|from-xcat)$ ]]; then
     usage
     exit 1
 fi
 
 lock
 
-case ${1:-latest} in
+case $command in
     latest)
         step='looking for the latest release'
         git fetch --tags origin
-        version=$(git ls-remote --tags --refs origin | sed -nE 's|.*refs/tags/([0-9]+\.[0-9]+\.[0-9]+)$|\1|p' | sort -V | tail -n 1)
+        version=$(git ls-remote --tags --refs origin | sed -nE 's|.*refs/tags/([0-9]{2}\.[0-9]+\.[0-9]+)$|\1|p' | sort -V | tail -n 1)
+        if [[ -z $version ]]; then
+            echo "No release tag like 26.4.0 was found on origin."
+            exit 1
+        fi
         target=$(git rev-parse --verify "refs/tags/$version^{commit}")
         if [[ ! -s $maintenance ]] && git merge-base --is-ancestor "$target" HEAD; then
             echo "The latest release is $version, which is installed already."
@@ -408,11 +634,13 @@ case ${1:-latest} in
     release-nogit)
         preflight
         close_site
-        backup
-        changed=yes
+        changed=code
         note
         upgrade latest
         check
         echo "Update completed."
+        ;;
+    from-xcat)
+        from_xcat "$2" "${3:-}"
         ;;
 esac

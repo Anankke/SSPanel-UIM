@@ -142,6 +142,63 @@ it('builds a new database once', function () {
         ]);
 });
 
+describe('the keys of .config.php', function () {
+    beforeEach(function () {
+        unlink($this->root . '/config');
+        mkdir($this->root . '/config');
+        symlink(BASE_PATH . '/config/settings.json', $this->root . '/config/settings.json');
+        $this->config = $this->root . '/config/.config.php';
+        $this->write = fn (string $keys): int|false => file_put_contents(
+            $this->config,
+            '<?php $_ENV = ' . var_export($_ENV, true) . ';' . PHP_EOL . $keys
+        );
+        $this->read = function (): array {
+            preg_match_all('/^\$_ENV\[\'(\w+)\'\] = \'(.*)\'; \/\/ kept$/m', file_get_contents($this->config), $matches);
+
+            return array_combine($matches[1], $matches[2]);
+        };
+    });
+
+    it('are random in a new site, and stay as they are from then on', function () {
+        ($this->write)("\$_ENV['key'] = 'ChangeMe'; // kept\n\$_ENV['muKey'] = 'ChangeMe'; // kept\n");
+        [$code, $output] = migrate('', 'new');
+        $keys = ($this->read)();
+        migrate('_new', 'new');
+
+        expect($code)->toBe(Migration::EXIT_OK)
+            ->and(array_keys($keys))->toBe(['key', 'muKey'])
+            ->and($keys['key'])->toMatch('/^[0-9a-f]{64}$/')->not->toBe($keys['muKey'])
+            ->and($keys['muKey'])->toMatch('/^[0-9a-f]{64}$/')
+            ->and($output)->not->toContain($keys['key'])->not->toContain($keys['muKey'])
+            ->and(($this->read)())->toBe($keys);
+    });
+
+    it('stay as they are where they were set, and in a site that is in use', function () {
+        ($this->write)("\$_ENV['key'] = 'mine'; // kept\n\$_ENV['muKey'] = 'ChangeMe'; // kept\n");
+        migrate('', 'new');
+        $keys = ($this->read)();
+        ($this->write)("\$_ENV['key'] = 'ChangeMe'; // kept\n\$_ENV['muKey'] = 'ChangeMe'; // kept\n");
+        [$new] = migrate('', 'new');
+        [$latest] = migrate('', 'latest');
+
+        expect($keys['key'])->toBe('mine')
+            ->and($keys['muKey'])->toMatch('/^[0-9a-f]{64}$/')
+            ->and([$new, $latest])->toBe([Migration::EXIT_USAGE, Migration::EXIT_OK])
+            ->and(($this->read)())->toBe(['key' => 'ChangeMe', 'muKey' => 'ChangeMe']);
+    });
+
+    it('stop the installation when they cannot be written', function () {
+        ($this->write)("\$_ENV['key'] = 'Change' . 'Me';\n");
+        $before = file_get_contents($this->config);
+        [$code, $output] = migrate('', 'new');
+
+        expect($output)->toContain('config/.config.php still says ChangeMe for key')
+            ->and($code)->toBe(Migration::EXIT_USAGE)
+            ->and(file_get_contents($this->config))->toBe($before)
+            ->and(migrationStructure(migrationLab()))->toBe([]);
+    });
+});
+
 it('gives every table the columns and indexes of the baseline', function () {
     expect(migrate('', 'new')[0])->toBe(Migration::EXIT_OK);
     $lab = migrationLab();
@@ -160,6 +217,11 @@ it('gives every table the columns and indexes of the baseline', function () {
             if (in_array($command->name, ['index', 'unique'], true)) {
                 $indexes[$command->index] = [$command->columns, $command->name === 'unique'];
             }
+        }
+
+        if ($name === 'node_credential') {
+            unset($indexes['node_credential_verifier_unique']);
+            $indexes['node_credential_verifier_node_id_unique'] = [['verifier', 'node_id'], true];
         }
 
         ksort($nullable);
@@ -211,6 +273,33 @@ it('waits for no other migration, and takes over from one that was killed', func
 
     expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK)
         ->and(migrationLab()->table('migration_locks')->count())->toBe(0);
+});
+
+it('lets the users of the default theme follow it', function () {
+    unlink($this->root . '/db');
+    mkdir($this->root . '/db/migrations', recursive: true);
+    $files = (new Migrations())->files();
+    $last = array_find($files, static fn (string $path, string $name): bool => str_ends_with($name, '_let_users_follow_the_theme'));
+
+    foreach (array_diff($files, [$last]) as $path) {
+        symlink($path, $this->root . '/db/migrations/' . basename($path));
+    }
+
+    expect(migrate('', 'new')[0])->toBe(Migration::EXIT_OK);
+    $lab = migrationLab();
+    $lab->table('config')->insert(['item' => 'theme', 'value' => 'material', 'class' => 'site', 'type' => 'string']);
+
+    foreach (['material', 'tabler'] as $theme) {
+        $lab->table('user')->insert([
+            'email' => $theme, 'pass' => '', 'passwd' => $theme, 'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(), 'api_token' => $theme,
+            'port' => 1, 'remark' => '', 'banned_reason' => '', 'theme' => $theme,
+        ]);
+    }
+
+    symlink($last, $this->root . '/db/migrations/' . basename($last));
+
+    expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK)
+        ->and($lab->table('user')->orderBy('email')->pluck('theme', 'email')->all())->toBe(['material' => '', 'tabler' => 'tabler']);
 });
 
 it('tells bans by the audit from the others', function () {
@@ -317,6 +406,11 @@ describe('a database of an earlier release', function () {
     });
 
     it('gets the tables of a new one', function () {
+        // As left by an upgrade that unpacks the new release over the old one.
+        unlink($this->root . '/db');
+        mkdir($this->root . '/db');
+        exec('cp -R ' . escapeshellarg(BASE_PATH . '/db/migrations') . ' ' . escapeshellarg($this->root . '/db/'));
+        touch($this->root . '/db/migrations/2025073100-refactor_mfa.php');
         legacyMigrationLab();
 
         [$code, $output] = migrate('', 'latest');
@@ -328,6 +422,26 @@ describe('a database of an earlier release', function () {
             ->and(migrationLab()->table(Migrations::TABLE)->orderBy('id')->pluck('migration')->all())->toBe(migrationNames())
             ->and(migrationLab()->table('config')->pluck('value', 'item')->all())->toBe(['appName' => 'kept'])
             ->and(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK);
+    });
+
+    it('has update.sh close the site first, and put everything back when it fails', function () {
+        mkdir($this->root . '/.git');
+        file_put_contents($this->root . '/update.sh', 'echo "$2" >> "$(dirname "$0")/calls"');
+        $calls = fn (): string => file_get_contents($this->root . '/calls');
+        $lab = legacyMigrationLab();
+        $lab->getSchemaBuilder()->table('user', static fn (Blueprint $table) => $table->string('locale', 64)->change());
+        $lab->table('user')->insert(
+            ['email' => 'a@example.com', 'pass' => '', 'passwd' => '', 'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(), 'port' => 1,
+                'locale' => str_repeat('l', 40)]
+        );
+
+        expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_USAGE)->and($calls())->toBe("close\nrestore\n");
+
+        $lab->table('user')->update(['locale' => 'zh-CN']);
+
+        expect(migrate('', '2025073100')[0])->toBe(Migration::EXIT_OK)
+            ->and((new Migrations())->version())->toBe((int) migrationLab()->table(Migrations::TABLE)->max('migration'))
+            ->and($calls())->toBe("close\nrestore\nclose\ndone\n");
     });
 
     it('keeps its rows', function () {

@@ -10,12 +10,15 @@ use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Filesystem\Filesystem;
 use LogicException;
 use function array_diff_key;
+use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_keys;
 use function array_map;
 use function in_array;
 use function max;
+use function preg_match;
+use const ARRAY_FILTER_USE_KEY;
 use const BASE_PATH;
 
 /**
@@ -45,7 +48,12 @@ final class Migrations
      */
     public function files(): array
     {
-        return $this->migrator->getMigrationFiles(BASE_PATH . '/db/migrations');
+        // Those of 26.3, YYYYMMDDNN-name, are still there when somebody unpacked this release over it.
+        return array_filter(
+            $this->migrator->getMigrationFiles(BASE_PATH . '/db/migrations'),
+            static fn (string $name): bool => preg_match('/^\d+_/', $name) === 1,
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     /**
