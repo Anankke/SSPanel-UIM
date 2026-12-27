@@ -54,4 +54,6 @@ it('saves the Mailkube settings from the email settings page', function () {
     foreach ($changes as $item => $value) {
         expect(Config::obtain($item))->toBe($value);
     }
+
+    expect((int) Config::obtain('mail_settings_changed_at'))->toEqualWithDelta(time(), 5);
 });

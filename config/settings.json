@@ -1755,6 +1755,15 @@
         "mark": "发信从什么时候起一直失败"
     },
     {
+        "item": "mail_settings_changed_at",
+        "value": "0",
+        "class": "health",
+        "is_public": 0,
+        "type": "int",
+        "default": "0",
+        "mark": "上次保存发信设置的时间"
+    },
+    {
         "item": "last_mail_alert_time",
         "value": "0",
         "class": "health",
@@ -2473,5 +2482,14 @@
         "type": "string",
         "default": "",
         "mark": "从旧站搬来的订阅路径，令牌在路径里的写 {token}"
+    },
+    {
+        "item": "v2board_import",
+        "value": "[]",
+        "class": "import",
+        "is_public": 0,
+        "type": "array",
+        "default": "[]",
+        "mark": "V2board import 是什么时候把旧站搬进来的，那时最大的用户编号是多少"
     }
 ]

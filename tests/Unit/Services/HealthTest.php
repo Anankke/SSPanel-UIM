@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Config;
+use App\Models\DroppedEmail;
 use App\Models\EmailQueue;
 use App\Models\ScheduledJob;
 use App\Services\DB;
@@ -62,6 +63,24 @@ it('waits for the first cron run after an installation or an upgrade', function 
     'first round is on' => [30, 60, 'ok', '上次运行于'],
 ]);
 
+it('does not ask for a crontab in Docker', function (int $ran, int $deployed, string $text) {
+    ScheduledJob::query()->delete();
+    Health::deployed();
+    ScheduledJob::query()->update(['succeeded_at_s' => time() - $deployed]);
+    ScheduledJob::query()->create(['name' => 'email_queue', 'started_at_s' => $ran, 'succeeded_at_s' => $ran]);
+    putenv('SSPANEL_BASE_URL=https://panel.example.com');
+
+    try {
+        expect(Health::cron()['text'])->toContain($text)->not->toContain('crontab');
+    } finally {
+        putenv('SSPANEL_BASE_URL');
+    }
+})->with([
+    'installed' => [0, 60, '在等第一轮，最多五分钟'],
+    'never ran' => [0, 1000, 'docker compose ps'],
+    'stopped' => [1000, 2000, 'docker compose ps'],
+]);
+
 it('reports a job that was cut off', function () {
     ScheduledJob::query()->delete();
     ScheduledJob::query()->create(['name' => 'clean_db', 'started_at_s' => time() - 2000, 'succeeded_at_s' => time() - 86400]);
@@ -90,7 +109,7 @@ it('reports mail as down only when nothing got through for a while', function ()
     Config::set('mail_failing_since', time() - 700);
     expect(Health::mail()['status'])->toBe('error')
         ->and(Health::mail()['text'])->toContain('连续 3 次')
-        ->and(Health::failures())->toContain('mail');
+        ->and(Health::failures())->not->toContain('mail');
 
     Health::mailSent();
     expect(Health::mail()['status'])->toBe('ok');
@@ -103,6 +122,26 @@ it('warns about mail that waits in the queue', function () {
 
     (new EmailQueue())->query()->update(['time' => time() - 3600]);
     expect(Health::mail()['status'])->toBe('warning');
+});
+
+it('says how many mails were dropped in a week, by reason', function () {
+    DroppedEmail::query()->delete();
+    expect(Health::checks())->not->toHaveKey('丢弃的邮件');
+
+    foreach ([['a.com', 'refused', 2, 60], ['b.com', 'refused', 7, 90000], ['a.com', 'full', 1, 60], ['a.com', 'x', 1, 60], ['a.com', 'y', 1, 60], ['a.com', 'old', 50, 700000]] as [$domain, $reason, $count, $ago]) {
+        DroppedEmail::query()->insert(['domain' => $domain, 'reason' => $reason, 'count' => $count, 'time' => time() - $ago]);
+    }
+
+    $check = Health::checks()['丢弃的邮件'];
+
+    expect($check['status'])->toBe('warning')
+        ->and($check['text'])->toStartWith('最近 7 天有 12 封')
+        ->toContain('9 封因为「refused」，发往 b.com、a.com；')
+        ->toEndWith('；其他原因 1 封')
+        ->not->toContain('old');
+
+    DroppedEmail::forgetOld();
+    expect((int) DroppedEmail::query()->sum('count'))->toBe(12);
 });
 
 it('alerts the admins over IM once per incident', function () {

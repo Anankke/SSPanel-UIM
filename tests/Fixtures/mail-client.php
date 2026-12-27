@@ -7,6 +7,7 @@ declare(strict_types=1);
  * It works on the database of the job, which other jobs may be working on as well, but with settings of its own.
  */
 
+use App\Models\Config;
 use App\Services\Cron;
 use App\Services\DB;
 use App\Services\Mail;
@@ -24,12 +25,17 @@ ini_set('memory_limit', '-1');
 
 $_ENV['db_database'] = LabDatabase::name($job['database']);
 DB::init();
-$tables = (require array_first((new Migrations())->files()))->tables();
+$migrations = (new Migrations())->files();
+$tables = (require array_first($migrations))->tables();
 
 foreach (['email_queue', 'syslog'] as $table) {
     if (! DB::schema()->hasTable($table)) {
         DB::schema()->create($table, $tables[$table]);
     }
+}
+
+if (! DB::schema()->hasTable('email_dropped')) {
+    (require $migrations['2026122705_create_email_dropped'])->up();
 }
 
 if (DB::connection()->getDriverName() === 'sqlsrv') {
@@ -70,6 +76,7 @@ function pass(int $seconds): void
 
         if (isset($array->_retry)) {
             $array->_retry->due -= $seconds;
+            $array->_retry->failed -= $seconds;
         }
 
         DB::table('email_queue')->where('id', $mail->id)->update([
@@ -77,6 +84,8 @@ function pass(int $seconds): void
             'array' => json_encode($array),
         ]);
     }
+
+    Config::set('mail_settings_changed_at', Config::obtain('mail_settings_changed_at') - $seconds);
 }
 
 $outcome = ['thrown' => null, 'message' => null, 'previous' => null];
@@ -115,6 +124,7 @@ $outcome['seconds'] = microtime(true) - $start;
 $outcome['log'] = DB::table('syslog')->get(['channel', 'level', 'message', 'context'])->all();
 $outcome['queue'] = DB::table('email_queue')->orderBy('id')->pluck('to_email')->all();
 $outcome['ages'] = DB::table('email_queue')->orderBy('id')->pluck('time')->map(static fn ($time) => time() - $time)->all();
+$outcome['dropped'] = DB::table('email_dropped')->orderBy('id')->get(['domain', 'reason', 'count'])->all();
 $outcome['tried'] = array_sum($tried);
 $outcome['tried_in'] = array_keys(array_filter($tried));
 $outcome['in_transaction'] = DB::connection()->getPdo()->inTransaction();

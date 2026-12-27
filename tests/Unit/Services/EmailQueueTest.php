@@ -210,6 +210,62 @@ it('drops and logs mails that were not sent within a day, the provider down or n
         ->and($outcome['log'][0]['message'])->toContain('expired@example.com')->not->toContain('late@example.com');
 });
 
+it('sends what the server refused at first once it takes mail again', function () {
+    $job = ['database' => EMAIL_QUEUE_LAB, 'gap' => 300];
+    LabDatabase::drop(EMAIL_QUEUE_LAB);
+    LabDatabase::create(EMAIL_QUEUE_LAB);
+
+    try {
+        $refuses = $this->lab->serve(['type' => 'smtp', 'replies' => ['RCPT' => '451 try again later']]);
+        $first = $this->lab->run([MailLab::job('smtp', $refuses, $job + ['queue' => emailQueueNumbered('user', 5), 'rounds' => 6])])[0];
+        $takes = $this->lab->serve(['type' => 'smtp']);
+        $second = $this->lab->run([MailLab::job('smtp', $takes, $job + ['queue' => [], 'rounds' => 6])])[0];
+    } finally {
+        LabDatabase::drop(EMAIL_QUEUE_LAB);
+    }
+
+    expect($first['queue'])->toHaveCount(5)
+        ->and($first['tried_in'])->toBe([0, 1, 3])
+        ->and(preg_grep('/^delivered/', $this->lab->events($takes)))->toHaveCount(5)
+        ->and($second['tried_in'])->toBe([1])
+        ->and($second['queue'])->toBe([])
+        ->and($second['dropped'])->toBe([]);
+});
+
+it('tries the mails again at once after the settings were saved', function () {
+    $job = ['database' => EMAIL_QUEUE_LAB, 'queue' => [], 'gap' => 300];
+    LabDatabase::drop(EMAIL_QUEUE_LAB);
+    LabDatabase::create(EMAIL_QUEUE_LAB);
+
+    try {
+        $this->lab->run([MailLab::job('smtp', MailLab::closedPort(), ['queue' => emailQueueTo('one', 'bad1'), 'rounds' => 5] + $job)]);
+        $port = $this->lab->serve(['type' => 'smtp']);
+        $waits = $this->lab->run([MailLab::job('smtp', $port, ['gap' => 0] + $job)])[0];
+        $saved = $this->lab->run([MailLab::job('smtp', $port, ['rounds' => 4, 'config' => ['mail_settings_changed_at' => time()]] + $job)])[0];
+    } finally {
+        LabDatabase::drop(EMAIL_QUEUE_LAB);
+    }
+
+    expect($waits['tried'])->toBe(0)
+        ->and($saved['tried_in'])->toBe([0, 1, 3])
+        ->and($saved['tried'])->toBe(4)
+        ->and($this->lab->events($port))->toContain('delivered one@example.com')
+        ->and($saved['queue'])->toBe(['bad1@example.com']);
+});
+
+it('keeps how many mails were dropped and why, but none of their addresses', function () {
+    $port = $this->lab->serve(['type' => 'smtp', 'replies' => ['RCPT' => '550 <bad1@example.com> has no mailbox here']]);
+    $queue = emailQueueTo('bad1') + ['bad1@example.net' => 0, 'late@example.org' => EMAIL_QUEUE_DAY + 600, 'later@example.org' => EMAIL_QUEUE_DAY + 600];
+    $outcome = $this->lab->run([MailLab::job('smtp', $port, ['queue' => $queue, 'rounds' => 290, 'gap' => 300])])[0];
+    $dropped = $outcome['dropped'];
+
+    expect($outcome['queue'])->toBe([])
+        ->and(array_column($dropped, 'count', 'domain'))->toEqual(['example.org' => 2, 'example.com' => 1, 'example.net' => 1])
+        ->and($dropped[0]['reason'])->toContain('一直没有轮到它')
+        ->and($dropped[1]['reason'])->toContain('has no mailbox here')->toContain('***')
+        ->and(json_encode($dropped))->not->toContain('bad1');
+});
+
 it('leaves the queue alone in the daily cleanup, which would drop mails without a word', function () {
     $job = MailLab::job('smtp', MailLab::closedPort(), [
         'queue' => ['expired@example.com' => EMAIL_QUEUE_DAY + 600],
