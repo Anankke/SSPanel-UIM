@@ -8,10 +8,8 @@ use App\Services\DB;
 use App\Services\LegacyDatabase;
 use App\Services\LegacyUpgrade;
 use App\Services\Migrations;
-use Closure;
-use Illuminate\Cache\DatabaseLock;
+use App\Services\ProcessLock;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Throwable;
 use function array_diff;
 use function array_filter;
@@ -22,7 +20,6 @@ use function array_merge;
 use function bin2hex;
 use function count;
 use function ctype_digit;
-use function date;
 use function file_get_contents;
 use function file_put_contents;
 use function implode;
@@ -32,7 +29,6 @@ use function is_writable;
 use function preg_replace;
 use function random_bytes;
 use function realpath;
-use function register_shutdown_function;
 use function str_replace;
 use function trim;
 use const ARRAY_FILTER_USE_KEY;
@@ -46,8 +42,9 @@ final class Migration extends Command
     public const EXIT_USAGE = 2;
     public const EXIT_LOCKED = 3;
 
-    private const LOCK_TABLE = 'migration_locks';
-    private const LOCK_SECONDS = 3600;
+    // Of 26.4.0 and 26.4.1, nothing uses it any more.
+    private const OLD_LOCK_TABLE = 'migration_locks';
+    private const LOCK_WAIT_SECONDS = 10;
 
     public string $description = <<< END
 ├─=: php xcat Migration [版本]
@@ -77,7 +74,7 @@ END;
             $this->setKeys();
         }
 
-        $release = $this->lock();
+        $this->lock();
         // Again, for what another migration did in between.
         $this->check($target);
 
@@ -101,7 +98,7 @@ END;
             }
         }
 
-        $release();
+        ProcessLock::releaseAll();
 
         echo 'Migration completed. ' . count($files) . ' file(s) processed.' . PHP_EOL
             . 'Current database version: ' . $this->migrations->version() . PHP_EOL;
@@ -154,7 +151,7 @@ END;
         }
 
         $schema = DB::schema();
-        $tables = array_diff($schema->getTableListing($schema->getCurrentSchemaListing(), false), [self::LOCK_TABLE]);
+        $tables = array_diff($schema->getTableListing($schema->getCurrentSchemaListing(), false), [self::OLD_LOCK_TABLE]);
 
         if ($target === 'new') {
             return $tables === [] ? null : 'Database is not empty, do not use "new" as version.';
@@ -227,59 +224,21 @@ END;
         echo 'config/.config.php now has a random ' . implode(' and ', $names) . '.' . PHP_EOL;
     }
 
-    /**
-     * @return Closure(): void releases the lock, which also happens when this process ends in another way
-     */
-    private function lock(): Closure
+    private function lock(): void
     {
-        $this->createLockTable();
-        $lock = new DatabaseLock(DB::connection(), self::LOCK_TABLE, 'migration', self::LOCK_SECONDS);
-
-        if (! $lock->acquire()) {
-            $expiration = (int) DB::table(self::LOCK_TABLE)->where('key', 'migration')->value('expiration');
-
-            if (! LegacyUpgrade::calledByUpdateScript()) {
-                // The other one may be at work on the tables that the backup would replace.
-                LegacyUpgrade::leave();
-            }
-
-            $this->stop(
-                'Another migration is running. If it was killed, its lock ends at ' . date('Y-m-d H:i:s', $expiration)
-                    . ', or when you empty the table ' . self::LOCK_TABLE . '.',
-                self::EXIT_LOCKED
-            );
-        }
-
-        $release = static function () use (&$lock): void {
-            try {
-                $lock?->release();
-                $lock = null;
-            } catch (Throwable $e) {
-                echo 'The lock in ' . self::LOCK_TABLE . ' was not released: ' . $e->getMessage() . PHP_EOL;
-            }
-        };
-        register_shutdown_function($release);
-
-        return $release;
-    }
-
-    private function createLockTable(): void
-    {
-        if (DB::schema()->hasTable(self::LOCK_TABLE)) {
+        if (ProcessLock::take(ProcessLock::MIGRATION, self::LOCK_WAIT_SECONDS)) {
             return;
         }
 
-        try {
-            DB::schema()->create(self::LOCK_TABLE, static function (Blueprint $table): void {
-                $table->string('key')->primary();
-                $table->string('owner');
-                $table->unsignedBigInteger('expiration');
-            });
-        } catch (QueryException $e) {
-            if (! DB::schema()->hasTable(self::LOCK_TABLE)) {
-                throw $e;
-            }
+        if (! LegacyUpgrade::calledByUpdateScript()) {
+            // The other one may be at work on the tables that the backup would replace.
+            LegacyUpgrade::leave();
         }
+
+        $this->stop(
+            'Another migration is running, or the database is not yet done with the last statement of one that was killed. Run this again a little later.',
+            self::EXIT_LOCKED
+        );
     }
 
     private function adopt(): void

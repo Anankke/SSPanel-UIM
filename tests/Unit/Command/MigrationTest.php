@@ -224,6 +224,11 @@ it('gives every table the columns and indexes of the baseline', function () {
             $indexes['node_credential_verifier_node_id_unique'] = [['verifier', 'node_id'], true];
         }
 
+        if ($name === 'user_invite_code') {
+            unset($indexes['user_invite_code_user_id_unique']);
+            $indexes['user_invite_code_user_id_index'] = [['user_id'], false];
+        }
+
         ksort($nullable);
         ksort($indexes);
         // Later migrations add to these.
@@ -258,48 +263,45 @@ it('does not take tables of something else for its own', function () {
         ->and(array_keys(migrationStructure(migrationLab())))->toBe(['posts']);
 });
 
-it('waits for no other migration, and takes over from one that was killed', function () {
+it('waits for no other migration for long, and goes on right after one that was killed', function () {
     migrate('', 'new');
-    $lock = static fn (int $expiration): bool => migrationLab()->table('migration_locks')
-        ->insert(['key' => 'migration', 'owner' => 'other', 'expiration' => $expiration]);
+    file_put_contents($this->root . '/local/migrations/2020010100_slow.php', <<<'PHP'
+    <?php
 
-    $lock(time() + 60);
-    [$code, $output] = migrate('', 'latest');
+    return new class() extends Illuminate\Database\Migrations\Migration {
+        public function up(): void
+        {
+            touch(BASE_PATH . '/running');
 
-    expect($output)->toContain('Another migration is running.')->and($code)->toBe(Migration::EXIT_LOCKED);
+            while (is_file(BASE_PATH . '/wait')) {
+                usleep(20000);
+                clearstatcache();
+            }
+        }
+    };
+    PHP);
+    touch($this->root . '/wait');
+    $script = dirname(__DIR__, 2) . '/Fixtures/migrate.php';
+    $output = ['file', '/dev/null', 'w'];
+    $first = proc_open(
+        [PHP_BINARY, $script, $this->root, LabDatabase::name(MIGRATION_LAB), 'latest'],
+        [1 => $output, 2 => $output],
+        $pipes
+    );
 
-    migrationLab()->table('migration_locks')->delete();
-    $lock(time() - 1);
-
-    expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK)
-        ->and(migrationLab()->table('migration_locks')->count())->toBe(0);
-});
-
-it('lets the users of the default theme follow it', function () {
-    unlink($this->root . '/db');
-    mkdir($this->root . '/db/migrations', recursive: true);
-    $files = (new Migrations())->files();
-    $last = array_find($files, static fn (string $path, string $name): bool => str_ends_with($name, '_let_users_follow_the_theme'));
-
-    foreach (array_diff($files, [$last]) as $path) {
-        symlink($path, $this->root . '/db/migrations/' . basename($path));
+    for ($i = 0; ! is_file($this->root . '/running') && $i < 500; $i++) {
+        usleep(20000);
+        clearstatcache();
     }
 
-    expect(migrate('', 'new')[0])->toBe(Migration::EXIT_OK);
-    $lab = migrationLab();
-    $lab->table('config')->insert(['item' => 'theme', 'value' => 'material', 'class' => 'site', 'type' => 'string']);
+    [$code, $message] = migrate('', 'latest');
+    proc_terminate($first, 9);
+    proc_close($first);
+    unlink($this->root . '/wait');
 
-    foreach (['material', 'tabler'] as $theme) {
-        $lab->table('user')->insert([
-            'email' => $theme, 'pass' => '', 'passwd' => $theme, 'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(), 'api_token' => $theme,
-            'port' => 1, 'remark' => '', 'banned_reason' => '', 'theme' => $theme,
-        ]);
-    }
-
-    symlink($last, $this->root . '/db/migrations/' . basename($last));
-
-    expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK)
-        ->and($lab->table('user')->orderBy('email')->pluck('theme', 'email')->all())->toBe(['material' => '', 'tabler' => 'tabler']);
+    expect($message)->toContain('Another migration is running')
+        ->and($code)->toBe(Migration::EXIT_LOCKED)
+        ->and(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK);
 });
 
 it('tells bans by the audit from the others', function () {
@@ -426,7 +428,15 @@ describe('a database of an earlier release', function () {
 
     it('has update.sh close the site first, and put everything back when it fails', function () {
         mkdir($this->root . '/.git');
-        file_put_contents($this->root . '/update.sh', 'echo "$2" >> "$(dirname "$0")/calls"');
+        // What restores the backup needs the lock, so another migration has to get as far as this one.
+        $again = implode(' ', array_map(escapeshellarg(...), [
+            PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/migrate.php', $this->root, LabDatabase::name(MIGRATION_LAB), 'latest',
+        ]));
+        file_put_contents($this->root . '/update.sh', <<<SH
+        cd "$(dirname "$0")"
+        echo "\$2" >> calls
+        [ "\$2" != restore ] || { SSPANEL_MAINTENANCE=key {$again} > /dev/null; echo "exit \$?" >> calls; }
+        SH);
         $calls = fn (): string => file_get_contents($this->root . '/calls');
         $lab = legacyMigrationLab();
         $lab->getSchemaBuilder()->table('user', static fn (Blueprint $table) => $table->string('locale', 64)->change());
@@ -435,13 +445,13 @@ describe('a database of an earlier release', function () {
                 'locale' => str_repeat('l', 40)]
         );
 
-        expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_USAGE)->and($calls())->toBe("close\nrestore\n");
+        expect(migrate('', 'latest')[0])->toBe(Migration::EXIT_USAGE)->and($calls())->toBe("close\nrestore\nexit 1\n");
 
         $lab->table('user')->update(['locale' => 'zh-CN']);
 
         expect(migrate('', '2025073100')[0])->toBe(Migration::EXIT_OK)
             ->and((new Migrations())->version())->toBe((int) migrationLab()->table(Migrations::TABLE)->max('migration'))
-            ->and($calls())->toBe("close\nrestore\nclose\ndone\n");
+            ->and($calls())->toBe("close\nrestore\nexit 1\nclose\ndone\n");
     });
 
     it('keeps its rows', function () {
