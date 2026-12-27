@@ -23,6 +23,15 @@
         .home-title {
             font-size: 36px;
         }
+
+        .page-header .row {
+            row-gap: 8px;
+        }
+
+        .page-header .col {
+            flex: 1 0 auto;
+            width: auto;
+        }
     </style>
 </head>
 
