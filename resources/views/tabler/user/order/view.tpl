@@ -75,7 +75,7 @@
                         {if $shows_renewal}
                             <div class="datagrid-item">
                                 <div class="datagrid-title">自动续费</div>
-                                <div class="datagrid-content">{if $order->auto_renew}已开启{else}未开启{/if}</div>
+                                <div class="datagrid-content">{if $order->auto_renew}已开启，续费时没用完的流量作废{else}未开启{/if}</div>
                             </div>
                         {/if}
                         {if $ends_at !== ''}

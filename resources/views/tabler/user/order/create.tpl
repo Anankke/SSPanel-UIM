@@ -148,6 +148,7 @@
                                     <input id="auto-renew" class="form-check-input" type="checkbox" checked>
                                     <span class="form-check-label">到期用余额自动续费</span>
                                 </label>
+                                <p>自动续费时，流量换成这个套餐的量，没用完的作废。</p>
                             {/if}
                             {if $stops_renewal}
                                 <p>付款后，你其他订单的自动续费会关闭，想留着可以到订单页再打开。</p>

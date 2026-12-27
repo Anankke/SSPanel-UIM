@@ -259,3 +259,15 @@ it('says what is lacking and takes nothing when the old plan has become worth le
     expect(($this->pay)($order, true)->status)->toBe('pending_payment')
         ->and([$invoice->refresh()->price, $this->user->refresh()->money])->toBe(['19.50', 0.0]);
 });
+
+it('still knows of a reset bought before the plan ran out while given days go on', function () {
+    $plan = ($this->bought)(($this->product)(), ['update_time' => time() - 31 * 86400]);
+    ($this->bought)(($this->product)(), ['product_type' => 'reset', 'product_content' => '{}', 'update_time' => time() - 5 * 86400]);
+    $user = ($this->has)(20, 0);
+    $before = PlanValue::of($user);
+
+    Purchase::expire($plan->id);
+
+    expect($plan->fresh()->status)->toBe('expired')
+        ->and([$before, PlanValue::of($user)])->toBe(['0.00', '0.00']);
+});

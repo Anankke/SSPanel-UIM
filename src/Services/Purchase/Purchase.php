@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Paylist;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\UserCoupon;
 use App\Models\UserMoneyLog;
 use App\Services\DB;
 use App\Services\Entitlement;
@@ -18,6 +19,7 @@ use App\Services\Reward;
 use App\Services\Wallet;
 use App\Utils\Tools;
 use Illuminate\Database\Eloquent\Builder;
+use Throwable;
 use function bccomp;
 use function bcsub;
 use function count;
@@ -56,7 +58,7 @@ final class Purchase
         $plans = self::plansOf($user_id);
         $mode = self::activateMode();
 
-        return DB::connection()->transaction(static function () use (
+        $invoice = DB::connection()->transaction(static function () use (
             $user_id,
             $product_id,
             $coupon_code,
@@ -99,6 +101,12 @@ final class Purchase
 
             return $invoice;
         }, 3);
+
+        if ($invoice->isPaid()) {
+            self::startPaid($user_id);
+        }
+
+        return $invoice;
     }
 
     public static function createTopup(int $user_id, string $amount): Invoice
@@ -246,6 +254,8 @@ final class Purchase
                 Reward::issuePaybackReward($paylist->userid, $ref_by, $invoice->price, $invoice->id);
             }
         }, 3);
+
+        self::startPaid($seen?->user_id);
     }
 
     /**
@@ -263,7 +273,7 @@ final class Purchase
 
         $plans = self::plansOf($seen->user_id);
 
-        return DB::connection()->transaction(static function () use ($seen, $plans, $in_part): Invoice {
+        $after = DB::connection()->transaction(static function () use ($seen, $plans, $in_part): Invoice {
             $order = self::lockOrder($seen->order_id, $plans);
             $invoice = Invoice::findLocked($seen->id);
             $user = User::findLocked($seen->user_id) ?? throw new Refused('用户不存在');
@@ -310,6 +320,12 @@ final class Purchase
 
             return $invoice;
         }, 3);
+
+        if ($after->isPaid()) {
+            self::startPaid($seen->user_id);
+        }
+
+        return $after;
     }
 
     /**
@@ -339,6 +355,8 @@ final class Purchase
             User::findLocked($order->user_id);
             self::settle($order, $invoice, 'paid_admin');
         }, 3);
+
+        self::startPaid($seen?->user_id);
     }
 
     /**
@@ -577,7 +595,7 @@ final class Purchase
                 return false;
             }
 
-            self::moveTo($order, 'expired');
+            self::moveTo($order, 'expired', $order->update_time);
 
             return true;
         }, 3);
@@ -596,6 +614,10 @@ final class Purchase
 
             if ($order === null) {
                 throw new Refused('订单不存在');
+            }
+
+            if ($invoice !== null && $order->status === 'pending_payment' && $invoice->acceptsPayment()) {
+                self::close($order, $invoice);
             }
 
             $order->delete();
@@ -734,6 +756,23 @@ final class Purchase
         }
     }
 
+    /**
+     * Activates what the user has paid for, oldest first. Only after the payment is committed: an activation that fails
+     * must not undo it, and is left to the cron job, which reports it.
+     */
+    private static function startPaid(?int $user_id): void
+    {
+        $orders = Order::query()->where('user_id', $user_id)->where('status', 'pending_activation');
+
+        foreach ($orders->orderBy('id')->pluck('id') as $id) {
+            try {
+                self::activate($id);
+            } catch (Throwable) {
+                continue;
+            }
+        }
+    }
+
     private static function markPaidAs(Order $order, Invoice $invoice, string $status): void
     {
         $invoice->status = $status;
@@ -772,6 +811,31 @@ final class Purchase
         $invoice->save();
 
         self::moveTo($order, 'cancelled');
+        self::undoSale($order);
+    }
+
+    private static function undoSale(Order $order): void
+    {
+        if ($order->product_type === 'reset' || $order->product_type === 'topup') {
+            return;
+        }
+
+        $product = Product::findLocked($order->product_id);
+
+        if ($product !== null) {
+            $product->sale_count = max(0, $product->sale_count - 1);
+
+            // A stock that was set after this order is without what the order had taken.
+            if ($product->stock >= 0 && $product->update_time < $order->create_time) {
+                $product->stock++;
+            }
+
+            $product->save();
+        }
+
+        if ($order->coupon !== '') {
+            UserCoupon::query()->where('code', $order->coupon)->where('use_count', '>', 0)->decrement('use_count');
+        }
     }
 
     private static function addLine(Invoice $invoice, string $name, string $price): void
@@ -792,7 +856,7 @@ final class Purchase
     {
         $order->auto_renew = 0;
         $order->next_reset_at = 0;
-        self::moveTo($order, 'expired');
+        self::moveTo($order, 'expired', $order->update_time);
     }
 
     private static function renewalFailed(Order $order, string $name, string $price): ?Notice
@@ -889,7 +953,8 @@ final class Purchase
     }
 
     /**
-     * A plan either waits until no other one runs, or ends those of another class.
+     * A plan either waits until no other one runs, or ends those of another class. One whose class was ended early does
+     * not hold up the next.
      *
      * @param bool $ends whether it ends the plan of the user, whatever the class
      */
@@ -901,10 +966,17 @@ final class Purchase
             ->get();
 
         if ($order->activate_mode !== 'now') {
-            return $running->isEmpty();
+            if (! $running->every(static fn (Order $other): bool => PlanTime::endedEarly($other, $user))) {
+                return false;
+            }
+
+            $running->each(self::retire(...));
+
+            return true;
         }
 
-        $returned = $ends ? PlanValue::returnedFor($user, $order) ?? '0.00' : null;
+        // An order from another panel comes with it: that one settled the plan before when the order was placed.
+        $returned = $order->plan_credit ?? ($ends ? PlanValue::returnedFor($user, $order) ?? '0.00' : null);
         $order->plan_credit = $returned;
 
         if ($returned !== null && bccomp($returned, '0', 2) > 0) {
