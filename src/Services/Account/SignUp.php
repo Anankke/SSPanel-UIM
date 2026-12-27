@@ -101,7 +101,7 @@ final class SignUp
         $user->fill([
             'method' => $settings['reg_method'],
             'daily_mail_enable' => $settings['reg_daily_report'],
-            'theme' => Config::obtain('theme'),
+            'theme' => '',
             'locale' => Config::obtain('locale'),
         ]);
         Entitlement::register($user);

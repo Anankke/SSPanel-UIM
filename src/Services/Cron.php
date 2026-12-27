@@ -508,7 +508,7 @@ final class Cron
                         $user,
                         Config::obtain('appName') . '-你的剩余流量过低',
                         '你好，系统发现你剩余流量已经低于 ' . Config::obtain('notify_limit_value') . $unit_text . ' 。'
-                            . ($trade === null ? '' : '按你的设置，已经用 ' . $trade->days . ' 天等级时间换了 ' . $trade->gb . ' GB 流量。'),
+                            . ($trade === null ? '' : '按你的设置，已经' . Extension::get()->autoDayTradeName() . '：用 ' . $trade->days . ' 天等级时间换了 ' . $trade->gb . ' GB 流量。'),
                     );
 
                     $user->traffic_notified = true;

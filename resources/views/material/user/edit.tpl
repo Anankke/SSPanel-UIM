@@ -31,6 +31,28 @@
                         <div class="card-main">
                             <div class="card-inner">
                                 <div class="cardbtn-edit">
+                                    <div class="card-heading">作废旧订阅</div>
+                                    <div class="account-flex">
+                                        <span>全部换掉</span>
+                                        <button class="btn btn-flat" type="button" aria-label="作废旧订阅"
+                                                hx-post="/user/edit/subscription_reset" hx-swap="none" hx-disabled-elt="this"><i class="icon icon-lg">autorenew</i></button>
+                                    </div>
+                                </div>
+                                <p>订阅地址、连接密码和 UUID 一次全换掉，旧的订阅地址和已经导入的节点都不能再用。换完请把下面的新地址导入客户端。</p>
+                                <div class="form-group form-group-label">
+                                    <label class="floating-label" for="subscription-link">订阅地址</label>
+                                    <input class="form-control maxwidth-edit" id="subscription-link" type="text" readonly
+                                           value="{$subscription_link}">
+                                </div>
+                                <button class="copy btn btn-flat btn-brand" type="button" data-copies="subscription-link"
+                                        data-clipboard-text="{$subscription_link}">复制</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card margin-bottom-no">
+                        <div class="card-main">
+                            <div class="card-inner">
+                                <div class="cardbtn-edit">
                                     <div class="card-heading">连接密码</div>
                                     <div class="account-flex">
                                         <span>重置</span>
@@ -55,7 +77,7 @@
                                                 hx-post="/user/edit/url_reset" hx-swap="none" hx-disabled-elt="this"><i class="icon icon-lg">autorenew</i></button>
                                     </div>
                                 </div>
-                                <p>重置订阅地址后，旧的订阅地址将无法获取配置，但节点配置仍能使用。如果希望作废旧节点配置，请同时重置连接密码。</p>
+                                <p>重置订阅地址后，旧的订阅地址将无法获取配置，但节点配置仍能使用。要连旧节点配置一起作废，请用上面的「作废旧订阅」。</p>
                             </div>
                         </div>
                     </div>
@@ -105,14 +127,14 @@
                             <div class="card-main">
                                 <div class="card-inner">
                                     <div class="cardbtn-edit">
-                                        <div class="card-heading">自动换流量</div>
-                                        <button class="btn btn-flat" type="button" title="修改自动换流量" aria-label="修改自动换流量"
+                                        <div class="card-heading">{$auto_day_trade_name}</div>
+                                        <button class="btn btn-flat" type="button" title="修改{$auto_day_trade_name}" aria-label="修改{$auto_day_trade_name}"
                                                 hx-post="/user/edit/auto_day_trade" hx-swap="none" hx-disabled-elt="this"
                                                 hx-vals='js:{ on: document.getElementById("auto-day-trade").value }'><span class="icon">check</span></button>
                                     </div>
-                                    <p>剩余流量不多时，自动用等级天数换流量。只对按周期重置流量的套餐有效，换完会通知你。</p>
+                                    <p>剩余流量不多时{$auto_day_trade_name}：用掉一些等级天数，加一些流量。只对按周期重置流量的套餐有效，换完会通知你。</p>
                                     <div class="form-group form-group-label">
-                                        <label class="floating-label" for="auto-day-trade">自动换流量</label>
+                                        <label class="floating-label" for="auto-day-trade">{$auto_day_trade_name}</label>
                                         <select class="form-control maxwidth-edit" id="auto-day-trade">
                                             <option value="0"{if ! $user->auto_day_trade} selected{/if}>关闭</option>
                                             <option value="1"{if $user->auto_day_trade} selected{/if}>开启</option>
@@ -163,7 +185,7 @@
                                         <p>
                                             {foreach $im_services as $service}
                                                 {if $service === 'Telegram'}
-                                                    <a class="btn btn-brand" target="_blank"
+                                                    <a class="btn btn-brand" id="telegram-link" target="_blank"
                                                        href="https://t.me/{$public_setting['telegram_bot']}?start={$telegram_code}">绑定 Telegram</a>
                                                 {else}
                                                     <button class="btn btn-brand" type="button"
@@ -172,7 +194,7 @@
                                             {/foreach}
                                         </p>
                                         {if $telegram_code !== null}
-                                            <p>打不开就把 <code>/start {$telegram_code}</code> 私聊发给 @{$public_setting['telegram_bot']}。10 分钟内有效，只能用一次。</p>
+                                            <p>打不开就把 <code id="telegram-code">/start {$telegram_code}</code> 私聊发给 @{$public_setting['telegram_bot']}。10 分钟内有效，只能用一次。</p>
                                         {/if}
                                     {/if}
                                 </div>
@@ -191,6 +213,7 @@
                                 <div class="form-group form-group-label">
                                     <label class="floating-label" for="user-theme">主题</label>
                                     <select class="form-control maxwidth-edit" id="user-theme">
+                                        <option value="">跟随站点</option>
                                         {foreach $themes as $theme}
                                             <option value="{$theme}"{if $user->theme === $theme} selected{/if}>{$theme}</option>
                                         {/foreach}
@@ -438,6 +461,9 @@
 <script src="/assets/js/simplewebauthn.min.js"></script>
 {if ! $totpDevices}
     <script src="/assets/js/qrcode.min.js"></script>
+{/if}
+{if $telegram_code !== null}
+    <script>renewTelegramCode();</script>
 {/if}
 {literal}
     <script>

@@ -91,9 +91,7 @@ final class AccountController extends Base
     public function resetSecurity(ServerRequest $request, Response $response): ResponseInterface
     {
         $user = self::user($request);
-        $user->renewConnection();
-        $user->save();
-        $user->removeLink();
+        $user->revokeSubscription();
 
         return self::answer($response, Subscribe::getClientLink($user));
     }

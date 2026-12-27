@@ -6,6 +6,7 @@ use App\Models\Ann;
 use App\Models\DetectLog;
 use App\Models\DetectRule;
 use App\Models\Docs;
+use App\Models\EmailQueue;
 use App\Models\Invoice;
 use App\Models\LoginIp;
 use App\Models\MFADevice;
@@ -20,7 +21,9 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\UserMoneyLog;
 use App\Services\Cache;
+use App\Services\Cron;
 use App\Services\DB;
+use App\Services\Extension;
 use App\Services\IM\ImType;
 use App\Services\View;
 
@@ -284,6 +287,21 @@ it('shows the renewal of an order until it is cancelled', function (string $them
         ->and($page('cancelled', 1))->toContain('</html>')->not->toContain('自动续费');
 })->with('themes');
 
+it('says that a renewal drops the traffic that is left', function (string $theme) {
+    $GLOBALS['user'] = themeUser($theme);
+    $ids = themeRows($GLOBALS['user']->id);
+    $order = function (int $on) use ($ids): string {
+        (new Order())->find($ids['order'])->update(['status' => 'activated', 'auto_renew' => $on]);
+
+        return (string) $this->get('/user/order/' . $ids['order'] . '/view')->getBody();
+    };
+
+    expect((string) $this->get('/user/order/create?product_id=' . $ids['product'])->getBody())
+        ->toContain('自动续费时，流量换成这个套餐的量，没用完的作废。')
+        ->and($order(1))->toContain('已开启，续费时没用完的流量作废')
+        ->and($order(0))->toContain('未开启')->not->toContain('作废');
+})->with('themes');
+
 it('names no date for an invoice nobody paid', function (string $theme) {
     $GLOBALS['user'] = themeUser($theme);
     $ids = themeRows($GLOBALS['user']->id);
@@ -379,11 +397,14 @@ it('offers to bind the services that are set up', function (string $theme) {
     $offer = $page();
     expect(preg_match('~href="https://t\.me/panel_bot\?start=([0-9a-f]{32})"~', $offer, $match))->toBe(1);
     $key = 'telegram_bind:' . $match[1];
-    expect($offer)->toContain('IM 账号绑定')->toContain('打不开就把 <code>/start ' . $match[1] . '</code> 私聊发给 @panel_bot。10 分钟内有效，只能用一次')
+    expect($offer)->toContain('IM 账号绑定')->toContain('打不开就把 <code id="telegram-code">/start ' . $match[1] . '</code> 私聊发给 @panel_bot。10 分钟内有效，只能用一次')
         ->not->toContain('/oauth/')->not->toContain('unbind_im')
         ->and($redis->get($key))->toBe((string) $user->id)
         ->and($redis->ttl($key))->toBeGreaterThan(590)->toBeLessThanOrEqual(600);
-    $redis->del($key);
+    $code = fn (): ?string => json_decode((string) $this->get('/user/edit/telegram_code')->getBody(), true)['code'];
+    $renewed = $code();
+    expect($renewed)->not->toBe($match[1])
+        ->and($redis->del($key, 'telegram_bind:' . $renewed))->toBe(2);
 
     siteSetting('telegram_token', '');
     siteSetting('slack_client_secret', 'secret');
@@ -394,6 +415,7 @@ it('offers to bind the services that are set up', function (string $theme) {
     expect($user->bindIM(ImType::Telegram, '4242424242'))->toBeTrue()
         ->and($page())->toContain('Telegram')->toContain('<code>4242424242</code>')->toContain('hx-post="/user/edit/unbind_im"')
         ->not->toContain('https://t.me/')->not->toContain('/oauth/')
+        ->and($code())->toBeNull()
         ->and($redis->keys('telegram_bind:*'))->toBe([]);
 
     foreach (['telegram_token', 'slack_client_id', 'discord_client_secret'] as $item) {
@@ -478,6 +500,61 @@ it('writes the next reset on the home page and on the order it follows', functio
     expect($order($newer))->toContain('</html>')->not->toContain('下次重置流量')
         ->and($home())->toContain('</html>')->not->toMatch('~日重置<~');
 })->with('themes');
+
+it('calls trading days for traffic what the site calls it', function (string $theme, bool $renamed, string $name, string $auto) {
+    $user = $GLOBALS['user'] = themeUser($theme);
+    $user->update(['u' => 1 << 30, 'auto_day_trade' => 1]);
+    themeSave(Order::class, [
+        'user_id' => $user->id, 'product_type' => 'tabp', 'status' => 'activated', 'create_time' => time(), 'update_time' => time(),
+        'product_content' => ['time' => 365, 'bandwidth' => 500, 'class' => 1, 'class_time' => 365, 'reset_days' => 30],
+        'next_reset_at' => time() + 21 * 86400,
+    ]);
+
+    foreach (['enable_day_trade' => 1, 'notify_limit_mode' => 'per', 'notify_limit_value' => 20] as $item => $value) {
+        siteSetting($item, $value);
+    }
+
+    $current = new ReflectionProperty(Extension::class, 'site');
+    $core = $current->getValue();
+
+    if ($renamed) {
+        $current->setValue(null, new class() extends Extension {
+            public function dayTradeName(): string
+            {
+                return 'Top-up';
+            }
+
+            public function autoDayTradeName(): string
+            {
+                return 'Self-service';
+            }
+        });
+    }
+
+    ob_start();
+
+    try {
+        $home = (string) $this->get('/user')->getBody();
+        $edit = (string) $this->get('/user/edit')->getBody();
+        Cron::sendPaidUserUsageLimitNotification();
+    } finally {
+        ob_end_clean();
+        $current->setValue(null, $core);
+    }
+
+    $button = Dom\HTMLDocument::createFromString($home, LIBXML_NOERROR)->querySelector('[hx-post="/user/trade_days"]');
+    $mail = json_decode((new EmailQueue())->where('to_email', $user->email)->sole()->array);
+
+    expect(trim($button->textContent))->toBe($name)
+        ->and($button->getAttribute('hx-confirm'))
+        ->toBe('等级到期时间会提前 23 天，流量增加 245 GB，用到下次重置流量为止。确定要' . $name . '吗？')
+        ->and($edit)->toContain('>' . $auto . '</')->toContain('剩余流量不多时' . $auto . '：用掉一些等级天数，加一些流量。')
+        ->and(str_contains($home . $edit, '换流量'))->toBe(! $renamed)
+        ->and($mail->text)->toContain('按你的设置，已经' . $auto . '：用 23 天等级时间换了 245 GB 流量。');
+})->with('themes')->with([
+    'the core' => [false, '换流量', '自动换流量'],
+    'a site with names of its own' => [true, 'Top-up', 'Self-service'],
+]);
 
 it('follows the color scheme of the system only when told to', function (string $theme) {
     $user = $GLOBALS['user'] = themeUser($theme);

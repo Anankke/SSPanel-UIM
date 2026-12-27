@@ -10,6 +10,7 @@ use App\Services\Analytics;
 use App\Services\Auth;
 use App\Services\Captcha;
 use App\Services\Config\ClientConfig;
+use App\Services\Extension;
 use App\Services\Purchase\DayTrade;
 use App\Services\Purchase\PlanTime;
 use App\Services\Purchase\PlanValue;
@@ -78,6 +79,7 @@ final class UserController extends BaseController
                 ->assign('ann', $ann)
                 ->assign('captcha', $captcha)
                 ->assign('day_trade', $dayTrade)
+                ->assign('day_trade_name', Extension::get()->dayTradeName())
                 ->assign('resets_on', $next_reset === null ? '' : date('n 月 j 日', $next_reset))
                 ->assign('reset_price', PlanValue::resettable($this->user)?->content()->reset_price)
                 ->assign('traffic_logs', $traffic_logs)

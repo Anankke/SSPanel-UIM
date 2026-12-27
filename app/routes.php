@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Middleware\Admin;
 use App\Middleware\BodyLimit;
 use App\Middleware\Guest;
+use App\Middleware\MachineToken;
 use App\Middleware\NodeToken;
 use App\Middleware\PPanelToken;
 use App\Middleware\SameOrigin;
@@ -73,12 +74,14 @@ return static function (Slim\App $app): void {
         $group->get('/edit', App\Controllers\User\InfoController::class . ':index');
         $group->post('/edit/email', App\Controllers\User\InfoController::class . ':updateEmail');
         $group->post('/edit/username', App\Controllers\User\InfoController::class . ':updateUsername');
+        $group->get('/edit/telegram_code', App\Controllers\User\InfoController::class . ':telegramCode');
         $group->post('/edit/unbind_im', App\Controllers\User\InfoController::class . ':unbindIm');
         $group->post('/edit/password', App\Controllers\User\InfoController::class . ':updatePassword');
         $group->post('/edit/passwd_reset', App\Controllers\User\InfoController::class . ':resetPasswd');
         $group->post('/edit/apitoken_reset', App\Controllers\User\InfoController::class . ':resetApiToken');
         $group->post('/edit/method', App\Controllers\User\InfoController::class . ':updateMethod');
         $group->post('/edit/url_reset', App\Controllers\User\InfoController::class . ':resetUrl');
+        $group->post('/edit/subscription_reset', App\Controllers\User\InfoController::class . ':resetSubscription');
         $group->post('/edit/daily_mail', App\Controllers\User\InfoController::class . ':updateDailyMail');
         $group->post('/edit/auto_day_trade', App\Controllers\User\InfoController::class . ':updateAutoDayTrade');
         $group->post('/edit/contact_method', App\Controllers\User\InfoController::class . ':updateContactMethod');
@@ -113,6 +116,7 @@ return static function (Slim\App $app): void {
         // 账单页面
         $group->get('/invoice', App\Controllers\User\InvoiceController::class . ':index');
         $group->get('/invoice/{id:[0-9]+}/view', App\Controllers\User\InvoiceController::class . ':detail');
+        $group->get('/invoice/{id:[0-9]+}/status', App\Controllers\User\InvoiceController::class . ':status');
         $group->post('/invoice/pay_balance', App\Controllers\User\InvoiceController::class . ':payBalance');
         $group->post('/invoice/ajax', App\Controllers\User\InvoiceController::class . ':ajax');
         // 新优惠码系统
@@ -224,6 +228,7 @@ return static function (Slim\App $app): void {
         $group->post('/coupon/ajax', App\Controllers\Admin\CouponController::class . ':ajax');
         $group->delete('/coupon/{id:[0-9]+}', App\Controllers\Admin\CouponController::class . ':delete');
         $group->post('/coupon/{id:[0-9]+}/disable', App\Controllers\Admin\CouponController::class . ':disable');
+        $group->post('/coupon/{id:[0-9]+}/enable', App\Controllers\Admin\CouponController::class . ':enable');
         // 登录日志
         $group->get('/login', App\Controllers\Admin\LoginLogController::class . ':index');
         $group->post('/login/ajax', App\Controllers\Admin\LoginLogController::class . ':ajax');
@@ -375,9 +380,14 @@ return static function (Slim\App $app): void {
         $group->post('/v1/server/UniProxy/alive', App\Controllers\NodeApi\UniProxy::class . ':alive');
         $group->post('/v1/server/UniProxy/status', App\Controllers\NodeApi\UniProxy::class . ':status');
         $group->get('/v2/server/config', App\Controllers\NodeApi\UniProxy::class . ':v2nodeConfig');
+        $group->get('/v2/server/user', App\Controllers\NodeApi\UniProxy::class . ':user');
         $group->post('/v2/server/handshake', App\Controllers\NodeApi\UniProxy::class . ':handshake');
         $group->post('/v2/server/report', App\Controllers\NodeApi\UniProxy::class . ':report');
     })->add(new UniProxyToken());
+    $app->group('/api/v2/server/machine', static function (RouteCollectorProxy $group): void {
+        $group->post('/nodes', App\Controllers\NodeApi\UniProxy::class . ':machineNodes');
+        $group->post('/status', App\Controllers\NodeApi\UniProxy::class . ':status');
+    })->add(new MachineToken());
 
     // soga-v1 节点接口
     $app->group('/api/v1', static function (RouteCollectorProxy $group): void {

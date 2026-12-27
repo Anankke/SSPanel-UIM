@@ -176,7 +176,7 @@
                                         <div class="usercheck pull-left">
                                             <button class="btn btn-brand btn-flat" type="button" hx-post="/user/trade_days" hx-swap="none"
                                                     hx-vals='{ "days": {$day_trade->days} }'
-                                                    hx-confirm="等级到期时间会提前 {$day_trade->days} 天，流量增加 {$day_trade->gb} GB，用到下次重置流量为止。确定要换吗？">换流量</button>
+                                                    hx-confirm="等级到期时间会提前 {$day_trade->days} 天，流量增加 {$day_trade->gb} GB，用到下次重置流量为止。确定要{$day_trade_name}吗？">{$day_trade_name}</button>
                                         </div>
                                     </div>
                                 </div>
