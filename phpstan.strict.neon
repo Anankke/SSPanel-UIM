@@ -13,6 +13,7 @@ parameters:
         - src/Controllers/NodeApi/SogaV1.php
         - src/Controllers/NodeApi/UniProxy.php
         - src/Controllers/UserApi
+        - src/Middleware/MachineToken.php
         - src/Middleware/PPanelToken.php
         - src/Middleware/SogaToken.php
         - src/Middleware/UniProxyToken.php
@@ -26,9 +27,13 @@ parameters:
         - src/Services/AppProfile.php
         - src/Services/AssetVersion.php
         - src/Services/Backup.php
+        - src/Services/Bot/Telegram/Webhook.php
+        - src/Services/ClientFiles.php
+        - src/Services/Bot/Telegram/Binding.php
         - src/Services/CommissionRefused.php
         - src/Services/DocContent.php
         - src/Services/Entitlement.php
+        - src/Services/Exchange.php
         - src/Services/Extension.php
         - src/Services/GiftCardRefused.php
         - src/Services/GiftCards.php
@@ -37,7 +42,9 @@ parameters:
         - src/Services/LLMFailed.php
         - src/Services/LegacyConfigFile.php
         - src/Services/LegacyDatabase.php
+        - src/Services/LegacyUpgrade.php
         - src/Services/Migrations.php
+        - src/Services/Node/NodeConfig.php
         - src/Services/Password.php
         - src/Services/Purchase
         - src/Services/Purse.php
@@ -46,10 +53,14 @@ parameters:
         - src/Services/RegistrationRefused.php
         - src/Services/Release.php
         - src/Services/Schedule
+        - src/Services/SqlServerBackup.php
         - src/Services/SqlServerStatement.php
         - src/Services/Subscribe/AnyTls.php
+        - src/Services/Subscribe/Client.php
+        - src/Services/Subscribe/LegacyV2RayJson.php
         - src/Services/Subscribe/Links.php
         - src/Services/Subscribe/QuantumultX.php
+        - src/Services/Subscribe/SingBoxTemplate.php
         - src/Services/Subscribe/Surfboard.php
         - src/Services/Subscribe/Surge.php
         - src/Services/Subscribe/SurgeProfile.php

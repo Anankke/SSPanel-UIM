@@ -163,7 +163,7 @@ jobs:
           - { database: 'MariaDB 10.11', image: 'mariadb:10.11', driver: mariadb, port: 3306, username: root }
           - { database: 'MySQL 8.4', image: 'mysql:8.4', driver: mysql, port: 3306, username: root }
           - { database: 'PostgreSQL 15', image: 'postgres:15', driver: pgsql, port: 5432, username: postgres }
-          - { database: 'PostgreSQL 18', image: 'postgres:18', driver: pgsql, port: 5432, username: postgres }
+          - { database: 'PostgreSQL 19', image: 'postgres:19', driver: pgsql, port: 5432, username: postgres }
           - { database: 'SQLite', driver: sqlite }
           - { database: 'SQL Server 2019', image: 'mcr.microsoft.com/mssql/server:2019-latest', driver: sqlsrv, port: 1433, username: sa }
           - { database: 'SQL Server 2022', image: 'mcr.microsoft.com/mssql/server:2022-latest', driver: sqlsrv, port: 1433, username: sa }
@@ -197,6 +197,15 @@ jobs:
         ini-values: pdo_odbc.connection_pooling=off
         coverage: none
         tools: composer:v2
+
+    # The backup tests skip themselves when pg_dump is older than the server. The one in /usr/bin
+    # picks the version of the image's own cluster, so the new one goes on the path by itself.
+    - name: Install the PostgreSQL 19 client
+      if: matrix.driver == 'pgsql'
+      run: |
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get install -y postgresql-client-19
+        echo /usr/lib/postgresql/19/bin >> "$GITHUB_PATH"
 
     - name: Install the ODBC driver for SQL Server
       if: matrix.driver == 'sqlsrv'
