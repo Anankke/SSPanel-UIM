@@ -7,6 +7,7 @@ namespace App\Controllers\NodeApi;
 use App\Controllers\BaseController;
 use App\Models\Node;
 use App\Services\Node\AliveIp;
+use App\Services\Node\AuditHit;
 use App\Services\Node\NodeService;
 use App\Services\Node\NodeSpec;
 use App\Services\Node\TrafficDelta;
@@ -149,17 +150,17 @@ final class SogaV1 extends BaseController
      */
     public function auditLog(ServerRequest $request, Response $response): ResponseInterface
     {
-        $rows = self::rows($request);
+        $hits = [];
 
-        foreach ($rows as $row) {
+        foreach (self::rows($request) as $row) {
             if (! is_int($row['user_id'] ?? null) || ! is_int($row['audit_id'] ?? null)) {
                 return self::error($response, 'Invalid data.');
             }
+
+            $hits[] = new AuditHit($row['user_id'], $row['audit_id']);
         }
 
-        foreach ($rows as $row) {
-            NodeService::recordAuditHit($request->getAttribute('nodeAuth')->node, $row['user_id'], $row['audit_id']);
-        }
+        NodeService::recordAuditHits($request->getAttribute('nodeAuth')->node, $hits);
 
         return self::success($response);
     }
@@ -176,7 +177,7 @@ final class SogaV1 extends BaseController
     {
         $type = $spec->protocol() === 'hysteria2' ? 'hysteria' : $spec->protocol();
 
-        return $type === $request->getHeaderLine('NODE-TYPE');
+        return $type !== 'tuic' && $type === $request->getHeaderLine('NODE-TYPE');
     }
 
     /**

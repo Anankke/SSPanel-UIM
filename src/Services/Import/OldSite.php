@@ -40,7 +40,7 @@ interface OldSite
     public function giftCards(): array;
 
     /**
-     * @return array<int, string> user id => the code to keep
+     * @return array<int, non-empty-list<string>> user id => the codes that still work, the one to show first
      */
     public function inviteCodes(): array;
 

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Controllers\User;
 
 use App\Controllers\BaseController;
-use App\Models\Config;
 use App\Models\InviteCode;
 use App\Models\Payback;
 use App\Models\Withdrawal;
 use App\Services\CommissionRefused;
+use App\Services\Reward;
 use App\Services\Wallet;
 use App\Services\Withdrawals;
 use App\Utils\ResponseHelper;
@@ -19,6 +19,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function preg_match;
+use function round;
 use function trim;
 
 final class InviteController extends BaseController
@@ -29,7 +30,7 @@ final class InviteController extends BaseController
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $refusal = InviteCode::refusal($this->user);
-        $code = (new InviteCode())->where('user_id', $this->user->id)->first()?->code;
+        $code = InviteCode::of($this->user->id);
 
         if ($code === null && $refusal === '') {
             $code = (new InviteCode())->add($this->user->id);
@@ -56,7 +57,7 @@ final class InviteController extends BaseController
         }
 
         $invite_url = $_ENV['baseUrl'] . '/auth/register?code=' . $code;
-        $invite_reward_rate = Config::obtain('invite_reward_rate') * 100;
+        $invite_reward_rate = round(Reward::rateOf($this->user) * 100, 2);
 
         return $response->write(
             $this->view()

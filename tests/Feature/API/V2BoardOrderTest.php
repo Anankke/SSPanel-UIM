@@ -172,6 +172,27 @@ describe('orders', function () {
         ['fixed', '1.50', ['type' => 1, 'value' => 150], 850],
     ]);
 
+    it('looks at the period of a coupon only when a theme names one', function () {
+        $coupon = new UserCoupon();
+        $coupon->code = 'v2b' . bin2hex(random_bytes(4));
+        $coupon->content = '{"type":"percentage","value":"20"}';
+        $coupon->limit = '{"product_id":"","periods":"365,730","start_time":1700000000,"use_time":-1,"total_use_time":-1,"new_user":0,"disabled":0}';
+        $coupon->expire_time = 0;
+        $coupon->save();
+        $product = ($this->product)(30, '10', "365 100");
+        $check = fn (array $body): array => ($this->call)('POST', '/coupon/check', ['code' => $coupon->code] + $body);
+
+        expect($check(['plan_id' => $product->id])['data'])->toMatchArray(['limit_period' => ['year_price', 'two_year_price'], 'started_at' => 1700000000])
+            ->and($check(['plan_id' => $product->id, 'period' => 'year_price'])['data']['code'])->toBe($coupon->code)
+            ->and($check(['plan_id' => $product->id, 'period' => 'month_price'])['message'])->toBe('优惠码不适用于这个周期')
+            ->and($check(['plan_id' => $product->id, 'period' => 'reset_price'])['code'])->toBe(400);
+
+        $coupon->limit = json_encode(['start_time' => time() + 100] + json_decode($coupon->limit, true));
+        $coupon->save();
+
+        expect($check([])['message'])->toBe('优惠码还没到开始时间');
+    });
+
     it('cancels only an order of the user that is not paid', function () {
         $product = ($this->product)(30, '10', '', ['stock' => 5]);
         $order = ($this->buy)($product);

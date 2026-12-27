@@ -18,7 +18,9 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function array_sum;
 use function count;
+use function in_array;
 use function json_decode;
+use function round;
 use function strtotime;
 
 final class AccountController extends Base
@@ -49,18 +51,42 @@ final class AccountController extends Base
             'banned' => 0,
             'is_admin' => (int) $user->is_admin,
             'auto_renewal' => 0,
-            'remind_expire' => 1,
-            'remind_traffic' => 1,
+            'remind_expire' => $user->remind_expire,
+            'remind_traffic' => $user->remind_traffic,
             'expired_at' => Plan::endOf($user),
             'balance' => self::cents($user->money),
             'commission_balance' => self::cents($user->commission),
             'plan_id' => Plan::of($user)?->id(),
-            'discount' => null,
-            'commission_rate' => null,
+            'discount' => $user->discount ?: null,
+            'commission_rate' => (int) round((float) $user->commission_rate) ?: null,
             'telegram_id' => null,
             'uuid' => $user->uuid,
             'avatar_url' => $user->getDiceBearAttribute(),
         ]);
+    }
+
+    public function update(ServerRequest $request, Response $response): ResponseInterface
+    {
+        $user = self::user($request);
+
+        foreach (['remind_expire', 'remind_traffic'] as $reminder) {
+            $on = $request->getParam($reminder);
+
+            if ($on === null) {
+                continue;
+            }
+
+            // Themes send a number, its digits or a boolean.
+            if (! in_array($on, [0, 1, '0', '1', true, false], true)) {
+                throw new RequestRefused('提醒只能是开或者关');
+            }
+
+            $user->setAttribute($reminder, (int) $on);
+        }
+
+        $user->save();
+
+        return self::answer($response);
     }
 
     public function subscription(ServerRequest $request, Response $response): ResponseInterface

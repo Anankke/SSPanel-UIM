@@ -218,6 +218,19 @@ it('lets a user use a coupon for new users again after cancelling the order', fu
         ->and(static fn () => Purchase::create($user->id, $product->id, $coupon->code))->toThrow(Refused::class);
 });
 
+it('takes a coupon for the periods and from the time that it is for', function (array $limit, ?int $days, ?string $refusal) {
+    $coupon = purchaseCoupon('yearly', 'fixed', '10', $limit);
+    $product = purchaseProduct('100', ['content' => json_encode(['time' => 30, 'class_time' => 30, 'bandwidth' => 1, 'class' => 1, 'periods' => [['days' => 365, 'price' => '1000.00']]])]);
+    $buy = static fn () => Purchase::create(paymentUser('0')->id, $product->id, $coupon->code, false, $days)->price;
+
+    $refusal === null ? expect($buy())->toBe($days === 365 ? '990.00' : '90.00') : expect($buy)->toThrow(Refused::class, $refusal);
+})->with([
+    'any period' => [['periods' => ''], null, null],
+    'its period' => [['periods' => '365,730', 'start_time' => 1], 365, null],
+    'another period' => [['periods' => '365,730'], null, '不适用于这个周期'],
+    'too early' => [['start_time' => PHP_INT_MAX], null, '还没到开始时间'],
+]);
+
 it('refuses a second coupon that differs in case only', function () {
     $coupon = [
         'code' => 'WINTER',

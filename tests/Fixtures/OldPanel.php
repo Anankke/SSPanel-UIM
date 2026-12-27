@@ -75,7 +75,7 @@ final class OldPanel implements OldSite
             'id' => $count + 1, 'type' => $type, 'code' => null, 'group_ids' => ['1'], 'parent_id' => null, 'name' => $type . ' ' . ($count + 1),
             'host' => 'old.example.com', 'port' => '443', 'server_port' => 10443, 'rate' => '1.00', 'show' => 1, 'sort' => $count, 'machine_id' => null,
             'enabled' => 1, 'created_at' => '2022-04-16 13:20:01', 'custom_outbounds' => null, 'custom_routes' => null, 'cert_config' => null,
-            'rate_time_enable' => 0, 'transfer_enable' => null, 'u' => 0, 'd' => 0, 'protocol_settings' => [],
+            'rate_time_enable' => 0, 'rate_time_ranges' => null, 'transfer_enable' => null, 'u' => 0, 'd' => 0, 'protocol_settings' => [],
         ];
         $this->insert('v2_server', $row);
         $this->ensureTable('v2_server_machine', ['id', 'token', 'is_active']);
@@ -219,7 +219,7 @@ final class OldPanel implements OldSite
 
     private function nodeRows(): V2boardNodes
     {
-        return $this->db->getSchemaBuilder()->hasTable('v2_server') ? XboardNodes::of($this->db) : V2boardNodes::of($this->db);
+        return $this->db->getSchemaBuilder()->hasTable('v2_server') ? XboardNodes::of($this->db, time()) : V2boardNodes::of($this->db);
     }
 
     private static function answers(array $row, array $group_ids, array $config, ?array $proxy): array

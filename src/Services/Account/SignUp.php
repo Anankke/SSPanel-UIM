@@ -109,6 +109,11 @@ final class SignUp
         return $user;
     }
 
+    public static function ownerOf(string $code): ?User
+    {
+        return User::query()->where('id', InviteCode::query()->where('code', $code)->value('user_id') ?? 0)->first();
+    }
+
     /**
      * @throws AccountRefused
      */
@@ -118,8 +123,7 @@ final class SignUp
             return Config::obtain('reg_mode') === 'invite' ? throw new AccountRefused('邀请码不能为空') : 0;
         }
 
-        $user_id = InviteCode::query()->where('code', $code)->value('user_id');
-        $inviter = $user_id === null ? null : User::query()->where('id', $user_id)->first();
+        $inviter = self::ownerOf($code);
 
         if ($inviter === null) {
             throw new AccountRefused('邀请码无效');

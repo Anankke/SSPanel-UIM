@@ -10,9 +10,25 @@ use App\Models\User;
 use App\Utils\Tools;
 use Exception;
 use function random_int;
+use function round;
+use const PHP_INT_MAX;
 
 final class Reward
 {
+    // What user.commission_type says, besides 0 for what the site does.
+    private const EVERY_ORDER = 1;
+    private const FIRST_ORDER = 2;
+
+    /**
+     * The part of a payment that this user gets for having invited the one who pays.
+     */
+    public static function rateOf(User $inviter): float
+    {
+        $own = (float) $inviter->commission_rate / 100;
+
+        return $own > 0 ? $own : (float) Config::obtain('invite_reward_rate');
+    }
+
     public static function issuePaybackReward($user_id, $ref_user_id, $total, $invoice_id): void
     {
         $ref_get = 0;
@@ -27,11 +43,18 @@ final class Reward
             ->first();
 
         if ($ref_user !== null && $exsit_payback === null) {
-            $invite_reward_mode = Config::obtain('invite_reward_mode');
-            $invite_reward_rate = Config::obtain('invite_reward_rate');
+            $invite_reward_rate = self::rateOf($ref_user);
+            $invite_reward_mode = match ($ref_user->commission_type) {
+                self::EVERY_ORDER, self::FIRST_ORDER => 'reward_count',
+                default => Config::obtain('invite_reward_mode'),
+            };
 
             if ($invite_reward_mode === 'reward_count') {
-                $invite_reward_count_limit = Config::obtain('invite_reward_count_limit');
+                $invite_reward_count_limit = match ($ref_user->commission_type) {
+                    self::EVERY_ORDER => PHP_INT_MAX,
+                    self::FIRST_ORDER => 1,
+                    default => Config::obtain('invite_reward_count_limit'),
+                };
 
                 $invite_reward_count = (new Payback())->where('userid', $user_id)
                     ->where('ref_by', $ref_user_id)
@@ -59,7 +82,7 @@ final class Reward
             }
         }
 
-        if ($ref_get !== 0) {
+        if (round((float) $ref_get, 2) > 0) {
             Wallet::credit(
                 $ref_user->id,
                 $ref_get,

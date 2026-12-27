@@ -64,13 +64,14 @@ final class ListenerFacts
                     '混淆' => (string) ($answer['obfs'] ?? ''),
                     '混淆口令' => ($answer['obfs'] ?? '') === '' ? '' : (string) ($answer['obfs-password'] ?? $answer['obfs_password'] ?? ''),
                 ],
+                'tuic' => ['拥塞控制' => self::filled($answer, 'congestion_control', 'cubic'), '0-RTT' => (bool) ($answer['zero_rtt_handshake'] ?? false)],
                 'anytls' => ['填充规则' => self::text($answer['padding_scheme'] ?? [])],
                 'mieru' => ['传输' => (string) ($answer['transport'] ?? ''), '流量特征' => (string) ($answer['traffic_pattern'] ?? '')],
                 default => [],
             },
             ...$protocol !== 'shadowsocks' && $security === self::REALITY ? self::reality($tls) : [],
             ...$node->protocol === 'v2node' && $protocol !== 'shadowsocks' && $security === 1 ? self::certificate($node, $tls) : [],
-            ...$node->protocol !== 'v2node' && isset(['trojan' => 1, 'hysteria2' => 1, 'anytls' => 1][$protocol])
+            ...$node->protocol !== 'v2node' && isset(['trojan' => 1, 'hysteria2' => 1, 'tuic' => 1, 'anytls' => 1][$protocol])
                 ? ['证书的名字' => self::filled($answer, 'server_name', $node->server)]
                 : [],
             ...array_map(static fn (string $key): string => self::text($answer[$key] ?? null), self::PASSED_ON),

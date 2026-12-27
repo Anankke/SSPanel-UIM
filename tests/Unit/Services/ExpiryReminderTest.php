@@ -49,6 +49,7 @@ it('tells those whose class ends within the days', function () {
     ($this->ends)('+3 days +1 second');
     ($this->ends)('-1 hour');
     ($this->ends)('+1 day', ['class' => 0]);
+    ($this->ends)('+1 day', ['remind_expire' => 0]);
 
     expect(($this->run)())->toBe([$soon->email, $later->email]);
 });

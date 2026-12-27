@@ -13,6 +13,9 @@
             {if $public_setting['reg_mode'] !== 'close'}
                 <div class="card-body">
                     <h2 class="card-title text-center mb-4">注册账户</h2>
+                    {if $is_dead_link}
+                        <p class="text-secondary text-center">邀请链接已经失效，可以直接注册</p>
+                    {/if}
                     <div class="mb-3">
                         <input id="name" type="text" class="form-control" placeholder="昵称">
                     </div>

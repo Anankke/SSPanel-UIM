@@ -837,7 +837,7 @@ final class Callback
             '',
             '- 你会获得 <code>' . Config::obtain('invite_reg_traffic_reward') . 'G</code> 流量奖励。',
             '- 对方将获得 <code>' . Config::obtain('invite_reg_money_reward') . '元</code> 初始账户余额。',
-            '- 对方支付账单时你会获得对方账单金额的 <code>' . Config::obtain('invite_reward_rate') * 100 . '%</code> 的返利。',
+            '- 对方支付账单时你会获得对方账单金额的 <code>' . round(Reward::rateOf($this->user) * 100, 2) . '%</code> 的返利。',
             '',
             '已获得返利：' . $paybacks_sum . ' 元。',
         ];
@@ -879,8 +879,7 @@ final class Callback
             $text = InviteCode::refusal($this->user);
 
             if ($text === '') {
-                $code = (new InviteCode())->where('user_id', $this->user->id)->first()?->code
-                    ?? (new InviteCode())->add($this->user->id);
+                $code = InviteCode::of($this->user->id) ?? (new InviteCode())->add($this->user->id);
                 $inviteUrl = $_ENV['baseUrl'] . '/auth/register?code=' . $code;
                 $text = '<a href="' . $inviteUrl . '">' . $inviteUrl . '</a>';
             }

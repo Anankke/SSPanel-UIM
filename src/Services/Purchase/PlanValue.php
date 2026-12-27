@@ -24,7 +24,7 @@ use function strtotime;
 use function time;
 
 /**
- * What a user has not used of his plan, in days and in money. It only reads.
+ * What a user has not used of his plan and of his orders, in days, traffic and money. It only reads.
  */
 final class PlanValue
 {
@@ -51,6 +51,16 @@ final class PlanValue
     }
 
     /**
+     * What the user pays to have the traffic of his plan start over, null when that is not sold.
+     */
+    public static function resetPrice(User $user): ?string
+    {
+        $listed = self::resettable($user)?->content()->reset_price;
+
+        return $listed === null ? null : Quote::withoutCoupon($user->discount, $listed)->price;
+    }
+
+    /**
      * Whether this order ends the plan of the user when it starts, instead of adding to its days.
      */
     public static function isEndedBy(User $user, Order $next): bool
@@ -69,11 +79,19 @@ final class PlanValue
     }
 
     /**
+     * Whether a plan bought before the last one has ended adds to the days and leaves the traffic alone.
+     */
+    public static function addsDaysOnly(): bool
+    {
+        return Config::obtain('purchase_resets_traffic') === self::DAYS_ONLY;
+    }
+
+    /**
      * Whether this order adds to the days of the plan and to nothing else.
      */
     public static function onlyExtends(User $user, Order $next): bool
     {
-        return Config::obtain('purchase_resets_traffic') === self::DAYS_ONLY && $next->product_type === 'tabp' && $next->activate_mode === 'now'
+        return self::addsDaysOnly() && $next->product_type === 'tabp' && $next->activate_mode === 'now'
             && $user->class > 0 && $user->class === $next->content()->class && self::daysLeft($user) > 0 && ! self::isEndedBy($user, $next)
             // A class that no order gave has no traffic of a plan to go on with.
             && self::current($user) !== null;
@@ -125,18 +143,82 @@ final class PlanValue
             return '0.00';
         }
 
-        $content = $current->content();
-        $unused = self::wasReset($user, $current, $content) ? 0 : self::unusedPart($user, $content);
+        $days = self::unusedDays($user, $current, $days);
 
-        if ($content->reset_days === 0) {
-            return self::floor(self::share($current, min($days, $content->class_time * $unused)));
+        return self::floor($current->content()->reset_days === 0
+            ? self::share($current, $days)
+            : self::lastDays($user, $current, $days));
+    }
+
+    /**
+     * What the user has not used of an order, null when the order does not tell.
+     *
+     * @param int $days those of the class that he still has from it
+     * @param bool $days_only whether the traffic of the plan below goes on
+     *
+     * @return numeric-string|null
+     */
+    public static function ofOrder(User $user, Order $order, int $days = 0, bool $days_only = false): ?string
+    {
+        $content = $order->content();
+
+        if ($order->product_type === 'bandwidth') {
+            $whole = Tools::gbToB($content->bandwidth);
+
+            return $whole > 0 ? self::floor(self::part($order->price, self::unusedTraffic($user, $order), $whole)) : null;
         }
 
-        // Traffic used ahead of time has used up the days until it starts over.
-        $until_reset = min($days, max(0, ceil(($current->next_reset_at - time()) / self::DAY)));
-        $days -= max(0, $until_reset - $content->reset_days * $unused);
+        if ($content->class_time <= 0 || ($order->product_type === 'tabp' && $content->bandwidth <= 0)) {
+            return null;
+        }
 
-        return self::floor(self::lastDays($user, $current, $days));
+        return self::floor(self::share($order, $order->product_type !== 'tabp' || $days_only || $days === 0
+            ? $days
+            : self::unusedDays($user, $order, $days)));
+    }
+
+    /**
+     * Bytes of a traffic pack that the user still has.
+     */
+    public static function unusedTraffic(User $user, Order $pack): int
+    {
+        if ($pack->update_time < self::trafficStart($user)) {
+            return 0;
+        }
+
+        $plan = $user->class > 0 && Config::obtain('purchase_resets_traffic') !== 0 ? self::current($user)?->content()->bandwidth : null;
+        $without_packs = $plan ?? ($user->class <= 0 && $user->auto_reset_day > 0 ? (float) $user->auto_reset_bandwidth : 0);
+
+        return (int) max(0, min(
+            Tools::gbToB($pack->content()->bandwidth),
+            $user->transfer_enable - $user->u - $user->d,
+            $user->transfer_enable - Tools::gbToB($without_packs)
+        ));
+    }
+
+    /**
+     * When the traffic last started over. Before 26.5.0 nobody wrote that down, then the orders have to tell.
+     */
+    private static function trafficStart(User $user): int
+    {
+        if ($user->traffic_started_at > 0) {
+            return $user->traffic_started_at;
+        }
+
+        $current = self::current($user);
+        $reset_days = $current?->content()->reset_days ?? 0;
+        $period = $current !== null && $reset_days > 0 && $current->next_reset_at > 0
+            ? $current->next_reset_at - $reset_days * self::DAY
+            : 0;
+
+        if (Config::obtain('purchase_resets_traffic') !== 1) {
+            return $period;
+        }
+
+        $orders = Order::query()->where('user_id', $user->id)->where('product_type', 'tabp');
+        $orders->whereIn('status', ['activated', 'expired', 'refunded']);
+
+        return max([$period, ...$orders->get()->map(Stack::earliestStart(...))->values()->all()]);
     }
 
     /**
@@ -194,6 +276,24 @@ final class PlanValue
             ->exists();
     }
 
+    /**
+     * How many of the days left are not used up by traffic.
+     */
+    private static function unusedDays(User $user, Order $current, int $days): float
+    {
+        $content = $current->content();
+        $unused = self::wasReset($user, $current, $content) ? 0 : self::unusedPart($user, $content);
+
+        if ($content->reset_days === 0) {
+            return min($days, $content->class_time * $unused);
+        }
+
+        // Traffic used ahead of time has used up the days until it starts over.
+        $until_reset = min($days, max(0, ceil(($current->next_reset_at - time()) / self::DAY)));
+
+        return $days - max(0, $until_reset - $content->reset_days * $unused);
+    }
+
     private static function unusedPart(User $user, Content $content): float
     {
         $whole = Tools::gbToB($content->bandwidth);
@@ -212,7 +312,17 @@ final class PlanValue
     {
         $all = $order->content()->class_time;
 
-        return $all > 0 ? bcdiv(bcmul($order->price, sprintf('%.8F', min($days, $all)), 10), (string) $all, 8) : '0';
+        return $all > 0 ? self::part($order->price, min($days, $all), $all) : '0';
+    }
+
+    /**
+     * @param numeric-string $price
+     *
+     * @return numeric-string
+     */
+    private static function part(string $price, int|float $of, int $all): string
+    {
+        return bcdiv(bcmul($price, sprintf('%.8F', $of), 10), (string) $all, 8);
     }
 
     /**

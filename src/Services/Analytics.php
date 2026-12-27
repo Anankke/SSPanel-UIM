@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\HourlyUsage;
-use App\Models\Node;
 use App\Models\Paylist;
 use App\Models\User;
+use App\Services\Node\NodeService;
 use App\Utils\Tools;
 use function array_fill;
 use function date;
@@ -125,12 +125,12 @@ final class Analytics
 
     public static function getTotalNode(): int
     {
-        return (new Node())->where('node_heartbeat', '>', 0)->count();
+        return NodeService::nodesInService()->where('node_heartbeat', '>', 0)->count();
     }
 
     public static function getAliveNode(): int
     {
-        return (new Node())->where('node_heartbeat', '>', time() - 90)->count();
+        return NodeService::nodesInService()->where('node_heartbeat', '>', time() - 90)->count();
     }
 
     public static function getInactiveUser(): int

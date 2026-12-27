@@ -72,6 +72,7 @@ it('names the protocols the node APIs can carry', function (int $sort, array $co
     'single-port Shadowsocks' => [1, ['method' => 'aes-128-gcm'], 'shadowsocks'],
     'single-port Shadowsocks with an unknown cipher' => [1, ['server_key' => 'a2V5', 'method' => 'rc4-md5'], null],
     'TUIC' => [2, [], null],
+    'TUIC with the UUID for a password' => [2, ['user_key' => 'uuid'], 'tuic'],
     'VMess' => [11, [], 'vmess'],
     'VLESS' => [11, ['enable_vless' => '1'], 'vless'],
     'Trojan' => [14, [], 'trojan'],

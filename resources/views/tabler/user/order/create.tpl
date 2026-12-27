@@ -104,6 +104,12 @@
                                     <td>商品价格</td>
                                     <td class="text-end">{$period->price}</td>
                                 </tr>
+                                {if $quote->own_discount > 0}
+                                    <tr>
+                                        <td>个人折扣 {$user->discount}%</td>
+                                        <td class="text-end">-{$quote->own_discount}</td>
+                                    </tr>
+                                {/if}
                                 <tr>
                                     <td>优惠码</td>
                                     <td class="text-end" id="coupon-code"></td>
@@ -114,7 +120,7 @@
                                 </tr>
                                 <tr>
                                     <td>实际支付</td>
-                                    <td class="text-end" id="product-buy-total">{$period->price}</td>
+                                    <td class="text-end" id="product-buy-total">{$quote->price}</td>
                                 </tr>
                             </table>
                         </div>

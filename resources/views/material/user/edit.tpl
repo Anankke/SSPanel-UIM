@@ -122,6 +122,37 @@
                             </div>
                         </div>
                     </div>
+                    {if $reminds_expire || $reminds_traffic}
+                        <div class="card margin-bottom-no">
+                            <div class="card-main">
+                                <div class="card-inner">
+                                    <div class="cardbtn-edit">
+                                        <div class="card-heading">提醒</div>
+                                        <button class="btn btn-flat" type="button" title="修改提醒" aria-label="修改提醒"
+                                                hx-post="/user/edit/reminders" hx-swap="none" hx-disabled-elt="this"
+                                                hx-vals='js:{
+                                                    {if $reminds_expire}remind_expire: document.getElementById("remind-expire").checked ? 1 : 0,{/if}
+                                                    {if $reminds_traffic}remind_traffic: document.getElementById("remind-traffic").checked ? 1 : 0,{/if}
+                                                }'><span class="icon">check</span></button>
+                                    </div>
+                                    {if $reminds_expire}
+                                        <div class="checkbox switch">
+                                            <label for="remind-expire">
+                                                <input class="access-hide" id="remind-expire" type="checkbox"{if $user->remind_expire} checked{/if}><span class="switch-toggle"></span>套餐快到期时提醒我
+                                            </label>
+                                        </div>
+                                    {/if}
+                                    {if $reminds_traffic}
+                                        <div class="checkbox switch">
+                                            <label for="remind-traffic">
+                                                <input class="access-hide" id="remind-traffic" type="checkbox"{if $user->remind_traffic} checked{/if}><span class="switch-toggle"></span>剩余流量不多时提醒我
+                                            </label>
+                                        </div>
+                                    {/if}
+                                </div>
+                            </div>
+                        </div>
+                    {/if}
                     {if $can_trade_days}
                         <div class="card margin-bottom-no">
                             <div class="card-main">

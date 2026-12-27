@@ -111,12 +111,17 @@
                                 </label>
                             </div>
                             <div class="form-group mb-3 row">
-                                <span class="col">显示此节点</span>
-                                <span class="col-auto">
-                                    <label class="form-check form-check-single form-switch">
-                                        <input id="type" class="form-check-input" type="checkbox" {if $node->type}checked="" {/if}>
-                                    </label>
-                                </span>
+                                <label class="form-label col-3 col-form-label">状态</label>
+                                <div class="col">
+                                    <select id="type" class="col form-select">
+                                        <option value="1" {if $node->type === 1}selected{/if}>显示</option>
+                                        <option value="0" {if $node->type === 0}selected{/if}>不显示</option>
+                                        <option value="2" {if $node->type === 2}selected{/if}>停用</option>
+                                    </select>
+                                </div>
+                                <label class="form-label col-form-label">
+                                    不显示：用户页和订阅里没有它，已经拿到配置的人照样能连，流量照记。停用：不给任何人用，节点机上的程序停不停由你定；一两分钟后就连不上，还没断开的连接用掉的流量照记。InazumaV 版 V2bX 停用时会崩溃退出，恢复后要自己重新启动它。
+                                </label>
                             </div>
                             <div class="hr-text">
                                 <span>动态倍率</span>
@@ -135,6 +140,7 @@
                                     <select id="dynamic_rate_type" class="col form-select" value="{$node->dynamic_rate_type}">
                                         <option value="0" {if $node->dynamic_rate_type === 0}selected{/if}>Logistic</option>
                                         <option value="1" {if $node->dynamic_rate_type === 1}selected{/if}>Linear</option>
+                                        <option value="2" {if $node->dynamic_rate_type === 2}selected{/if}>按时段</option>
                                     </select>
                                 </div>
                             </div>
@@ -163,6 +169,15 @@
                                 </div>
                                 <label class="form-label col-form-label">
                                     最大倍率时间必须大于最小倍率时间，否则将不会生效
+                                </label>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">时段</label>
+                                <div class="col">
+                                    <textarea id="rate_ranges" class="form-control" rows="3" placeholder="19:00-23:59 2">{$node->rate_ranges}</textarea>
+                                </div>
+                                <label class="form-label col-form-label">
+                                    每行写起点、终点和倍率，例如 19:00-23:59 2。选了按时段才用：两头都算在内，先写的先算，不在任何一段里的时间用流量倍率；跨零点的拆成两段写
                                 </label>
                             </div>
                         </div>
@@ -334,7 +349,6 @@
                 {foreach $update_field as $key}
                 {$key}: $('#{$key}').val(),
                 {/foreach}
-                type: $("#type").is(":checked"),
                 is_dynamic_rate: $("#is_dynamic_rate").is(":checked"),
                 custom_config: custom_config,
             },

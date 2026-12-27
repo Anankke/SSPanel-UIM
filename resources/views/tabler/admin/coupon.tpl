@@ -94,6 +94,13 @@
                         {/if}
                     {/foreach}
                     <div class="form-group mb-3 row">
+                        <label class="form-label col-3 col-form-label">开始时间（留空则马上能用）</label>
+                        <div class="col">
+                            <input id="start_time" type="text" class="form-control"
+                                   placeholder="">
+                        </div>
+                    </div>
+                    <div class="form-group mb-3 row">
                         <label class="form-label col-3 col-form-label">过期时间（留空则为不限制）</label>
                         <div class="col">
                             <input id="expire_time" type="text" class="form-control"
@@ -114,7 +121,7 @@
     {include file='datatable.tpl'}
 
     <script>
-        flatpickr("#expire_time", {
+        flatpickr("#start_time, #expire_time", {
             enableTime: true,
             dateFormat: "U",
             time_24hr: true,
@@ -152,6 +159,7 @@
                     {foreach $details['create_dialog'] as $detail}
                     {$detail['id']}: $('#{$detail['id']}').val(),
                     {/foreach}
+                    start_time: $('#start_time').val(),
                     expire_time: $('#expire_time').val(),
                 },
                 success: function (data) {

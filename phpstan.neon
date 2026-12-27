@@ -25,7 +25,7 @@ parameters:
             path: src/Services/SqlServerBackup.php
         -
             identifier: sspanel.rawSql
-            path: src/Services/Schedule/CronLock.php
+            path: src/Services/ProcessLock.php
     disallowedMethodCalls:
         -
             method:

@@ -116,6 +116,8 @@ final class AuthController extends BaseController
     {
         $captcha = [];
         $invite_code = $this->antiXss->xss_clean(self::input($request, 'code'));
+        $is_dead_link = $invite_code !== '' && Config::obtain('reg_mode') === 'open'
+            && SignUp::ownerOf(strtolower(trim($invite_code))) === null;
 
         if (Config::obtain('enable_reg_captcha') || Extension::get()->showRegistrationCaptcha($invite_code)) {
             $captcha = Captcha::generate();
@@ -123,7 +125,8 @@ final class AuthController extends BaseController
 
         return $response->write(
             $this->view()
-                ->assign('invite_code', $invite_code)
+                ->assign('invite_code', $is_dead_link ? '' : $invite_code)
+                ->assign('is_dead_link', $is_dead_link)
                 ->assign('base_url', $_ENV['baseUrl'])
                 ->assign('captcha', $captcha)
                 ->fetch('auth/register.tpl')

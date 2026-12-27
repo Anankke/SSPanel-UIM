@@ -19,6 +19,9 @@ use const YAML_UTF8_ENCODING;
 
 final class Clash extends Base
 {
+    /** Defaults of earlier templates, a copy of one follows the default of today. */
+    private const EARLIER_CONTROLLERS = ['0.0.0.0:9090' => '127.0.0.1:9090', '0.0.0.0:9091' => '127.0.0.1:9091'];
+
     public function getContent($user): string
     {
         return $this->fill('Clash', $user);
@@ -37,8 +40,13 @@ final class Clash extends Base
             static fn (array $proxy): bool => Client::readsInClash($proxy['type'])
         ));
 
-        if (isset($clash_config['external-controller']) && ($clash_config['secret'] ?? '') === '') {
-            $clash_config['secret'] = substr(hash_hmac('sha256', 'clash-controller', $user->uuid), 0, 32);
+        if (isset($clash_config['external-controller'])) {
+            $clash_config['external-controller'] = self::EARLIER_CONTROLLERS[$clash_config['external-controller']]
+                ?? $clash_config['external-controller'];
+
+            if (($clash_config['secret'] ?? '') === '') {
+                $clash_config['secret'] = substr(hash_hmac('sha256', 'clash-controller', $user->uuid), 0, 32);
+            }
         }
 
         $names = array_column($nodes, 'name');
@@ -129,7 +137,6 @@ final class Clash extends Base
                 case 2:
                     $tuic_port = $spec->clientPort();
                     $host = $node_custom_config['host'] ?? '';
-                    $congestion_control = $node_custom_config['congestion_control'] ?? 'bbr';
                     // Only Clash.Meta core has TUIC support
                     // Tuic V5 Only
                     $node = [
@@ -137,11 +144,13 @@ final class Clash extends Base
                         'type' => 'tuic',
                         'server' => $node_raw->server,
                         'port' => (int) $tuic_port,
-                        'password' => $user->passwd,
+                        'password' => $spec->tuicPassword($user),
                         'uuid' => $user->uuid,
                         'sni' => $host,
-                        'congestion-controller' => $congestion_control,
-                        'reduce-rtt' => true,
+                        'skip-cert-verify' => (bool) ($node_custom_config['allow_insecure'] ?? false),
+                        'congestion-controller' => $spec->tuicCongestionControl(),
+                        'udp-relay-mode' => $spec->tuicUdpRelayMode(),
+                        'reduce-rtt' => $spec->tuicZeroRtt(),
                     ];
 
                     break;

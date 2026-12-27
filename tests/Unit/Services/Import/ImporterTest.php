@@ -20,6 +20,7 @@ use App\Models\UserMoneyLog;
 use App\Services\Cron;
 use App\Services\DB;
 use App\Services\Entitlement;
+use App\Services\Import\EarlierImport;
 use App\Services\Import\Importer;
 use App\Services\Import\ImportRefused;
 use App\Services\Import\OldCommission;
@@ -123,11 +124,11 @@ it('brings accounts over with what they have', function () {
     $this->site->users = [
         oldUser(7, ['balance' => '1.50', 'commission' => '2.25', 'telegram_id' => '9007199254', 'plan_id' => 4, 'group_id' => 1,
             'expires_at' => $this->now + 86400 * 5, 'speed_limit' => 20, 'device_limit' => 2]),
-        oldUser(9, ['invited_by' => 7, 'is_banned' => true]),
+        oldUser(9, ['invited_by' => 7, 'is_banned' => true, 'discount' => 15, 'wants_traffic_reminders' => false]),
         oldUser(11, ['plan_id' => 4, 'group_id' => 1, 'expires_at' => $this->now - 60]),
         oldUser(12, ['plan_id' => 4, 'group_id' => 1]),
     ];
-    $this->site->inviteCodes = [7 => 'AbCdEf12', 99 => 'gone'];
+    $this->site->inviteCodes = [7 => ['zZfirst1', 'AbCdEf12', 'ABCDEF12'], 99 => ['gone']];
     runImport($this->site);
     $users = User::query()->orderBy('id')->get()->keyBy('id');
 
@@ -139,11 +140,14 @@ it('brings accounts over with what they have', function () {
         ->and(UserMoneyLog::query()->where('user_id', 7)->orderBy('id')->pluck('amount', 'purse')->all())->toBe(['money' => '1.50', 'commission' => '2.25'])
         ->and(strtotime($users[7]->class_expire))->toBe($this->now + 86400 * 5)
         ->and(password_verify('secret', $users[7]->pass))->toBeTrue()
+        ->and([$users[7]->discount, $users[9]->discount])->toBe([0, 15])
+        ->and([$users[7]->remind_traffic, $users[9]->remind_expire, $users[9]->remind_traffic])->toBe([1, 1, 0])
         ->and([$users[9]->ref_by, $users[9]->account_standing, $users[9]->class])->toBe([7, 'banned_manual', 0])
         ->and($users[11]->class)->toBe(0)
         ->and([$users[12]->class, $users[12]->class_expire])->toBe([1, '2099-12-31 00:00:00'])
         ->and(Link::query()->where('userid', 7)->value('token'))->toBe(md5('token7'))
-        ->and(InviteCode::query()->pluck('user_id', 'code')->all())->toBe(['abcdef12' => 7])
+        ->and(InviteCode::query()->pluck('user_id', 'code')->all())->toEqual(['zzfirst1' => 7, 'abcdef12' => 7])
+        ->and(InviteCode::of(7))->toBe('zzfirst1')
         ->and(paymentUser('0')->id)->toBeGreaterThan(12);
 });
 
@@ -314,7 +318,8 @@ it('brings coupons, cards and texts over', function () {
     $this->site->coupons = [
         new OldCoupon(1, 'Fixed', false, '5.00', [], null, null, true, '', 1700000000, $this->now + 1000),
         new OldCoupon(2, 'used', true, '20', [], 0, null, true, '', 1700000000, $this->now + 1000),
-        new OldCoupon(3, 'monthly', true, '20', [], null, null, true, '只限某几种周期', 1700000000, $this->now + 1000),
+        new OldCoupon(3, 'monthly', true, '20', [], null, null, true, '只限重置流量包', 1700000000, $this->now + 1000),
+        new OldCoupon(5, 'yearly', true, '20', [], null, null, true, '', 1700000000, $this->now + 1000, $this->now + 500, [365, 730]),
         new OldCoupon(4, 'gone', true, '20', [77], null, null, true, '', 1700000000, $this->now + 1000),
     ];
     $this->site->giftCards = [new OldGiftCard('card-1', 30, 1700000000)];
@@ -330,14 +335,17 @@ it('brings coupons, cards and texts over', function () {
     $ticket = Ticket::query()->where('userid', 7)->sole();
     $notices = Ann::query()->orderByDesc('id')->take(2)->get();
 
-    expect($limits)->toEqual(['fixed' => [0, ''], 'used' => [1, ''], 'monthly' => [1, ''], 'gone' => [0, '0']])
+    $yearly = UserCoupon::query()->where('code', 'yearly')->sole();
+
+    expect([$yearly->periods(), $yearly->startsAt(), json_decode($yearly->limit)->disabled])->toBe([[365, 730], $this->now + 500, 0])
+        ->and($limits)->toEqual(['fixed' => [0, ''], 'used' => [1, ''], 'monthly' => [1, ''], 'gone' => [0, '0']])
         ->and(GiftCard::query()->where('card', 'card-1')->sole()->balance)->toBe(30)
         ->and($notices[0]->content)->toBe('<h3>New &lt;b&gt;</h3><p>new</p>')
         ->and($notices->pluck('status')->all())->toBe([1, 0])
         ->and(Docs::query()->where('title', '【教程】安装')->value('id'))->toBe(5)
         ->and($ticket->status)->toBe('open_wait_admin')
         ->and(array_column(json_decode($ticket->content, true), 'commenter_type'))->toBe(['user', 'admin'])
-        ->and(implode("\n", $report->notes))->toContain('优惠券 monthly 只限某几种周期');
+        ->and(implode("\n", $report->notes))->toContain('优惠券 monthly 只限重置流量包');
 });
 
 it('takes a site of any size and goes on from its numbers', function () {
@@ -346,7 +354,7 @@ it('takes a site of any size and goes on from its numbers', function () {
     $this->site->plans = [new OldPlan(...['id' => 1000000] + OLD_PLAN, periods: [new Period(30, '10.00')])];
     $this->site->users = array_map(static fn (int $id): OldUser => oldUser($id, ['password_hash' => 'x', 'balance' => '1.00', 'commission' => '2.00']), $ids);
     $this->site->orders = array_map(static fn (int $id): OldOrder => oldOrder($id + 1000000, $id), $ids);
-    $this->site->inviteCodes = array_combine($ids, array_map(static fn (int $id): string => 'code' . $id, $ids));
+    $this->site->inviteCodes = array_combine($ids, array_map(static fn (int $id): array => ['code' . $id], $ids));
     $this->site->commissions = array_map(static fn (int $id): OldCommission => new OldCommission($id, 1000001, 'trade' . ($id + 1000000), '1.00', '0.10', 1700000200), $ids);
     $this->site->nodes = [new OldNode('trojan', 1000000, null, 'node', 'old.example.com', 14, [], '1', [1], true, 0)];
     runImport($this->site);
@@ -390,9 +398,29 @@ it('gives new users the trial of the old site, and a plan of its own traffic whe
     expect($user->refresh()->transfer_enable)->toBe(Tools::gbToB(500));
 });
 
+it('knows its own data from that of the site', function () {
+    paymentUser('0');
+    expect(EarlierImport::find())->toBeNull();
+    User::query()->delete();
+
+    $this->site->users = [oldUser(7, ['balance' => '10.00', 'plan_id' => 4, 'group_id' => 1])];
+    $this->site->orders = [oldOrder(20, 7, ['paid_at' => $this->now - 70, 'opening' => new OldOpening()])];
+    Importer::run($this->site, $this->now - 60);
+    runOrderJobs();
+    $earlier = EarlierImport::find();
+    expect([$earlier->at, $earlier->payments, $earlier->changes_of_balance, $earlier->users])->toBe([$this->now - 60, 0, 0, 0])
+        ->and($earlier->summary())->toStartWith('没有查到');
+
+    Purchase::payWithBalance(Purchase::create(7, 4, ''));
+    paymentUser('0');
+    $earlier = EarlierImport::find();
+    expect([$earlier->payments, $earlier->changes_of_balance, $earlier->users])->toBe([1, 1, 1])
+        ->and($earlier->summary())->toContain('1 张、余额变动 1 笔、新注册的用户 1 个');
+});
+
 it('fills an empty site only, and leaves it empty when something is in the way', function () {
     $this->site->obstacles = ['旧站有 1 张订单付了款，套餐却已经删了'];
-    expect(fn () => runImport($this->site))->toThrow(ImportRefused::class, '已经删了');
+    expect(fn () => Importer::check($this->site))->toThrow(ImportRefused::class, '已经删了');
 
     $this->site->obstacles = [];
     $this->site->users = [oldUser(7), oldUser(7)];

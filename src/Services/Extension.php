@@ -60,7 +60,8 @@ class Extension
     }
 
     /**
-     * After the online addresses of a report were stored.
+     * After the online addresses of a report were stored. Of a node that is connected to the push, all that are online
+     * once a minute, and in between those that are new.
      *
      * @param list<AliveIp> $ips
      */

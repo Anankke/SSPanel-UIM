@@ -34,6 +34,18 @@ it('takes the port range of a Hysteria 2 node as port hopping', function () {
     ]);
 });
 
+it('keeps the UUID as the password of TUIC', function (string $table, array $row, array $more) {
+    expect(($this->read)($table, $row + ['server_name' => 'tu.example.com', 'udp_relay_mode' => 'quic', 'zero_rtt_handshake' => 1]))
+        ->sort->toBe(2)
+        ->custom_config->toEqual([
+            'offset_port_node' => '10443', 'offset_port_user' => '443', 'host' => 'tu.example.com', 'user_key' => 'uuid',
+            'congestion_control' => 'cubic', 'udp_relay_mode' => 'quic', 'zero_rtt_handshake' => 1,
+        ] + $more);
+})->with([
+    'its own table' => ['tuic', [], []],
+    'the table of v2node' => ['v2node', ['protocol' => 'tuic', 'tls' => 1, 'tls_settings' => ['cert_mode' => 'self']], ['cert_mode' => 'self']],
+]);
+
 it('gives a relay the Shadowsocks 2022 key of the node behind it', function (string $cipher, int $length) {
     $this->panel->addNode('shadowsocks', ['cipher' => $cipher, 'created_at' => 1650000000]);
     $this->panel->addNode('shadowsocks', ['cipher' => $cipher, 'created_at' => 1660000000, 'parent_id' => 1]);
@@ -57,13 +69,11 @@ it('counts the nodes that have no equal here by kind', function () {
     $this->panel->addNode('hysteria', ['name' => 'one', 'up_mbps' => 1, 'down_mbps' => 1]);
     $this->panel->addNode('hysteria', ['name' => 'one again', 'version' => 1]);
     $this->panel->addNode('hysteria', ['name' => 'relay', 'version' => 2, 'parent_id' => 1]);
-    $this->panel->addNode('tuic', ['name' => 'tuic']);
     $this->panel->addNode('shadowsocks', ['name' => '192', 'cipher' => 'aes-192-gcm']);
     $this->panel->addNode('shadowsocks', ['name' => 'obfs', 'cipher' => 'aes-128-gcm', 'obfs' => 'http']);
     $this->panel->addNode('vmess', ['name' => 'kcp', 'network' => 'kcp', 'tls' => 0]);
     $this->panel->addNode('v2node', ['name' => 'remote', 'protocol' => 'trojan', 'tls' => 1, 'tls_settings' => ['cert_mode' => 'remote']]);
     $this->panel->addNode('v2node', ['name' => 'ech', 'protocol' => 'vless', 'tls' => 1, 'tls_settings' => ['ech' => 'cloudflare']]);
-    $this->panel->addNode('v2node', ['name' => 'v2node tuic', 'protocol' => 'tuic', 'tls' => 1]);
 
     expect($this->panel->nodes())->toBe([])
         ->and($this->panel->leftBehind())->toEqual([
@@ -71,10 +81,9 @@ it('counts the nodes that have no equal here by kind', function () {
             'Shadowsocks 节点（开了混淆）' => 1,
             'Hysteria 1 节点' => 2,
             '中转入口（落地节点没有带过来）' => 1,
-            'TUIC 节点（新站的 TUIC 只能走 /mod_mu）' => 2,
             'VMess 节点（传输方式 kcp）' => 1,
             'Trojan 节点（证书由面板下发）' => 1,
             'VLESS 节点（开了 ECH）' => 1,
         ])
-        ->and($this->panel->lostNodes())->toHaveKeys(['one', 'relay', 'tuic', '192', 'obfs', 'kcp', 'remote', 'ech', 'v2node tuic']);
+        ->and($this->panel->lostNodes())->toHaveKeys(['one', 'relay', '192', 'obfs', 'kcp', 'remote', 'ech']);
 });

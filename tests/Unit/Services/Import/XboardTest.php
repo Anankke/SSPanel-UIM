@@ -20,7 +20,7 @@ beforeEach(function () {
     $this->old = new OldV2board([
         'v2_user' => ['next_reset_at', 'device_limit'],
         'v2_plan' => ['prices', 'sell', 'device_limit'],
-        'v2_server' => ['id', 'machine_id', 'enabled', 'rate_time_enable', 'type'],
+        'v2_server' => ['id', 'machine_id', 'enabled', 'rate_time_enable', 'rate_time_ranges', 'name', 'type'],
         'v2_server_machine' => ['id', 'token', 'is_active'],
         'v2_plugins' => ['id', 'type', 'is_enabled'],
         'v2_gift_card_template' => ['id', 'type', 'status', 'rewards', 'conditions', 'limits', 'special_config'],
@@ -45,13 +45,9 @@ it('reads plans with prices in yuan', function () {
         ->and($other->description)->toBe('不限制');
 });
 
-it('reminds users only if the old site did', function (array $settings, string $days, array $left) {
-    $this->old->add('v2_user', ['remind_expire' => 0]);
-    $site = ($this->site)($settings);
-
-    expect($site->settings()['expire_remind_days'])->toBe($days)
-        ->and(array_values($site->leftBehind()))->toBe($left);
-})->with([[[], '0', []], [['remind_mail_enable' => '0'], '0', []], [['remind_mail_enable' => '1'], '1', [1]]]);
+it('reminds users only if the old site did', function (array $settings, string $days) {
+    expect(($this->site)($settings)->settings()['expire_remind_days'])->toBe($days);
+})->with([[[], '0'], [['remind_mail_enable' => '0'], '0'], [['remind_mail_enable' => '1'], '1']]);
 
 it('reminds users of their traffic only where Xboard was told to', function (array $settings, string $mode) {
     expect(($this->site)($settings)->settings())->toMatchArray(['appName' => 'XBoard', 'notify_limit_mode' => $mode]);
@@ -109,13 +105,35 @@ it('brings the gift cards that one user can turn into whole yuan', function () {
 it('tells what only Xboard has and does not come along', function () {
     $this->old->db->getSchemaBuilder()->drop('v2_server');
     $panel = new OldPanel($this->old->db);
-    $panel->addXboardNode('vmess', ['rate_time_enable' => 1]);
+    $panel->addXboardNode('vmess', []);
     $this->old->add('v2_plugins', ['type' => 'feature', 'is_enabled' => 1], ['type' => 'payment', 'is_enabled' => 1], ['type' => 'feature', 'is_enabled' => 0]);
     $site = ($this->site)(['surplus_enable' => '0', 'email_host' => 'smtp.example.com']);
 
-    expect(array_values($site->leftBehind()))->toBe([1, 1])
-        ->and($site->warnings())->toBe([]);
+    expect(array_values($site->leftBehind()))->toBe([1]);
 });
+
+it('brings the rates by time of day to a site with the same clock', function (string $time_zone, array $ranges, int $left, int $warnings) {
+    $this->old->db->getSchemaBuilder()->drop('v2_server');
+    $panel = new OldPanel($this->old->db);
+    $day = ['start' => '08:00', 'end' => '18:30', 'rate' => '0.5'];
+    $panel->addXboardNode('vmess', ['rate_time_enable' => 1, 'rate_time_ranges' => [$day, ['start' => '23:00', 'end' => '02:00', 'rate' => 3]]]);
+    $panel->addXboardNode('vmess', ['rate_time_enable' => 0, 'rate_time_ranges' => [$day]]);
+    $before = date_default_timezone_get();
+    date_default_timezone_set($time_zone);
+
+    try {
+        $site = ($this->site)();
+
+        expect(array_column($site->nodes(), 'rate_ranges', 'id'))->toBe([1 => $ranges, 2 => []])
+            ->and(array_sum($site->leftBehind()))->toBe($left)
+            ->and(preg_grep('/^节点 vmess 1 的倍率时段 23:00-02:00 /u', $site->warnings()))->toHaveCount($warnings);
+    } finally {
+        date_default_timezone_set($before);
+    }
+})->with([
+    ['Asia/Singapore', [['start' => '08:00', 'end' => '18:30', 'rate' => 0.5]], 0, 1],
+    ['UTC', [], 1, 0],
+]);
 
 it('brings the token of the machine that runs a node', function () {
     $this->old->db->getSchemaBuilder()->drop('v2_server');
@@ -138,6 +156,18 @@ it('asks for the same Turnstile', function () {
         'turnstile_secret' => 'secret', 'enable_reg_captcha' => '1', 'enable_reset_password_captcha' => '1'])
         ->and(($this->site)($keys)->settings()['enable_reg_captcha'])->toBe('0')
         ->and(($this->site)(['captcha_enable' => '1', 'captcha_type' => 'recaptcha-v3'])->settings())->not->toHaveKey('captcha_provider');
+});
+
+it('turns off what Xboard kept from a machine', function () {
+    $this->old->db->getSchemaBuilder()->drop('v2_server');
+    $panel = new OldPanel($this->old->db);
+    $panel->addXboardNode('vmess', ['enabled' => 0, 'machine_id' => 3]);
+    $panel->addXboardNode('vmess', ['enabled' => 0]);
+    $panel->addXboardNode('vmess', ['machine_id' => 3]);
+    $site = ($this->site)();
+
+    expect(array_column($site->nodes(), 'is_off', 'id'))->toBe([1 => true, 2 => false, 3 => false])
+        ->and(implode("\n", $site->warnings()))->toContain('加回那台机器：vmess 1')->toContain('改成「停用」：vmess 2');
 });
 
 it('takes the template of the new core before that of the old one', function (array $templates, OldTemplates $own) {

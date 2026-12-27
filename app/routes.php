@@ -83,6 +83,7 @@ return static function (Slim\App $app): void {
         $group->post('/edit/url_reset', App\Controllers\User\InfoController::class . ':resetUrl');
         $group->post('/edit/subscription_reset', App\Controllers\User\InfoController::class . ':resetSubscription');
         $group->post('/edit/daily_mail', App\Controllers\User\InfoController::class . ':updateDailyMail');
+        $group->post('/edit/reminders', App\Controllers\User\InfoController::class . ':updateReminders');
         $group->post('/edit/auto_day_trade', App\Controllers\User\InfoController::class . ':updateAutoDayTrade');
         $group->post('/edit/contact_method', App\Controllers\User\InfoController::class . ':updateContactMethod');
         $group->post('/edit/theme', App\Controllers\User\InfoController::class . ':updateTheme');
@@ -338,6 +339,7 @@ return static function (Slim\App $app): void {
         $group->post('/order/search', App\Controllers\Admin\OrderController::class . ':search');
         $group->get('/order/{id:[0-9]+}/view', App\Controllers\Admin\OrderController::class . ':detail');
         $group->post('/order/{id:[0-9]+}/cancel', App\Controllers\Admin\OrderController::class . ':cancel');
+        $group->post('/order/{id:[0-9]+}/refund', App\Controllers\Admin\OrderController::class . ':refund');
         $group->delete('/order/{id:[0-9]+}', App\Controllers\Admin\OrderController::class . ':delete');
         $group->post('/order/ajax', App\Controllers\Admin\OrderController::class . ':ajax');
         // 账单
@@ -413,6 +415,7 @@ return static function (Slim\App $app): void {
         $group->group('/user', static function (RouteCollectorProxy $group): void {
             $group->get('/checkLogin', App\Controllers\UserApi\AccountController::class . ':checkLogin');
             $group->get('/info', App\Controllers\UserApi\AccountController::class . ':info');
+            $group->post('/update', App\Controllers\UserApi\AccountController::class . ':update');
             $group->get('/getSubscribe', App\Controllers\UserApi\AccountController::class . ':subscription');
             $group->get('/resetSecurity', App\Controllers\UserApi\AccountController::class . ':resetSecurity');
             $group->post('/changePassword', App\Controllers\UserApi\AccountController::class . ':changePassword');

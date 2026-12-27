@@ -101,6 +101,30 @@
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">个人折扣（%）</label>
+                                <div class="col">
+                                    <input id="discount" type="text" class="form-control" value="{$edit_user->discount}">
+                                    <small class="form-hint">10 就是减 10%，和优惠码都按原价算，充值不减</small>
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">返利比例（%）</label>
+                                <div class="col">
+                                    <input id="commission_rate" type="text" class="form-control" value="{$edit_user->commission_rate}">
+                                    <small class="form-hint">他邀请的人付款时返给他多少，0 跟随站点。「设置 → 邀请」的返利模式选了不返利，这里也不返</small>
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">返几次</label>
+                                <div class="col">
+                                    <select id="commission_type" class="form-select">
+                                        <option value="0"{if $edit_user->commission_type === 0} selected{/if}>跟随站点</option>
+                                        <option value="1"{if $edit_user->commission_type === 1} selected{/if}>每单都返</option>
+                                        <option value="2"{if $edit_user->commission_type === 2} selected{/if}>只返首单</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">SS端口</label>
                                 <div class="col">
                                     <input id="port" type="text" class="form-control" value="{$edit_user->port}">

@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
+use App\Services\Node\RateRanges;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
 use stdClass;
 use function array_diff_key;
+use function array_filter;
+use function array_map;
+use function date_default_timezone_get;
 use function hash;
+use function implode;
 use function is_array;
 use function json_decode;
 use function json_encode;
@@ -24,17 +29,22 @@ final class XboardNodes
     private const REALITY = 2;
     // What config/app.php of Xboard says: its nodes have times without a zone, and keys are made from them.
     private const TIME_ZONE = 'Asia/Shanghai';
+    private const HALF_A_YEAR = 182 * 86400;
 
-    public static function of(Connection $db): V2boardNodes
+    public static function of(Connection $db, int $now): V2boardNodes
     {
         $tables = [];
         $codes = [];
+        $has_same_clock = self::hasSameClock($now);
         $machine_tokens = $db->table('v2_server_machine')->where('is_active', true)->pluck('token', 'id');
 
         foreach ($db->table('v2_server')->orderBy('id')->get() as $server) {
             $protocol = self::PROTOCOLS[$server->type] ?? $server->type;
             $code = (string) $server->code;
             $row = self::row($server);
+            $row->rate_ranges = $has_same_clock && (bool) $server->rate_time_enable ? RateRanges::of(self::decode($server->rate_time_ranges))->ranges : [];
+            // Xboard keeps such a node from its machine only; a back end that connects by itself goes on with it.
+            $row->is_off = ! (bool) $server->enabled && $server->machine_id !== null;
             $token = (bool) $server->enabled ? $machine_tokens->get((int) $server->machine_id) : null;
 
             if ($token !== null) {
@@ -52,6 +62,45 @@ final class XboardNodes
         }
 
         return new V2boardNodes($tables);
+    }
+
+    /**
+     * Its times are those of Shanghai, and ours are those of this site.
+     */
+    public static function hasSameClock(int $now): bool
+    {
+        [$here, $there] = [new DateTimeZone(date_default_timezone_get()), new DateTimeZone(self::TIME_ZONE)];
+
+        foreach ([$now, $now + self::HALF_A_YEAR] as $time) {
+            $time = (new DateTimeImmutable())->setTimestamp($time);
+
+            if ($here->getOffset($time) !== $there->getOffset($time)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return array<string, string> name of a node => its ranges that begin after their end, which Xboard never applies
+     */
+    public static function deadRanges(Connection $db): array
+    {
+        $dead = [];
+
+        foreach ($db->table('v2_server')->where('rate_time_enable', true)->get() as $server) {
+            $ranges = array_filter(
+                self::decode($server->rate_time_ranges),
+                static fn (array $range): bool => ($range['start'] ?? '') > ($range['end'] ?? '')
+            );
+
+            if ($ranges !== []) {
+                $dead[$server->name] = implode('、', array_map(static fn (array $range): string => $range['start'] . '-' . $range['end'], $ranges));
+            }
+        }
+
+        return $dead;
     }
 
     private static function row(stdClass $server): stdClass
@@ -85,7 +134,9 @@ final class XboardNodes
             'sort' => $server->sort,
             'created_at' => $created_at->getTimestamp(),
             'cipher' => $settings['cipher'] ?? '',
-            'version' => $settings['version'] ?? 2,
+            'version' => $settings['version'] ?? ($server->type === 'tuic' ? 5 : 2),
+            'congestion_control' => $settings['congestion_control'] ?? '',
+            'udp_relay_mode' => $settings['udp_relay_mode'] ?? '',
             'network' => $settings['network'] ?? '',
             // Its subscriptions leave the cipher of VMess to the client.
             'network_settings' => json_encode(array_diff_key((array) ($settings['network_settings'] ?? []), ['security' => 0])),

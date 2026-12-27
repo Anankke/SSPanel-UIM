@@ -7,6 +7,7 @@ namespace App\Controllers\UserApi;
 use App\Models\Config;
 use App\Models\Node;
 use App\Models\User;
+use App\Services\DynamicRate;
 use App\Services\Node\NodeService;
 use App\Services\Node\NodeSpec;
 use App\Services\Subscribe;
@@ -75,7 +76,7 @@ final class ServerController extends Base
             },
             'host' => $node->server,
             'port' => (int) ($node->sort === 0 ? $user->port : $spec->clientPort()),
-            'rate' => $node->traffic_rate,
+            'rate' => DynamicRate::now($node),
             'tags' => [],
             'is_online' => $online,
             'last_check_at' => $node->node_heartbeat ?: null,

@@ -15,6 +15,9 @@ final readonly class OldUser
      * @param int|null $group_id null for a user who may use no node
      * @param int|null $expires_at null for a plan without end
      * @param int|null $next_reset_at null when the traffic does not start over
+     * @param int $discount per cent off all that the user buys
+     * @param numeric-string $commission_rate per cent of what those he invited pay, 0 for what the site gives
+     * @param int $commission_type how often: 0 for what the site does, 1 for every order, 2 for the first one
      */
     public function __construct(
         public int $id,
@@ -43,6 +46,11 @@ final readonly class OldUser
         public int $registered_at,
         public int $last_login_at,
         public int $last_used_at,
+        public int $discount = 0,
+        public string $commission_rate = '0.00',
+        public int $commission_type = 0,
+        public bool $wants_expiry_reminders = true,
+        public bool $wants_traffic_reminders = true,
     ) {
     }
 

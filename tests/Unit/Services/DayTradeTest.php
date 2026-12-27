@@ -103,7 +103,7 @@ it('has nothing to offer without a traffic period, or when the site has it off',
     'switched off' => ['0', [[['time' => 365, 'bandwidth' => 500, 'reset_days' => 30], 21]]],
 ]);
 
-it('trades by itself once when the traffic runs low, for who asked for it', function (int $auto, int $enabled, array $traded) {
+it('trades by itself once when the traffic runs low, for who asked for it', function (int $auto, int $enabled, array $traded, int $mails_wanted = 1, int $wants = 1) {
     Config::set('notify_limit_mode', 'per');
     Config::set('notify_limit_value', '20');
     $user = tradeUser(1000, 30, 500, 21);
@@ -111,6 +111,7 @@ it('trades by itself once when the traffic runs low, for who asked for it', func
     // Still low after the trade, so that another run could do it again.
     $user->u = Tools::gbToB(740);
     $user->auto_day_trade = $auto;
+    $user->remind_traffic = $wants;
     $user->save();
     Config::set('enable_day_trade', (string) $enabled);
     $expires = strtotime($user->class_expire);
@@ -124,10 +125,13 @@ it('trades by itself once when the traffic runs low, for who asked for it', func
     $user->refresh();
 
     expect([($expires - strtotime($user->class_expire)) / 86400, $user->transfer_enable])->toEqual([$traded[0], Tools::gbToB($traded[1])])
-        ->and($mails)->toHaveCount(1)
-        ->and(str_contains(json_decode($mails[0])->text, '23 天等级时间换了 245 GB'))->toBe($traded[0] > 0);
+        ->and($user->traffic_notified)->toBe(1)
+        ->and($mails)->toHaveCount($mails_wanted)
+        ->and(str_contains($mails->map(static fn (string $mail): string => json_decode($mail)->text)->implode(''), '23 天等级时间换了 245 GB'))->toBe($traded[0] > 0);
 })->with([
     'asked for' => [1, 1, [23, 745]],
     'not asked for' => [0, 1, [0, 500]],
     'switched off by the site' => [1, 0, [0, 500]],
+    'without reminders' => [0, 1, [0, 500], 0, 0],
+    'asked for, without reminders' => [1, 1, [23, 745], 1, 0],
 ]);

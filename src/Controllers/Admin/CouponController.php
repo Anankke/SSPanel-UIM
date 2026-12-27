@@ -11,11 +11,14 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function implode;
 use function in_array;
 use function is_numeric;
 use function json_decode;
 use function json_encode;
+use function preg_match;
 use function property_exists;
+use function str_replace;
 use function time;
 
 final class CouponController extends BaseController
@@ -28,12 +31,14 @@ final class CouponController extends BaseController
             'type' => '类型',
             'value' => '额度',
             'product_id' => '可用商品ID',
+            'periods' => '可用周期（天）',
             'use_time' => '使用次数（每用户）',
             'total_use_time' => '使用次数（累计）',
             'new_user' => '仅限新用户使用',
             'disabled' => '已禁用',
             'use_count' => '总使用次数',
             'create_time' => '创建时间',
+            'start_time' => '开始时间',
             'expire_time' => '过期时间',
         ],
         'create_dialog' => [
@@ -63,6 +68,12 @@ final class CouponController extends BaseController
                 'info' => '可用商品ID（多个ID以英文半角逗号分隔）',
                 'type' => 'input',
                 'placeholder' => '',
+            ],
+            [
+                'id' => 'periods',
+                'info' => '可用周期（天数，多个以英文半角逗号分隔，留空为不限）',
+                'type' => 'input',
+                'placeholder' => '365,730',
             ],
             [
                 'id' => 'use_time',
@@ -126,6 +137,8 @@ final class CouponController extends BaseController
         $new_user = $request->getParam('new_user');
         $generate_method = $request->getParam('generate_method');
         $expire_time = $request->getParam('expire_time');
+        $start_time = $request->getParam('start_time') ?? '';
+        $periods = str_replace([' ', '，'], ['', ','], $request->getParam('periods') ?? '');
 
         if ($code === '' && in_array($generate_method, ['char', 'char_random'])) {
             return $response->withJson([
@@ -145,6 +158,9 @@ final class CouponController extends BaseController
             'total_use_time' => ['累计可使用次数', -2147483648, 2147483647],
         ]);
         $problem ??= $expire_time !== '' && (! is_numeric($expire_time) || $expire_time < time()) ? '过期时间要晚于现在' : null;
+        $problem ??= $start_time !== '' && (! is_numeric($start_time) || ($expire_time !== '' && $start_time >= $expire_time))
+            ? '开始时间要早于过期时间' : null;
+        $problem ??= preg_match('/^([1-9]\d{0,4}(,[1-9]\d{0,4})*)?$/D', $periods) !== 1 ? '可用周期要填天数，多个用逗号隔开，如 365,730' : null;
 
         if ($problem !== null) {
             return $response->withJson([
@@ -189,6 +205,8 @@ final class CouponController extends BaseController
 
         $limit = [
             'product_id' => $product_id,
+            'periods' => $periods,
+            'start_time' => (int) $start_time,
             'use_time' => $use_time,
             'total_use_time' => $total_use_time,
             'new_user' => $new_user,
@@ -258,6 +276,8 @@ final class CouponController extends BaseController
             $coupon->type = $coupon->type();
             $coupon->value = $content->value;
             $coupon->product_id = $limit->product_id;
+            $coupon->start_time = $coupon->startsAt() === 0 ? '不限' : Tools::toDateTime($coupon->startsAt());
+            $coupon->setAttribute('periods', implode(',', $coupon->periods()) ?: '不限');
             $coupon->use_time = (int) $limit->use_time < 0 ? '不限次数' : $limit->use_time;
             $coupon->total_use_time = ! property_exists($limit, 'total_use_time') ||
             (int) $limit->total_use_time < 0 ? '不限次数' : $limit->total_use_time;

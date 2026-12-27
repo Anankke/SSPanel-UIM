@@ -8,6 +8,9 @@ const nodeTypes = {
             method: 'aes-128-gcm',
         },
     },
+    2: {
+        note: '后端是 v2node 或 Xboard-Node 时，自定义配置里要写 "user_key": "uuid"，用户的口令就是他的 UUID',
+    },
     11: {
         note: 'VLESS 的 xhttp 需要 mihomo 1.19.22 或 Xray 24.10.31 以上，VLESS 加密需要 mihomo 1.19.13 或 Xray 25.9.5 以上，更旧的连不上这个节点。REALITY 的 private_key 和 short_ids 不填就在保存时自动生成',
     },

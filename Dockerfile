@@ -55,6 +55,7 @@ RUN ln -s /data/sspanel/.config.php config/.config.php \
     && ln -s /data/sspanel/surge.conf config/surge.conf \
     && ln -s /data/sspanel/surfboard.conf config/surfboard.conf \
     && ln -s /data/sspanel/backups storage/backups \
+    && ln -s /data/sspanel/maintenance storage/maintenance \
     && ln -s /data/sspanel/geoip storage/geoip \
     && mkdir -p /data/sspanel /data/caddy /config/caddy \
     && chown -R www-data:www-data /data /config storage/framework

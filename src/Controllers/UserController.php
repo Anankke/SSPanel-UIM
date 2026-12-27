@@ -81,7 +81,7 @@ final class UserController extends BaseController
                 ->assign('day_trade', $dayTrade)
                 ->assign('day_trade_name', Extension::get()->dayTradeName())
                 ->assign('resets_on', $next_reset === null ? '' : date('n 月 j 日', $next_reset))
-                ->assign('reset_price', PlanValue::resettable($this->user)?->content()->reset_price)
+                ->assign('reset_price', PlanValue::resetPrice($this->user))
                 ->assign('traffic_logs', $traffic_logs)
                 ->assign('class_expire_days', $class_expire_days)
                 ->assign('plan_ended', PlanTime::hasEnded($this->user))

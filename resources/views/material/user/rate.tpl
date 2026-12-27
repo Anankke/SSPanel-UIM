@@ -21,6 +21,7 @@
                                 {/foreach}
                             </select>
                         </div>
+                        <p id="rate-note"></p>
                         <div class="chart-scroll">
                             <div id="rate-chart"></div>
                         </div>
@@ -36,6 +37,7 @@
 {literal}
     <script>
         document.body.addEventListener('drawChart', function (evt) {
+            document.getElementById('rate-note').textContent = evt.detail.note;
             const hours = evt.detail.data.map((_, hour) => String(hour).padStart(2, '0'));
             drawBarChart(document.getElementById('rate-chart'), hours, evt.detail.data, '倍');
         });

@@ -38,6 +38,7 @@
                                     </div>
                                 </div>
                             </div>
+                            <p id="rate-note" class="text-secondary"></p>
                             <div id="rate-chart"></div>
                         </div>
                     </div>
@@ -167,6 +168,7 @@
                 }],
             });
             document.getElementById('dropdown-toggle').textContent = evt.detail.msg;
+            document.getElementById('rate-note').textContent = evt.detail.note;
             chart.render();
             chart.updateOptions({
                 series: [{

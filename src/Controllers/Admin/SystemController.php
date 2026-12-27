@@ -7,6 +7,7 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Services\AppProfile;
 use App\Services\Health;
+use App\Services\ImageUpgrade;
 use App\Services\Migrations;
 use App\Services\Release;
 use Exception;
@@ -17,7 +18,6 @@ use Slim\Http\ServerRequest;
 use function array_keys;
 use function array_map;
 use function explode;
-use function getenv;
 use function is_dir;
 use function realpath;
 use function trim;
@@ -89,7 +89,7 @@ final class SystemController extends BaseController
             'ret' => 1,
             'is_upto_date' => version_compare($latest_version, VERSION, '<='),
             'latest_version' => $latest_version,
-            'command' => self::upgradeCommand(),
+            'command' => self::upgradeCommand($latest_version),
         ]);
     }
 
@@ -104,11 +104,10 @@ final class SystemController extends BaseController
     /**
      * @return string '' if the files came without git, then they have to be downloaded
      */
-    private static function upgradeCommand(): string
+    private static function upgradeCommand(string $version): string
     {
-        // Every Docker site has one of the two in its .env.
-        if (getenv('SSPANEL_BASE_URL') !== false || getenv('SSPANEL_BASE_URL_FILE') !== false) {
-            return 'docker compose pull && docker compose up -d';
+        if (ImageUpgrade::isDockerSite()) {
+            return ImageUpgrade::command($version);
         }
 
         return is_dir(BASE_PATH . '/.git') ? 'cd ' . realpath(BASE_PATH) . ' && ./update.sh' : '';

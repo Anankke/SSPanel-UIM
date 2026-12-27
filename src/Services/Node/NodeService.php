@@ -11,26 +11,32 @@ use App\Models\HourlyUsage;
 use App\Models\Node;
 use App\Models\OnlineLog;
 use App\Models\User;
+use App\Services\AccountStanding;
 use App\Services\DB;
 use App\Services\DynamicRate;
 use App\Services\Extension;
+use App\Services\PerRow;
 use App\Utils\DetectRegex;
 use App\Utils\Tools;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use stdClass;
+use Throwable;
 use function array_chunk;
 use function array_column;
 use function array_count_values;
 use function array_filter;
 use function array_flip;
+use function array_keys;
+use function array_map;
 use function array_unique;
 use function count;
 use function date;
+use function error_log;
 use function in_array;
 use function inet_ntop;
 use function inet_pton;
-use function json_decode;
+use function intval;
 use function ksort;
 use function min;
 use function round;
@@ -42,7 +48,7 @@ final class NodeService
 
     private const TRAFFIC_REPORT_KEEP = 86400 * 3;
     // SQL Server takes 2100 values in a query
-    private const ALIVE_IPS_AT_ONCE = 400;
+    private const ROWS_AT_ONCE = 400;
 
     public static function usersOf(Node $node): Builder
     {
@@ -72,9 +78,26 @@ final class NodeService
         );
     }
 
+    /**
+     * 没停用的节点，不显示的也在。落地节点停用了，它的中转入口也算停用
+     */
+    public static function nodesInService(): Builder
+    {
+        return Node::query()->where('type', '<>', Node::OFF)
+            ->whereNotIn('parent_id', Node::query()->where('type', Node::OFF)->select('id'));
+    }
+
+    /**
+     * 给用户看的节点
+     */
+    public static function shownNodes(): Builder
+    {
+        return self::nodesInService()->where('type', Node::SHOWN);
+    }
+
     public static function nodesOf(User $user, bool $all_classes = false): Builder
     {
-        $query = Node::query()->where('type', 1);
+        $query = self::shownNodes();
 
         if (! $all_classes) {
             $query->where('node_class', '<=', $user->class);
@@ -101,8 +124,7 @@ final class NodeService
     }
 
     /**
-     * 记一次心跳，返回节点现在要服务的用户；节点流量用尽时没有，节点收到空表才会断开用户，收到错误会沿用旧表。
-     * 给的是数据行，不是 User：每个节点每分钟都来要，几万个用户都建模型太慢
+     * 记一次心跳，返回节点现在要服务的用户
      *
      * @return list<stdClass>
      */
@@ -110,7 +132,26 @@ final class NodeService
     {
         self::beat($node);
 
-        if ($node->node_bandwidth_limit !== 0 && $node->node_bandwidth_limit <= $node->node_bandwidth) {
+        return self::currentUsers($node);
+    }
+
+    /**
+     * 这个值一样的节点，currentUsers() 给的也一样；它多看节点的一样东西，这里也要加上
+     */
+    public static function audience(Node $node): string
+    {
+        return self::servesNobody($node) ? 'nobody' : $node->node_class . ':' . $node->node_group;
+    }
+
+    /**
+     * 节点现在要服务的用户；停用或流量用尽时没有，节点收到空表才会断开用户，收到错误会沿用旧表。
+     * 给的是数据行，不是 User：每个节点每分钟都来要，几万个用户都建模型太慢
+     *
+     * @return list<stdClass>
+     */
+    public static function currentUsers(Node $node): array
+    {
+        if (self::servesNobody($node)) {
             return [];
         }
 
@@ -195,20 +236,23 @@ final class NodeService
         ?string $report_id = null,
         bool $draining = false
     ): void {
-        $rate = self::rate($node);
+        $rate = DynamicRate::now($node);
         $is_traffic_log = Config::obtain('traffic_log');
 
-        DB::connection()->transaction(static function () use ($node, $deltas, $report_id, $draining, $rate, $is_traffic_log): void {
+        $ran_out = DB::connection()->transaction(static function () use ($node, $deltas, $report_id, $draining, $rate, $is_traffic_log): bool {
             $deltas = self::lockUsers($deltas);
 
             if ($report_id !== null && ! self::claimReport($node, $report_id)) {
-                return;
+                return false;
             }
 
             $now = time();
             $sum = 0;
             $billed = [];
+            $used = [];
             $usage = [];
+            $left = self::trafficLeft(self::userIds($deltas));
+            $ran_out = false;
 
             foreach ($deltas as $delta) {
                 $delta = Extension::get()->billedTraffic($node, $delta);
@@ -217,20 +261,24 @@ final class NodeService
 
                 if ($delta->user_id !== 0) {
                     [$u, $d] = [round($delta->up * $rate), round($delta->down * $rate)];
-                    (new User())->where('id', $delta->user_id)->incrementEach([
-                        'u' => $u,
-                        'd' => $d,
-                        'transfer_total' => $traffic,
-                        'transfer_today' => $u + $d,
-                    ], ['last_use_time' => $now]);
+                    $more = ['u' => $u, 'd' => $d, 'transfer_total' => $traffic, 'transfer_today' => $u + $d];
+
+                    foreach ($more as $column => $bytes) {
+                        $used[$delta->user_id][$column] = ($used[$delta->user_id][$column] ?? 0) + $bytes;
+                    }
+
                     $billed[] = $delta;
+                    $ran_out = $ran_out || $left[$delta->user_id] > 0 && $left[$delta->user_id] <= $u + $d;
+                    $left[$delta->user_id] -= $u + $d;
                 }
 
-                $usage[$delta->user_id] = ($usage[$delta->user_id] ?? 0) + (int) $traffic;
+                $usage[$delta->user_id] = ($usage[$delta->user_id] ?? 0) + $traffic;
             }
 
+            self::addUsed($used, $now);
+
             if ($is_traffic_log) {
-                HourlyUsage::record($usage);
+                HourlyUsage::record(array_map(intval(...), $usage));
             }
 
             (new Node())->where('id', $node->id)->incrementEach(
@@ -238,7 +286,14 @@ final class NodeService
                 $draining ? [] : ['online_user' => count(array_unique(self::userIds($deltas)))]
             );
             Extension::get()->trafficRecorded($node, $billed, $rate, $now);
+            $node_left = $node->node_bandwidth_limit - $node->node_bandwidth;
+
+            return $ran_out || $node_left > 0 && $node_left <= $sum;
         }, 3);
+
+        if ($ran_out) {
+            PushNotice::due();
+        }
     }
 
     public static function forgetOldTrafficReports(): void
@@ -248,8 +303,9 @@ final class NodeService
 
     /**
      * @param list<AliveIp> $ips 不是 IP 的跳过
+     * @param list<string> $known 站点自己已经收到过的，写成「用户 ID 空格 IP」，不再给它
      */
-    public static function recordAliveIps(Node $node, array $ips): void
+    public static function recordAliveIps(Node $node, array $ips, array $known = []): void
     {
         $now = time();
         $rows = [];
@@ -262,20 +318,24 @@ final class NodeService
                 continue;
             }
 
-            $rows[$alive->user_id . ' ' . $ip] = [
+            $key = $alive->user_id . ' ' . $ip;
+            $rows[$key] = [
                 'user_id' => $alive->user_id,
                 'ip' => $ip,
                 'node_id' => $node->id,
                 'first_time' => $now,
                 'last_time' => $now,
             ];
-            $recorded[] = new AliveIp($alive->user_id, (new OnlineLog(['ip' => $ip]))->ip());
+
+            if (! in_array($key, $known, true)) {
+                $recorded[] = new AliveIp($alive->user_id, (new OnlineLog(['ip' => $ip]))->ip());
+            }
         }
 
         // The same order for every node, or two that report the same users lock each other out
         ksort($rows);
 
-        foreach (array_chunk($rows, self::ALIVE_IPS_AT_ONCE) as $chunk) {
+        foreach (array_chunk($rows, self::ROWS_AT_ONCE) as $chunk) {
             DB::connection()->transaction(static function () use ($chunk): void {
                 (new OnlineLog())->upsert($chunk, ['user_id', 'ip'], ['node_id', 'last_time']);
             }, 3);
@@ -292,7 +352,7 @@ final class NodeService
     {
         $ip = self::normalizeIp($ip);
 
-        return $ip !== null && DB::connection()->transaction(static function () use ($node, $user_id, $ip): bool {
+        return $ip !== null && $node->type !== Node::OFF && DB::connection()->transaction(static function () use ($node, $user_id, $ip): bool {
             $limit = User::query()->where('id', $user_id)->lockForUpdate()->value('node_iplimit');
 
             if ($limit === null) {
@@ -345,32 +405,34 @@ final class NodeService
         );
     }
 
-    public static function recordAuditHit(Node $node, int $user_id, int $rule_id): void
+    /**
+     * @param list<AuditHit> $hits
+     */
+    public static function recordAuditHits(Node $node, array $hits): void
     {
-        (new DetectLog())->insert([
-            'user_id' => $user_id,
-            'list_id' => $rule_id,
-            'node_id' => $node->id,
-            'datetime' => time(),
-        ]);
-    }
+        $now = time();
 
-    private static function rate(Node $node): float
-    {
-        if (! $node->is_dynamic_rate) {
-            return $node->traffic_rate;
+        foreach (array_chunk($hits, self::ROWS_AT_ONCE) as $chunk) {
+            (new DetectLog())->insert(array_map(static fn (AuditHit $hit): array => [
+                'user_id' => $hit->user_id,
+                'list_id' => $hit->rule_id,
+                'node_id' => $node->id,
+                'datetime' => $now,
+            ], $chunk));
         }
 
-        $config = json_decode($node->dynamic_rate_config);
+        if (! Config::obtain('enable_detect_ban')) {
+            return;
+        }
 
-        return DynamicRate::getRateByTime(
-            (float) $config?->max_rate,
-            (int) $config?->max_rate_time,
-            (float) $config?->min_rate,
-            (int) $config?->min_rate_time,
-            (int) date('H'),
-            $node->dynamic_rate_type === 1 ? 'linear' : 'logistic'
-        );
+        foreach (array_unique(array_column($hits, 'user_id')) as $user_id) {
+            try {
+                AccountStanding::countDetections($user_id);
+            } catch (Throwable $e) {
+                // The hits are stored: an error would have the node send them again, the next cron run counts them
+                error_log($e->getMessage());
+            }
+        }
     }
 
     /**
@@ -383,9 +445,15 @@ final class NodeService
         return array_filter(array_column($deltas, 'user_id'));
     }
 
+    private static function servesNobody(Node $node): bool
+    {
+        return $node->type === Node::OFF || $node->node_bandwidth_limit !== 0 && $node->node_bandwidth_limit <= $node->node_bandwidth;
+    }
+
     /**
      * 必须是事务里的第一条语句：按 id 升序加锁，两个节点同时上报同一批用户时不会互锁；
-     * HourlyUsage 的读改写靠这把锁排队，锁之前不能有普通读
+     * HourlyUsage 的读改写靠这把锁排队，锁之前不能有普通读。
+     * 只取 id：多取一列，MariaDB 11 锁的行就可能比 addUsed() 扫到的少，几份上报会互锁
      *
      * @param array<int, TrafficDelta> $deltas
      *
@@ -402,6 +470,36 @@ final class NodeService
             $deltas,
             static fn (TrafficDelta $delta): bool => $delta->user_id === 0 || isset($locked[$delta->user_id])
         );
+    }
+
+    /**
+     * @param array<int, int> $user_ids
+     *
+     * @return array<int, int|float> 用户 ID => 还剩多少流量
+     */
+    private static function trafficLeft(array $user_ids): array
+    {
+        return $user_ids === [] ? [] : User::query()->toBase()->whereIn('id', $user_ids)->get(['id', 'transfer_enable', 'u', 'd'])
+            ->mapWithKeys(static fn (stdClass $user): array => [$user->id => $user->transfer_enable - $user->u - $user->d])->all();
+    }
+
+    /**
+     * @param array<int, array<string, int|float>> $used 用户 ID => 各列加多少
+     */
+    private static function addUsed(array $used, int $now): void
+    {
+        ksort($used);
+
+        foreach (array_chunk($used, PerRow::atOnce(), true) as $chunk) {
+            $values = ['last_use_time' => $now];
+
+            foreach (['u', 'd', 'transfer_total', 'transfer_today'] as $column) {
+                $values[$column] = PerRow::add($column, array_map(static fn (array $more): int|float => $more[$column], $chunk));
+            }
+
+            // 没有 limit，MariaDB 会扫全表，去等别的上报锁着的行，互锁
+            User::query()->whereIn('id', array_keys($chunk))->limit(count($chunk))->update($values);
+        }
     }
 
     /**

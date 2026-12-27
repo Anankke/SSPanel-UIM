@@ -171,20 +171,22 @@ it('reads coupons and says what cannot be kept', function () {
     $this->old->add('v2_coupon',
         ['code' => 'A', 'type' => 1, 'value' => 550, 'show' => 1, 'limit_plan_ids' => '["1","3"]', 'limit_use' => 4, 'started_at' => 1, 'ended_at' => 2],
         ['code' => 'B', 'type' => 2, 'value' => 15, 'show' => 0, 'limit_period' => '["month_price"]', 'started_at' => 1],
-        ['code' => 'C', 'type' => 2, 'value' => 15, 'started_at' => $now + 5]);
-    [$a, $b, $c] = oldSite($this->old)->coupons();
+        ['code' => 'C', 'type' => 2, 'value' => 15, 'limit_period' => '["reset_price","yearly","two_year_price","onetime_price"]', 'started_at' => $now + 5],
+        ['code' => 'D', 'type' => 2, 'value' => 15, 'limit_period' => '["reset_price"]']);
+    [$a, $b, $c, $d] = oldSite($this->old)->coupons();
 
     expect([$a->value, $a->is_percentage, $a->plan_ids, $a->uses_left, $a->uses_per_user, $a->unfit])->toBe(['5.50', false, [1, 3], 4, null, ''])
         ->and([$b->value, $b->is_percentage, $b->is_enabled])->toBe(['15', true, false])
-        ->and($b->unfit)->toContain('周期')
-        ->and($c->unfit)->toContain('开始');
+        ->and([$a->periods, $b->periods, $c->periods])->toBe([[], [30], [365, 730, 3650]])
+        ->and([$b->unfit, $c->unfit, $c->starts_at])->toBe(['', '', $now + 5])
+        ->and($d->unfit)->toContain('重置流量包');
 });
 
-it('keeps the unused invite code that was looked at most', function () {
+it('keeps the unused invite codes, the one that was looked at most first', function () {
     $this->old->add('v2_invite_code', ['user_id' => 1, 'code' => 'few', 'status' => 0, 'pv' => 2], ['user_id' => 1, 'code' => 'most', 'status' => 0, 'pv' => 9],
         ['user_id' => 1, 'code' => 'used', 'status' => 1, 'pv' => 99], ['user_id' => 2, 'code' => 'other', 'status' => 0, 'pv' => 0]);
 
-    expect(oldSite($this->old)->inviteCodes())->toEqual([1 => 'most', 2 => 'other']);
+    expect(oldSite($this->old)->inviteCodes())->toEqual([1 => ['most', 'few'], 2 => ['other']]);
 });
 
 it('reads tickets and tells who has to answer', function () {
@@ -292,11 +294,13 @@ it('ends a plan for another one as the old site did', function (array $config, s
 })->with([[[], 'credit'], [['surplus_enable' => '1'], 'credit'], [['surplus_enable' => 0], 'void']]);
 
 it('reminds users and closes tickets as the old site did', function () {
-    $this->old->add('v2_user', oldAccount(['remind_expire' => 0]), oldAccount(['remind_expire' => 1]));
+    $this->old->add('v2_user', oldAccount(['remind_expire' => 0]), oldAccount(['remind_expire' => 1, 'remind_traffic' => 0]), oldAccount());
     $site = oldSite($this->old);
 
     expect($site->settings())->toMatchArray(['expire_remind_days' => '1', 'ticket_auto_close_days' => '1'])
-        ->and(array_values($site->leftBehind()))->toBe([1]);
+        ->and(array_map(static fn ($user): array => [$user->wants_expiry_reminders, $user->wants_traffic_reminders], iterator_to_array($site->users(), false)))
+        ->toBe([[false, true], [true, false], [true, true]])
+        ->and($site->leftBehind())->toBe([]);
 });
 
 it('has our settings do what the old site did', function (array $config, array $settings) {
@@ -317,6 +321,23 @@ it('knows where back ends and clients go', function (array $config, array $addre
     [['app_url' => 'http://Panel.example.com:8443/'], ['webAPIUrl' => 'https://panel.example.com:8443', 'subUrl' => 'https://panel.example.com:8443']],
     [['app_url' => 'https://a.example.com', 'subscribe_url' => 'https://s1.example.com,https://s2.example.com'],
         ['webAPIUrl' => 'https://a.example.com', 'subUrl' => 'https://s1.example.com']],
+]);
+
+it('lets inviters keep what they get', function (array $config, array $user, array $gets, string $mode) {
+    $this->old->add('v2_user', oldAccount($user), oldAccount());
+    $site = oldSite($this->old, $config);
+    [$own, $other] = iterator_to_array($site->users(), false);
+
+    expect([$own->commission_rate, $own->commission_type])->toBe($gets)
+        ->and([$other->discount, $other->commission_rate, $other->commission_type])->toBe([0, '0.00', 0])
+        ->and($site->settings()['invite_mode'])->toBe($mode)
+        ->and($site->leftBehind())->toBe([]);
+})->with([
+    'a rate' => [[], ['commission_rate' => 25, 'discount' => 10], ['25.00', 0], 'reward'],
+    'only how often' => [[], ['commission_type' => 1], ['0.00', 1], 'reward'],
+    'a part of a rate' => [['commission_distribution_enable' => 1, 'commission_distribution_l1' => 50], ['commission_rate' => 15, 'commission_type' => 2], ['7.50', 2], 'reward'],
+    'a rate where nobody else has one' => [['invite_commission' => 0], ['commission_rate' => 20], ['20.00', 0], 'reward'],
+    'nothing where nobody has' => [['invite_commission' => 0], ['commission_rate' => 0], ['0.00', 0], 'reg_only'],
 ]);
 
 it('turns the Markdown of articles into HTML and leaves the variables in it', function () {

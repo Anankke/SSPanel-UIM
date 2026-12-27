@@ -30,6 +30,14 @@ final class InviteCode extends Model
         return $class >= $needed ? '' : "等级达到 {$needed} 级才能邀请，你现在是 {$class} 级";
     }
 
+    /**
+     * The code to show to a user. One who came from another panel may have more, which all work.
+     */
+    public static function of(int $user_id): ?string
+    {
+        return self::query()->where('user_id', $user_id)->orderBy('id')->value('code');
+    }
+
     public function add(int $user_id): string
     {
         $this->code = Tools::genRandomChar(10);

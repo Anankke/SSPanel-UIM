@@ -7,6 +7,7 @@ parameters:
     paths:
         - src/Command/Backup.php
         - src/Command/Migration.php
+        - src/Command/NodePush.php
         - src/Command/Restore.php
         - src/Controllers/Admin/Setting/SiteController.php
         - src/Controllers/NodeApi/PPanel.php
@@ -20,6 +21,7 @@ parameters:
         - src/Middleware/UserApi.php
         - src/Middleware/UserApiToken.php
         - src/Models/Config.php
+        - src/Models/DroppedEmail.php
         - src/Models/ScheduledJob.php
         - src/Services/Account
         - src/Services/AccountStanding.php
@@ -38,14 +40,27 @@ parameters:
         - src/Services/GiftCardRefused.php
         - src/Services/GiftCards.php
         - src/Services/Health.php
+        - src/Services/ImageUpgrade.php
         - src/Services/Import
         - src/Services/LLMFailed.php
         - src/Services/LegacyConfigFile.php
         - src/Services/LegacyDatabase.php
         - src/Services/LegacyUpgrade.php
+        - src/Services/Maintenance.php
         - src/Services/Migrations.php
         - src/Services/Node/NodeConfig.php
+        - src/Services/Node/NodePush.php
+        - src/Services/Node/OnlineSnapshots.php
+        - src/Services/Node/PushNotice.php
+        - src/Services/Node/PushPeer.php
+        - src/Services/Node/PushStatus.php
+        - src/Services/Node/PushSubscription.php
+        - src/Services/Node/PushedNode.php
+        - src/Services/Node/RateRanges.php
+        - src/Services/Node/UniProxyFormat.php
+        - src/Services/Node/UserTable.php
         - src/Services/Password.php
+        - src/Services/ProcessLock.php
         - src/Services/Purchase
         - src/Services/Purse.php
         - src/Services/Refused.php
@@ -67,5 +82,6 @@ parameters:
         - src/Services/TicketDesk.php
         - src/Services/TicketRefused.php
         - src/Services/Tickets.php
+        - src/Services/UpgradeBackups.php
         - src/Services/Withdrawals.php
         - src/Utils/LegacyPassword.php

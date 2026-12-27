@@ -51,6 +51,8 @@ final class InfoController extends BaseController
             $this->view()
                 ->assign('user', $this->user)
                 ->assign('can_trade_days', Config::obtain('enable_day_trade'))
+                ->assign('reminds_expire', (int) Config::obtain('expire_remind_days') > 0)
+                ->assign('reminds_traffic', Config::obtain('notify_limit_mode') !== '')
                 ->assign('auto_day_trade_name', Extension::get()->autoDayTradeName())
                 ->assign('themes', $themes)
                 ->assign('im_types', ImType::map())
@@ -280,6 +282,26 @@ final class InfoController extends BaseController
         if (! $user->save()) {
             return ResponseHelper::error($response, '修改失败');
         }
+
+        return ResponseHelper::success($response, '修改成功');
+    }
+
+    /**
+     * A site that does not send one of the two does not show its switch.
+     */
+    public function updateReminders(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $user = $this->user;
+
+        foreach (['remind_expire', 'remind_traffic'] as $reminder) {
+            $on = $request->getParam($reminder);
+
+            if ($on !== null) {
+                $user->setAttribute($reminder, $on === '1' ? 1 : 0);
+            }
+        }
+
+        $user->save();
 
         return ResponseHelper::success($response, '修改成功');
     }

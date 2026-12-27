@@ -61,7 +61,8 @@ describe('a site on a release without xcat Backup', function () {
         expect($output)->toContain('To go back: ./update.sh rollback')->and($code)->toBe(0)
             ->and(($this->state)())->toBe($this->new)
             ->and(file_get_contents($this->root . '/storage/log'))->toBe(implode("\n", [
-                'composer new', 'Backup 503 new', 'Update 503 new', 'Migration latest 503 new', 'Tool importSetting 503 new', '',
+                'composer new', 'Backup upgrade 503 new', 'Update 503 new', 'Migration latest 503 new',
+                'Tool importSetting 503 new', 'Backup finish 503 new', '',
             ]));
 
         expect(($this->bash)('./update.sh release 26.4.1')[0])->toBe(0);
@@ -79,6 +80,23 @@ describe('a site on a release without xcat Backup', function () {
         expect($output)->toContain('configuration and database are what they were')->and($code)->toBe(1)
             ->and(($this->state)())->toBe($this->old);
     })->with(['Backup', 'Update', 'Migration', 'Tool']);
+
+    it('makes one backup for an upgrade that was cut off after it', function () {
+        ($this->bash)($this->upgrade);
+        ($this->run)('git tag 26.4.2 $(git commit-tree HEAD^{tree} -p HEAD -m next)');
+        $kept = implode("\n", ['key', 'no', ($this->run)('git rev-parse HEAD')[1], 'storage/backups/0.zip', '']);
+        file_put_contents($this->root . '/storage/maintenance', $kept);
+
+        expect(($this->bash)('./update.sh')[0])->toBe(0)
+            ->and(glob($this->root . '/storage/backups/*.zip'))->toHaveCount(1);
+    });
+
+    it('gives files back while the update.sh of 26.4.0 has the lock', function () {
+        ($this->bash)($this->upgrade);
+
+        expect(($this->bash)('exec 9> storage/update.lock && flock -n 9 && ./update.sh from-xcat give-back'))->toBe([0, ''])
+            ->and(($this->state)())->toBe($this->new);
+    });
 
     it('is left alone when there can be no backup, or when it does not close', function (string $prepare, string $message) {
         [$code, $output] = ($this->bash)($prepare . '; ' . $this->upgrade);

@@ -76,12 +76,16 @@
                                 <dl class="detail-list">
                                     <dt>商品价格</dt>
                                     <dd>{$period->price}</dd>
+                                    {if $quote->own_discount > 0}
+                                        <dt>个人折扣 {$user->discount}%</dt>
+                                        <dd>-{$quote->own_discount}</dd>
+                                    {/if}
                                     <dt>优惠码</dt>
                                     <dd id="coupon-code">无</dd>
                                     <dt>优惠额度</dt>
                                     <dd id="product-buy-discount">0</dd>
                                     <dt>总金额</dt>
-                                    <dd class="shop-balance" id="product-buy-total">{$period->price}</dd>
+                                    <dd class="shop-balance" id="product-buy-total">{$quote->price}</dd>
                                 </dl>
                                 {if $can_renew}
                                     <div class="checkbox switch margin-bottom">

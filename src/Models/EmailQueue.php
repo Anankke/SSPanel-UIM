@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use function json_decode;
 use function json_encode;
 use function time;
+use const PHP_INT_MAX;
 
 /**
  * @property int    $id       记录ID
@@ -61,12 +62,24 @@ final class EmailQueue extends Model
     }
 
     /**
+     * 到了时间，或者上次失败以后改过发信设置
+     */
+    public function isReady(int $now, int $settings_changed): bool
+    {
+        return $this->due() <= $now || (json_decode($this->array)->_retry->failed ?? PHP_INT_MAX) <= $settings_changed;
+    }
+
+    /**
      * 占住这封信到 $until 为止，别的进程先占住时返回 false
      */
     public function hold(int $until): bool
     {
         $array = (object) json_decode($this->array);
-        $array->_retry = ['tries' => $array->_retry->tries ?? 0, 'due' => $until];
+        $array->_retry = [
+            'tries' => $array->_retry->tries ?? 0,
+            'due' => $until,
+            'error' => $array->_retry->error ?? '',
+        ];
         $held = json_encode($array);
         $updated = (new EmailQueue())->where('id', $this->id)
             ->where('array', $this->array)

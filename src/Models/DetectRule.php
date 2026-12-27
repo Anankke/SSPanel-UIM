@@ -27,4 +27,9 @@ final class DetectRule extends Model
     {
         return $this->type === 1 ? '数据包明文匹配' : '数据包 hex 匹配';
     }
+
+    protected static function isSeenByNodes(string $column): bool
+    {
+        return true;
+    }
 }

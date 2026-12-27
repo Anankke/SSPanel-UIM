@@ -9,10 +9,16 @@ use App\Services\Extension;
 
 $maintenance = __DIR__ . '/storage/maintenance';
 
-if (isset($argv[1]) && ! in_array($argv[1], ['Backup', 'Migration', 'Restore'])
-    && is_file($maintenance) && trim((string) fgets(fopen($maintenance, 'r'))) !== getenv('SSPANEL_MAINTENANCE')
+$note = is_file($maintenance) ? file($maintenance, FILE_IGNORE_NEW_LINES) : [];
+
+if (isset($argv[1]) && ! in_array($argv[1], ['Backup', 'Migration', 'Restore', 'V2board'])
+    && $note !== [] && $note[0] !== getenv('SSPANEL_MAINTENANCE')
 ) {
-    echo '网站正在升级，没有运行。升级中途断了的话，请再运行一次 ./update.sh：能接着升就接着升，不能就退回升级之前，然后再升一次；也可以用 ./update.sh rollback 退回' . PHP_EOL;
+    // Only update.sh knows of a revision.
+    echo ($note[2] ?? null) === '' && ($note[4] ?? '') !== ''
+        ? implode(PHP_EOL, array_slice($note, 4))
+        : '网站正在升级，没有运行。升级中途断了的话，请再运行一次 ./update.sh：能接着升就接着升，不能就退回升级之前，然后再升一次；也可以用 ./update.sh rollback 退回';
+    echo PHP_EOL;
     exit($argv[1] === 'Cron' ? 0 : 1);
 }
 

@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\DB;
 use Illuminate\Database\Schema\Blueprint;
+use function array_any;
 use function array_column;
 use function array_filter;
 use function array_find;
@@ -19,7 +20,9 @@ use function array_unique;
 use function array_values;
 use function ceil;
 use function count;
+use function fmod;
 use function implode;
+use function iterator_count;
 use function iterator_to_array;
 use function max;
 
@@ -32,11 +35,48 @@ final class Importer
     private const NUMBERED_TABLES = ['user', 'product', 'order', 'invoice', 'node', 'docs'];
 
     /**
+     * Whether this site has data already, wherever it came from.
+     */
+    public static function isFilled(): bool
+    {
+        return array_any(self::EMPTY_TABLES, static fn (string $model): bool => $model::query()->exists());
+    }
+
+    /**
+     * Reads all of the old site and changes nothing: what cannot be brought over has to show before this site is emptied.
+     *
+     * @throws ImportRefused
+     */
+    public static function check(OldSite $site): void
+    {
+        $obstacles = $site->obstacles();
+
+        if ($obstacles !== []) {
+            throw new ImportRefused(implode("\n", $obstacles));
+        }
+
+        $plans = $site->plans();
+        $users = iterator_to_array($site->users(), false);
+        Access::of(self::groups($users, $plans), $site->nodes());
+
+        $site->templates();
+
+        foreach ([
+            $site->orders(), $site->tickets(), $site->commissions(), $site->inviteCodes(), $site->coupons(), $site->notices(),
+            $site->articles(), $site->giftCards(), $site->settings(), $site->warnings(), $site->leftBehind(), $site->addresses(),
+        ] as $rows) {
+            iterator_count((static fn () => yield from $rows)());
+        }
+    }
+
+    /**
      * @throws ImportRefused
      */
     public static function run(OldSite $site, int $now): Report
     {
-        self::check($site);
+        if (self::isFilled()) {
+            throw new ImportRefused('新站的库里已经有数据，又认不出是 V2board import 搬进来的，没有动它。请换一个空库，或者清空重建，再重新跑这一条');
+        }
 
         $report = DB::connection()->transaction(static function () use ($site, $now): Report {
             $report = new Report();
@@ -72,6 +112,7 @@ final class Importer
 
             Config::set('enable_v2board_api', '1');
             Config::set('v2board_subscribe_path', $site->subscribePath());
+            EarlierImport::record($now);
             // Without it, whoever has a plan without end could never start another one.
             Config::set('activate_immediately', '1');
 
@@ -103,8 +144,8 @@ final class Importer
             $report->notes = self::notes($site, $users, $plans, $coupons);
 
             if ($trial_settings !== []) {
-                $report->notes[] = '新注册的人照旧送试用：套餐「' . $trial_plan->name . '」的等级和流量，' . $trial_settings['reg_class_time'] . ' 天。旧站是 '
-                    . $trial->hours . ' 小时，新站只能按整天算；要改在后台「设置 → 注册」';
+                $report->notes[] = '新注册的人照旧送试用：套餐「' . $trial_plan->name . '」的等级和流量，' . $trial_settings['reg_class_time'] . ' 天'
+                    . (fmod($trial->hours, 24) === 0.0 ? '' : '（旧站是 ' . $trial->hours . ' 小时，新站只能按整天算）') . '。要改在后台「设置 → 注册」';
             }
 
             return $report;
@@ -129,24 +170,6 @@ final class Importer
             'reg_ip_limit' => (string) $plan->device_limit,
             'random_group' => (string) $group,
         ];
-    }
-
-    /**
-     * @throws ImportRefused
-     */
-    private static function check(OldSite $site): void
-    {
-        foreach (self::EMPTY_TABLES as $model) {
-            if ($model::query()->exists()) {
-                throw new ImportRefused('新站的库里已经有数据，只能往空库里导：请清空重建，再跑 Migration new 和 Tool importSetting');
-            }
-        }
-
-        $obstacles = $site->obstacles();
-
-        if ($obstacles !== []) {
-            throw new ImportRefused(implode("\n", $obstacles));
-        }
     }
 
     /**

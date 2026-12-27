@@ -637,6 +637,17 @@ it('pays rewards out as the site is set', function () {
         ->and($commission())->toBe([0, 0]);
 });
 
+it('lets a user switch the reminders off', function () {
+    $wants = fn (): array => array_intersect_key(($this->answer)('GET', '/user/info')['data'], ['remind_expire' => 0, 'remind_traffic' => 0]);
+
+    expect($wants())->toBe(['remind_expire' => 1, 'remind_traffic' => 1])
+        ->and(($this->answer)('POST', '/user/update', ['remind_expire' => 0])['data'])->toBeTrue()
+        ->and($wants())->toBe(['remind_expire' => 0, 'remind_traffic' => 1])
+        ->and(($this->answer)('POST', '/user/update', ['remind_expire' => true, 'remind_traffic' => '0'])['status'])->toBe('success')
+        ->and($wants())->toBe(['remind_expire' => 1, 'remind_traffic' => 0])
+        ->and(($this->answer)('POST', '/user/update', ['remind_traffic' => 'maybe'])['status'])->toBe('fail');
+});
+
 it('gives announcements a title', function (string $content, string $title) {
     $ann = new Ann();
     $ann->status = 1;

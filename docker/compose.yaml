@@ -13,7 +13,7 @@ x-sspanel: &sspanel
 
 services:
   # Runs migrations and imports new settings once per `docker compose up`, before
-  # web and cron start; a failure leaves them stopped.
+  # web, cron and push start; a failure leaves them stopped.
   init:
     <<: *sspanel
     command: ["php", "/app/docker/init.php"]
@@ -39,6 +39,16 @@ services:
   cron:
     <<: *sspanel
     command: ["supercronic", "/app/docker/crontab"]
+    healthcheck:
+      disable: true
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # Tells the connected nodes of a changed user or node within seconds; without it they ask every minute.
+  push:
+    <<: *sspanel
+    command: ["php", "/app/xcat", "NodePush", "0.0.0.0:8076"]
     healthcheck:
       disable: true
     depends_on:

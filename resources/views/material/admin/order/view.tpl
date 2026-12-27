@@ -71,6 +71,16 @@
                     </div>
                 </div>
             </div>
+            {if $refund !== null || $no_refund !== '' || $order->status === 'refunded'}
+                <div class="card">
+                    <div class="card-main">
+                        <div class="card-inner">
+                            <p class="card-heading">退款</p>
+                            {include file='order_refund.tpl'}
+                        </div>
+                    </div>
+                </div>
+            {/if}
             <div class="card">
                 <div class="card-main">
                     <div class="card-inner">

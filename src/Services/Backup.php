@@ -53,6 +53,11 @@ use const SQLITE3_OPEN_READWRITE;
 
 final class Backup
 {
+    // What a file name begins with. UpgradeBackups deletes old ones of the last two.
+    public const BY_HAND = 'sspanel';
+    public const UPGRADE = 'upgrade';
+    public const FAILED = 'failed';
+
     // What the database is called in the archive, so that a backup of one kind is not restored to another.
     private const DATABASES = [
         'mariadb' => 'database.sql',
@@ -69,14 +74,16 @@ final class Backup
     }
 
     /**
+     * @param string $kind one of the constants
+     *
      * @return string path of the new backup
      *
      * @throws RuntimeException
      */
-    public function create(): string
+    public function create(string $kind = self::BY_HAND): string
     {
         do {
-            $path = $this->directory() . '/sspanel-' . date('Ymd-His') . '.zip';
+            $path = $this->directory() . '/' . $kind . '-' . date('Ymd-His') . '.zip';
         } while (is_file($path) && sleep(1) === 0);
 
         $dump = $path . '.sql';
@@ -141,6 +148,29 @@ final class Backup
         }
 
         return $files;
+    }
+
+    /**
+     * Leaves the database without a table. Laravel cuts the file of SQLite off, which a -wal next to it undoes or breaks.
+     *
+     * @throws RuntimeException
+     */
+    public function clear(): void
+    {
+        if ($this->database() !== 'database.sqlite') {
+            DB::schema()->dropAllViews();
+            DB::schema()->dropAllTables();
+
+            return;
+        }
+
+        $empty = (string) tempnam(sys_get_temp_dir(), 'sspanel');
+
+        try {
+            $this->copySqlite($empty, $_ENV['db_database']);
+        } finally {
+            unlink($empty);
+        }
     }
 
     private function database(): string

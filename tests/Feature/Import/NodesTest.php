@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Config;
 use App\Models\Node;
 use App\Services\DB;
+use App\Services\DynamicRate;
 use App\Services\Import\Access;
 use App\Services\Import\Nodes;
 use App\Services\Import\OldNode;
@@ -95,6 +96,20 @@ it('issues the key of a machine for each node that it runs', function () {
 
     expect(array_map(static fn (array $row): array => [$row['node_id'], $row['deployment']], NodeCredential::list(null, null, null, 'node', false)))
         ->toBe([[5, 'xboard/machine-3'], [6, 'xboard/machine-3']]);
+});
+
+it('has a node off that was', function () {
+    ($this->add)(($this->node)('vmess', 5, ['is_off' => true]));
+
+    expect(Node::query()->value('type'))->toBe(Node::OFF);
+});
+
+it('sets the rates by time of day', function () {
+    ($this->add)(($this->node)('vmess', 5, ['rate_ranges' => [['start' => '08:00', 'end' => '18:30', 'rate' => 0.5]]]), ($this->node)('vmess', 6));
+    [$by_day, $always] = Node::query()->orderBy('id')->get()->all();
+
+    expect(array_slice(DynamicRate::ofDay($by_day), 7, 3))->toBe([1.5, 0.5, 0.5])
+        ->and($always->only(['is_dynamic_rate', 'dynamic_rate_config']))->toBe(['is_dynamic_rate' => 0, 'dynamic_rate_config' => '{}']);
 });
 
 it('keeps the limit of a node and what is used of it', function () {

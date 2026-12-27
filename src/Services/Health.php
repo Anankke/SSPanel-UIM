@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Config;
+use App\Models\DroppedEmail;
 use App\Models\EmailQueue;
 use App\Models\ScheduledJob;
 use App\Services\Bot\Telegram\Webhook;
+use App\Services\Node\PushStatus;
 use App\Utils\Tools;
 use Exception;
+use Illuminate\Support\Collection;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -55,6 +58,8 @@ final class Health
     private const MAIL_DOWN_FAILURES = 3;
     private const MAIL_DOWN_AFTER = 600;
     private const MAIL_STUCK_AFTER = 1800;
+    private const DROP_REASONS_SHOWN = 3;
+    private const DROP_DOMAINS_SHOWN = 3;
     private const GEOIP_OLD_AFTER = 86400 * 180;
     private const CERTIFICATE_DUE_WITHIN = 86400 * 7;
 
@@ -67,11 +72,13 @@ final class Health
             '定时任务' => self::cron(),
             '每日任务' => self::dailyJob(),
             '发信' => self::mail(),
+            ...self::droppedMail(),
             '目录写入' => self::storage(),
             'PHP 版本' => self::php(),
             'GeoIP 数据库' => self::geoip(),
             'Telegram 机器人' => self::telegram(),
             ...ClientFiles::inUse() ? ['客户端下载' => self::clientFiles()] : [],
+            ...self::nodePush(),
         ];
     }
 
@@ -81,7 +88,7 @@ final class Health
     public static function failures(): array
     {
         return array_keys(array_filter(
-            ['cron' => self::cron(), 'mail' => self::mail(), 'storage' => self::storage()],
+            ['cron' => self::cron(), 'storage' => self::storage()],
             static fn (array $check): bool => $check['status'] === 'error'
         ));
     }
@@ -94,17 +101,19 @@ final class Health
         $last = self::lastCronRun();
         $broken = self::brokenJobs();
         $deployed = (int) (new ScheduledJob())->find(self::FIRST_ROUND)?->succeeded_at_s;
+        $docker = ImageUpgrade::isDockerSite();
+        $container = '请运行 docker compose ps -a，看 cron 服务有没有在运行';
 
         if ($deployed > $last && time() - $deployed <= self::CRON_STOPPED_AFTER) {
-            return self::result('ok', '刚安装或升级，在等第一轮，配好 crontab 后最多五分钟');
+            return self::result('ok', '刚安装或升级，在等第一轮，' . ($docker ? '最多五分钟' : '配好 crontab 后最多五分钟'));
         }
 
         if ($last === 0) {
-            return self::result('error', '还没有运行过，请在 crontab 里每五分钟运行一次 php xcat Cron');
+            return self::result('error', '还没有运行过，' . ($docker ? $container : '请在 crontab 里每五分钟运行一次 php xcat Cron'));
         }
 
         if (time() - $last > self::CRON_STOPPED_AFTER) {
-            return self::result('error', '已停止，上次运行于 ' . Tools::toDateTime($last) . '，请检查 crontab');
+            return self::result('error', '已停止，上次运行于 ' . Tools::toDateTime($last) . '，' . ($docker ? $container : '请检查 crontab'));
         }
 
         if ($broken !== []) {
@@ -151,6 +160,32 @@ final class Health
         }
 
         return self::result('ok', $text);
+    }
+
+    /**
+     * @return array<string, Check> empty while nothing was dropped
+     */
+    public static function droppedMail(): array
+    {
+        $since = time() - DroppedEmail::KEPT_DAYS * 86400;
+        $dropped = DroppedEmail::query()->where('time', '>=', $since)->get();
+
+        if ($dropped->isEmpty()) {
+            return [];
+        }
+
+        $reasons = $dropped->groupBy('reason')->sortByDesc(static fn (Collection $rows): int => $rows->sum('count'));
+        $texts = $reasons->take(self::DROP_REASONS_SHOWN)->map(static function (Collection $rows, string $reason): string {
+            $domains = $rows->groupBy('domain')->map->sum('count')->sortDesc()->take(self::DROP_DOMAINS_SHOWN);
+
+            return "{$rows->sum('count')} 封因为「{$reason}」，发往 " . $domains->keys()->implode('、');
+        });
+        $others = $reasons->skip(self::DROP_REASONS_SHOWN)->flatten()->sum('count');
+
+        $text = '最近 ' . DroppedEmail::KEPT_DAYS . " 天有 {$dropped->sum('count')} 封满 24 小时没发出去，不会再发，最近一次在 "
+            . Tools::toDateTime((int) $dropped->max('time')) . '：' . $texts->implode('；') . ($others > 0 ? "；其他原因 {$others} 封" : '');
+
+        return ['丢弃的邮件' => self::result('warning', $text)];
     }
 
     /**
@@ -237,6 +272,20 @@ final class Health
         return $problem === null
             ? self::result('ok', '缺了的文件由定时任务自动补')
             : self::result('warning', $problem . '。已有的文件照常提供，每六小时再试一次，也可以运行 php xcat ClientDownload');
+    }
+
+    /**
+     * @return array<string, Check> empty where the push process was never started, or was stopped on purpose
+     */
+    public static function nodePush(): array
+    {
+        $status = PushStatus::last();
+
+        return $status === null ? [] : ['节点推送' => PushStatus::isFresh($status)
+            ? self::result('ok', "{$status['nodes']} 个节点连着，用户和节点的改动几秒内推过去")
+            : self::result('warning', '已停止，上次运行于 ' . Tools::toDateTime($status['time']) . '，节点照旧每分钟来取一次，'
+                . (ImageUpgrade::isDockerSite() ? '请运行 docker compose ps -a，看 push 服务有没有在运行' : '请运行 systemctl status sspanel-push 看原因')),
+        ];
     }
 
     /**

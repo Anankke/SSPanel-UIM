@@ -43,6 +43,17 @@ it('follows the profile of the site', function (array $control, ?string $secret)
     'a secret already set' => [['external-controller' => '0.0.0.0:9090', 'secret' => 'chosen'], 'chosen'],
 ]);
 
+it('follows the default control address, and keeps one that the site chose', function (string $own, string $served) {
+    $_ENV['Clash_Config']['external-controller'] = $own;
+
+    expect(($this->profile)(User::find(paymentUser('0')->id))['external-controller'])->toBe($served);
+})->with([
+    ['0.0.0.0:9091', '127.0.0.1:9091'],
+    ['0.0.0.0:9090', '127.0.0.1:9090'],
+    ['0.0.0.0:9999', '0.0.0.0:9999'],
+    ['192.0.2.1:9091', '192.0.2.1:9091'],
+]);
+
 it('gives a secret to a profile that has an empty one', function () {
     $_ENV['Clash_Config']['secret'] = '';
 

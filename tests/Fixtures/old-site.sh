@@ -55,6 +55,9 @@ file_put_contents('storage/log', $command . ' ' . shell_exec('curl http_code') .
 $files = ['db', 'config/.config.php'];
 switch ($argv[1]) {
     case 'Backup':
+        if (in_array($argv[2] ?? '', ['finish', 'undone'])) {
+            break;
+        }
         is_dir('storage/backups') || mkdir('storage/backups');
         $path = 'storage/backups/' . count(glob('storage/backups/*.zip')) . '.zip';
         file_put_contents($path, json_encode(array_map(file_get_contents(...), $files)));

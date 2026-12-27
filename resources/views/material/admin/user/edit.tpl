@@ -58,6 +58,24 @@
                                    value="{$edit_user->ref_by}">
                         </div>
                         <div class="form-group form-group-label">
+                            <label class="floating-label" for="discount">个人折扣（%，10 就是减 10%，和优惠码都按原价算，充值不减）</label>
+                            <input class="form-control maxwidth-edit" id="discount" type="text"
+                                   value="{$edit_user->discount}">
+                        </div>
+                        <div class="form-group form-group-label">
+                            <label class="floating-label" for="commission_rate">返利比例（%，0 跟随站点；站点的返利模式选了不返利，这里也不返）</label>
+                            <input class="form-control maxwidth-edit" id="commission_rate" type="text"
+                                   value="{$edit_user->commission_rate}">
+                        </div>
+                        <div class="form-group form-group-label">
+                            <label class="floating-label" for="commission_type">返几次</label>
+                            <select class="form-control maxwidth-edit" id="commission_type">
+                                <option value="0"{if $edit_user->commission_type === 0} selected{/if}>跟随站点</option>
+                                <option value="1"{if $edit_user->commission_type === 1} selected{/if}>每单都返</option>
+                                <option value="2"{if $edit_user->commission_type === 2} selected{/if}>只返首单</option>
+                            </select>
+                        </div>
+                        <div class="form-group form-group-label">
                             <label class="floating-label" for="port">SS 端口</label>
                             <input class="form-control maxwidth-edit" id="port" type="text"
                                    value="{$edit_user->port}">

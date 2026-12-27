@@ -13,6 +13,8 @@ use Illuminate\Support\Collection;
 use Parsedown;
 use stdClass;
 use function array_filter;
+use function array_flip;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_map;
 use function array_reduce;
@@ -32,11 +34,13 @@ use function is_string;
 use function json_decode;
 use function json_encode;
 use function max;
+use function min;
 use function nl2br;
 use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function round;
+use function sprintf;
 use function strip_tags;
 use function strtolower;
 use function trim;
@@ -75,6 +79,7 @@ abstract class V2boardFamily implements OldSite
         'three_yearly' => 1095,
     ];
 
+    private const LASTING = ['onetime_price' => Shop::LASTING_DAYS, 'onetime' => Shop::LASTING_DAYS];
     private const OPENING = 1;
     private const TOPUP = 'deposit';
     private const PAID = [self::OPENING, self::OPENED, self::REPLACED];
@@ -196,6 +201,11 @@ abstract class V2boardFamily implements OldSite
                 registered_at: (int) $row->created_at,
                 last_login_at: (int) $row->last_login_at,
                 last_used_at: (int) $row->t,
+                discount: max(0, min(100, (int) $row->discount)),
+                commission_rate: sprintf('%.2F', max(0, min(100, (float) $row->commission_rate)) * $this->firstShare()),
+                commission_type: (int) $row->commission_type,
+                wants_expiry_reminders: (int) ($row->remind_expire ?? 1) === 1,
+                wants_traffic_reminders: (int) ($row->remind_traffic ?? 1) === 1,
             );
         }
     }
@@ -298,8 +308,10 @@ abstract class V2boardFamily implements OldSite
 
     public function coupons(): array
     {
-        return array_values($this->db->table('v2_coupon')->orderBy('id')->get()->map(function (stdClass $row): OldCoupon {
+        return array_values($this->db->table('v2_coupon')->orderBy('id')->get()->map(static function (stdClass $row): OldCoupon {
             $is_percentage = (int) $row->type === 2;
+            $names = self::decode($row->limit_period);
+            $periods = array_values(array_intersect_key(self::PERIODS + self::LASTING, array_flip($names)));
 
             return new OldCoupon(
                 id: (int) $row->id,
@@ -310,13 +322,11 @@ abstract class V2boardFamily implements OldSite
                 uses_left: $row->limit_use === null ? null : (int) $row->limit_use,
                 uses_per_user: $row->limit_use_with_user === null ? null : (int) $row->limit_use_with_user,
                 is_enabled: (int) $row->show === 1,
-                unfit: match (true) {
-                    self::decode($row->limit_period) !== [] => '只限某几种周期',
-                    (int) $row->started_at > $this->now => '还没到开始时间',
-                    default => '',
-                },
+                unfit: $names !== [] && $periods === [] ? '只限重置流量包' : '',
                 created_at: (int) $row->created_at,
                 expires_at: (int) $row->ended_at,
+                starts_at: (int) $row->started_at,
+                periods: $periods,
             );
         })->all());
     }
@@ -325,8 +335,8 @@ abstract class V2boardFamily implements OldSite
     {
         $codes = [];
 
-        foreach ($this->db->table('v2_invite_code')->where('status', 0)->orderBy('pv')->orderByDesc('id')->get() as $row) {
-            $codes[(int) $row->user_id] = $row->code;
+        foreach ($this->db->table('v2_invite_code')->where('status', 0)->orderByDesc('pv')->orderBy('id')->get() as $row) {
+            $codes[(int) $row->user_id][] = $row->code;
         }
 
         return $codes;
@@ -414,8 +424,6 @@ abstract class V2boardFamily implements OldSite
             '支付方式（新站没有这种网关，或者同一种已经带了另一个账号的，或者没有填全）' => $this->payments()->left(),
             '礼品卡（只能用一次、不限条件、送整元余额的才带）' => $this->otherGiftCards(),
             '没付款的订单（扣住的余额已还给用户）' => $this->db->table('v2_order')->where('status', 0)->count(),
-            '有个人折扣的用户' => $this->db->table('v2_user')->where('discount', '>', 0)->count(),
-            '有个人返利比例的用户' => $this->db->table('v2_user')->whereNotNull('commission_rate')->count(),
             '等你确认的返利（旧站关了自动确认，请先在旧站确认或者驳回）' => $this->confirmsCommissions()
                 ? 0
                 : $this->commissionedOrders()->where('commission_status', self::COMMISSION_WAITS)->whereIn('status', [self::OPENING, ...$this->rewarded()])->count(),
@@ -424,20 +432,14 @@ abstract class V2boardFamily implements OldSite
                 ->filter(static fn (string $body): bool => preg_match(self::FOREIGN_CALLS, $body) === 1)
                 ->count(),
             '路由规则' => $this->db->table('v2_server_route')->count(),
-            '多出来的邀请码（每人只留一个）' => $this->db->table('v2_invite_code')->where('status', 0)->count()
-                - count($this->inviteCodes()),
-            '自己关掉到期提醒的用户（新站没有这个开关，会照发）' => $this->sendsReminders()
-                ? $this->db->table('v2_user')->where('remind_expire', 0)->count()
-                : 0,
         ]);
     }
 
     public function settings(): array
     {
         $on = fn (string $name, bool $default = false): bool => (int) ($this->config[$name] ?? $default) === 1;
-        // Of several levels of inviters, only the first one is there here.
-        $share = $on('commission_distribution_enable') ? (float) ($this->config['commission_distribution_l1'] ?? 0) / 100 : 1;
-        $rate = (float) ($this->config['invite_commission'] ?? 10) / 100 * $share;
+        $rate = (float) ($this->config['invite_commission'] ?? 10) / 100 * $this->firstShare();
+        $rewards = $rate > 0 || ($this->firstShare() > 0 && $this->db->table('v2_user')->where('commission_rate', '>', 0)->exists());
 
         return [
             'appName' => (string) $this->config['app_name'],
@@ -449,7 +451,7 @@ abstract class V2boardFamily implements OldSite
                 default => 'open',
             },
             'reg_email_verify' => (string) (int) $on('email_verify'),
-            'invite_mode' => $rate > 0 ? 'reward' : 'reg_only',
+            'invite_mode' => $rewards ? 'reward' : 'reg_only',
             'invite_reward_mode' => 'reward_count',
             'invite_reward_rate' => (string) round($rate, 4),
             'invite_reward_count_limit' => $on('commission_first_time_enable', true) ? '1' : self::NO_LIMIT,
@@ -643,7 +645,15 @@ abstract class V2boardFamily implements OldSite
     }
 
     /**
-     * @return list<int> per cent for each level of inviters
+     * Of several levels of inviters, only the first one is there here.
+     */
+    private function firstShare(): float
+    {
+        return $this->commissionShares()[0] / 100;
+    }
+
+    /**
+     * @return non-empty-list<int> per cent for each level of inviters
      */
     private function commissionShares(): array
     {

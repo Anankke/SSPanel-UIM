@@ -70,21 +70,31 @@ final class People
     }
 
     /**
-     * @param array<int, string> $codes user id => code
+     * @param array<int, non-empty-list<string>> $codes user id => codes, the one to show first
      */
     public function addInviteCodes(array $codes): void
     {
-        $rows = [];
+        $first = $others = [];
 
         foreach ($this->users as $user) {
-            $code = strtolower($codes[$user->id] ?? '');
+            foreach ($codes[$user->id] ?? [] as $index => $code) {
+                $code = strtolower($code);
 
-            if ($code !== '') {
-                $rows[$code] = ['code' => $code, 'user_id' => $user->id];
+                if (isset($first[$code]) || isset($others[$code])) {
+                    continue;
+                }
+
+                if ($index === 0) {
+                    $first[$code] = ['code' => $code, 'user_id' => $user->id];
+                } else {
+                    $others[$code] = ['code' => $code, 'user_id' => $user->id];
+                }
             }
         }
 
-        Rows::add(InviteCode::class, $rows);
+        // The lowest number is the one to show, and no database promises an order within one statement.
+        Rows::add(InviteCode::class, $first);
+        Rows::add(InviteCode::class, $others);
     }
 
     /**
@@ -122,6 +132,11 @@ final class People
             'account_standing' => $user->is_banned ? 'banned_manual' : 'active',
             'is_banned' => (int) $user->is_banned,
             'ref_by' => $user->invited_by ?? 0,
+            'discount' => $user->discount,
+            'commission_rate' => $user->commission_rate,
+            'commission_type' => $user->commission_type,
+            'remind_expire' => (int) $user->wants_expiry_reminders,
+            'remind_traffic' => (int) $user->wants_traffic_reminders,
             'im_type' => $user->telegram_id === null ? ImType::None->value : ImType::Telegram->value,
             'im_value' => $user->telegram_id ?? '',
             'reg_date' => date('Y-m-d H:i:s', $user->registered_at),

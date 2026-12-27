@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Config;
 use App\Models\User;
+use App\Services\Node\PushNotice;
 use App\Services\Purchase\Content;
 use App\Services\Purchase\DayTrade;
 use App\Utils\Tools;
@@ -14,9 +15,11 @@ use Illuminate\Database\Eloquent\Builder;
 use function array_flip;
 use function array_intersect_key;
 use function array_rand;
+use function array_reverse;
 use function date;
 use function explode;
 use function is_string;
+use function max;
 use function strtotime;
 use function time;
 
@@ -49,6 +52,7 @@ final class Entitlement
             'u' => 0,
             'd' => 0,
             'transfer_enable' => Tools::gbToB($settings['reg_traffic']),
+            'traffic_started_at' => time(),
             'auto_reset_day' => $settings['free_user_reset_day'],
             'auto_reset_bandwidth' => $settings['free_user_reset_bandwidth'],
             'class' => $settings['reg_class'],
@@ -119,6 +123,62 @@ final class Entitlement
         return true;
     }
 
+    /**
+     * Takes back days of the class that an order gave. The caller saves the user, also after the next three.
+     *
+     * @return bool whether the class goes on
+     */
+    public static function takeDays(User $user, int $days): bool
+    {
+        $end = (new DateTime($user->class_expire))->modify('-' . $days . ' days');
+        $goes_on = $end->getTimestamp() > time();
+        $user->class_expire = $goes_on ? $end->format('Y-m-d H:i:s') : date('Y-m-d H:i:s');
+
+        return $goes_on;
+    }
+
+    /**
+     * @param int $more bytes that the user keeps in place of them
+     */
+    public static function takeTraffic(User $user, int $bytes, int $more = 0): void
+    {
+        $user->transfer_enable = max(0, $user->transfer_enable - $bytes + $more);
+    }
+
+    /**
+     * Has the group and the limits be those of an order again.
+     *
+     * @param list<Content> $contents of that order and of the ones before it, for what it does not name
+     */
+    public static function giveLimitsBack(User $user, array $contents): void
+    {
+        foreach (array_reverse($contents) as $content) {
+            self::applyLimits($user, $content);
+        }
+    }
+
+    /**
+     * @param int|float|null $traffic as for end()
+     */
+    public static function endClass(User $user, int|float|null $traffic): void
+    {
+        if ($traffic !== null) {
+            self::startTraffic($user, $traffic);
+        }
+
+        $user->class = 0;
+    }
+
+    /**
+     * The GB that a user starts over with when his class ends, null when his traffic stays.
+     */
+    public static function trafficWithoutClass(): ?int
+    {
+        $traffic = (int) Config::obtain('class_expire_reset_traffic');
+
+        return $traffic >= 0 ? $traffic : null;
+    }
+
     public static function tradeDays(User $user, DayTrade $trade): void
     {
         $user->class_expire = (new DateTime($user->class_expire))
@@ -130,6 +190,7 @@ final class Entitlement
     public static function addTraffic(int $user_id, int $bytes): void
     {
         User::query()->whereKey($user_id)->increment('transfer_enable', $bytes);
+        PushNotice::due();
     }
 
     /**
@@ -137,6 +198,8 @@ final class Entitlement
      */
     public static function checkIn(int $user_id, int $bytes): bool
     {
+        PushNotice::due();
+
         return User::query()->whereKey($user_id)
             ->where('is_shadow_banned', 0)
             ->where(static function (Builder $query): void {
@@ -172,11 +235,7 @@ final class Entitlement
                 return false;
             }
 
-            if ($traffic !== null) {
-                self::startTraffic($user, $traffic);
-            }
-
-            $user->class = 0;
+            self::endClass($user, $traffic);
             $user->save();
 
             return true;
@@ -217,6 +276,7 @@ final class Entitlement
     public static function clearUsage(): void
     {
         User::query()->where('account_standing', 'active')->update(['u' => 0, 'd' => 0, 'transfer_today' => 0]);
+        PushNotice::due();
     }
 
     public static function clearToday(): void
@@ -230,6 +290,7 @@ final class Entitlement
         $user->d = 0;
         $user->transfer_today = 0;
         $user->transfer_enable = Tools::gbToB($gb);
+        $user->traffic_started_at = time();
     }
 
     private static function applyClass(User $user, Content $content, bool $adds_days): void
@@ -239,6 +300,11 @@ final class Entitlement
         $user->class_expire = (new DateTime($extends ? $user->class_expire : 'now'))
             ->modify('+' . $content->class_time . ' days')->format('Y-m-d H:i:s');
         $user->class = $content->class;
+        self::applyLimits($user, $content);
+    }
+
+    private static function applyLimits(User $user, Content $content): void
+    {
         $user->node_group = $content->node_group ?? $user->node_group;
         $user->node_speedlimit = $content->speed_limit ?? $user->node_speedlimit;
         $user->node_iplimit = $content->ip_limit ?? $user->node_iplimit;
