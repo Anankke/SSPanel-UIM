@@ -59,6 +59,36 @@ it('puts rewards into the commission when it can be withdrawn, and into the bala
         ->toMatchArray(['purse' => $purse, 'amount' => '10.00']);
 })->with([[10, [5.0, '11.00'], 'commission'], [0, [15.0, '1.00'], 'money']]);
 
+it('gives an inviter his own rate, as often as he gets it', function (array $fields, array $site, string $commission) {
+    foreach (['invite_reward_rate' => '0.1', 'invite_reward_mode' => 'reward_count', 'invite_reward_count_limit' => '1', ...$site] as $item => $value) {
+        Config::set($item, $value);
+    }
+
+    $inviter = ($this->member)('0', $fields);
+    $payer = paymentUser('0');
+    Reward::issuePaybackReward($payer->id, $inviter->id, '50.00', 7);
+    Reward::issuePaybackReward($payer->id, $inviter->id, '8.49', 8);
+    Reward::issuePaybackReward($payer->id, $inviter->id, '0.01', 9);
+
+    expect($inviter->fresh()->commission)->toBe($commission)
+        ->and(Payback::query()->where('ref_by', $inviter->id)->where('ref_get', '<=', 0)->exists())->toBeFalse();
+})->with([
+    'that of the site' => [[], [], '5.00'],
+    'a rate' => [['commission_rate' => '7.50'], [], '3.75'],
+    'for every order' => [['commission_type' => 1], [], '5.85'],
+    'both' => [['commission_rate' => '20', 'commission_type' => 1], [], '11.70'],
+    'for the first order' => [['commission_type' => 2], ['invite_reward_count_limit' => '5'], '5.00'],
+    'for every order where the site has a limit of money' => [['commission_type' => 1], ['invite_reward_mode' => 'reward_total', 'invite_reward_total_limit' => '1'], '5.85'],
+    'nothing where the site gives nothing' => [[], ['invite_reward_rate' => '0'], '0.00'],
+]);
+
+it('tells an inviter his own rate', function (string $theme) {
+    Config::set('invite_reward_rate', '0.1');
+    ($this->as)(($this->member)('0', ['commission_rate' => '7.50']), theme: $theme);
+
+    expect((string) $this->get('/user/invite')->getBody())->toContain('<code>7.5%</code>');
+})->with(['tabler', 'material']);
+
 it('turns no more into balance than there is', function (int $minimum) {
     Config::set('withdraw_min', $minimum);
     $user = ($this->member)('20.50');

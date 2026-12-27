@@ -16,6 +16,7 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use function date;
 use function error_log;
 use function hash;
+use function in_array;
 use function round;
 use const PHP_EOL;
 
@@ -31,6 +32,7 @@ use const PHP_EOL;
  * @property int    $transfer_today 账户今日所用流量
  * @property int    $transfer_total 账户累计使用流量
  * @property int    $transfer_enable 账户当前可用流量
+ * @property int    $traffic_started_at 流量最近一次重新计的时间，0 为没有记录
  * @property int    $port 端口
  * @property string $last_detect_ban_time 最后一次被封禁的时间
  * @property int    $all_detect_number 累计违规次数
@@ -41,6 +43,9 @@ use const PHP_EOL;
  * @property float  $money 账户余额
  * @property numeric-string $commission 佣金，能转进余额，也能提现
  * @property int    $ref_by 邀请人ID
+ * @property int|null $discount 买东西减百分之几，充值不减
+ * @property numeric-string|null $commission_rate 返利比例，百分之几，0 跟随站点
+ * @property int|null $commission_type 每个被邀请人返几次：0 跟随站点，1 每单都返，2 只返首单
  * @property string $method Shadowsocks加密方式
  * @property string $reg_ip 注册IP
  * @property int    $node_speedlimit 用户限速
@@ -62,6 +67,8 @@ use const PHP_EOL;
  * @property int    $is_shadow_banned 是否处于账户异常状态
  * @property string|null $expire_reminded_for 上一次到期提醒说的是哪个等级过期时间
  * @property int    $traffic_notified 流量提醒
+ * @property int|null $remind_expire 到期前提醒他
+ * @property int|null $remind_traffic 流量不多时提醒他
  * @property int    $auto_day_trade 流量不足时是否自动用等级天数换
  * @property int    $auto_reset_day 自动重置流量日
  * @property float  $auto_reset_bandwidth 自动重置流量
@@ -74,6 +81,21 @@ use const PHP_EOL;
  */
 final class User extends Model
 {
+    private const SEEN_BY_NODES = [
+        'uuid',
+        'passwd',
+        'class',
+        'class_expire',
+        'node_group',
+        'node_speedlimit',
+        'node_iplimit',
+        'transfer_enable',
+        'u',
+        'd',
+        'account_standing',
+        'is_admin',
+    ];
+
     /**
      * 已登录
      *
@@ -100,6 +122,9 @@ final class User extends Model
         'port' => 'int',
         'daily_mail_enable' => 'int',
         'ref_by' => 'int',
+        'discount' => 'int',
+        'commission_rate' => 'decimal:2',
+        'commission_type' => 'int',
     ];
 
     /**
@@ -414,5 +439,10 @@ final class User extends Model
     public function disableMfa(): void
     {
         (new MFADevice())->where('userid', $this->id)->whereIn('type', ['totp', 'fido'])->delete();
+    }
+
+    protected static function isSeenByNodes(string $column): bool
+    {
+        return in_array($column, self::SEEN_BY_NODES, true);
     }
 }

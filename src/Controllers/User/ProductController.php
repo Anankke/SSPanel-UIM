@@ -34,7 +34,7 @@ final class ProductController extends BaseController
 
         return $response->write(
             $this->view()
-                ->assign('reset_price', PlanValue::resettable($this->user)?->content()->reset_price)
+                ->assign('reset_price', PlanValue::resetPrice($this->user))
                 ->assign('types', $types)
                 ->assign('tabps', $products->where('type', 'tabp'))
                 ->assign('bandwidths', $products->where('type', 'bandwidth'))
