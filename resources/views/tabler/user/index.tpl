@@ -237,7 +237,6 @@
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox">
                                             sing-box
                                         </button>
-                                        {/if}
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
                                             Surge
                                         </button>
@@ -247,6 +246,7 @@
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/quantumultx">
                                             Quantumult X
                                         </button>
+                                        {/if}
                                         {if $public_setting['enable_ss_sub']}
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/sip008">
                                             SIP008
