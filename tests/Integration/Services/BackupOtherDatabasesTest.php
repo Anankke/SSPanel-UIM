@@ -15,7 +15,7 @@ function backupOtherRows(): array
     $rows = [];
 
     foreach ($schema->getTableListing($schema->getCurrentSchemaListing(), false) as $table) {
-        $rows[$table] = DB::table($table)->get()->all();
+        $rows[$table] = DB::table($table)->get()->map(static fn (stdClass $row): array => (array) $row)->all();
     }
 
     ksort($rows);
@@ -36,8 +36,13 @@ beforeEach(function () {
     $this->root = null;
     DB::init();
 
-    if (! in_array(DB::connection()->getDriverName(), ['pgsql', 'sqlite'], true)) {
+    if (! in_array(DB::connection()->getDriverName(), ['pgsql', 'sqlite', 'sqlsrv'], true)) {
         $this->markTestSkipped('See BackupTest.');
+    }
+
+    if (DB::connection()->getDriverName() === 'sqlsrv') {
+        // See SqlServerBackupTest for what it says without snapshot isolation.
+        $this->expectOutputRegex('/^/');
     }
 
     if (DB::connection()->getDriverName() === 'pgsql' && backupClientTooOld()) {
@@ -81,11 +86,11 @@ it('undoes what happened after the backup, a connection open the whole time', fu
     file_put_contents($this->root . '/config/appprofile.php', '<?php // after');
     $files = $this->backup->restore($path);
 
-    expect(backupOtherRows())->toEqual($before)
+    expect(backupOtherRows())->toBe($before)
         ->and($before['user'])->toHaveCount(1)
         ->and($files)->toBe(['appprofile.php'])
         ->and(file_get_contents($this->root . '/config/appprofile.php'))->toBe('<?php // before')
-        ->and(paymentUser('1')->id)->toBe($before['user'][0]->id + 1);
+        ->and(paymentUser('1')->id)->toBe($before['user'][0]['id'] + 1);
 });
 
 it('leaves the database alone when the backup cannot be loaded', function () {
@@ -95,10 +100,11 @@ it('leaves the database alone when the backup cannot be loaded', function () {
     $zip->open($path, ZipArchive::CREATE);
     $zip->addFromString('database.pgsql', 'CREATE TABLE half_loaded (id int); nonsense;');
     $zip->addFromString('database.sqlite', 'nonsense');
+    $zip->addFromString('database.sqlsrv', '"DROP TABLE [user]"' . "\n" . 'nonsense');
     $zip->close();
 
     expect(fn () => $this->backup->restore($path))->toThrow(RuntimeException::class)
-        ->and(backupOtherRows())->toEqual($before);
+        ->and(backupOtherRows())->toBe($before);
 });
 
 it('leaves the database alone when the backup is of another kind of database', function () {
@@ -110,5 +116,5 @@ it('leaves the database alone when the backup is of another kind of database', f
     $zip->close();
 
     expect(fn () => $this->backup->restore($path))->toThrow(RuntimeException::class, '同一种数据库')
-        ->and(backupOtherRows())->toEqual($before);
+        ->and(backupOtherRows())->toBe($before);
 });
