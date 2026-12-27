@@ -10,7 +10,6 @@ namespace App\Services\Import;
 final readonly class OldUser
 {
     /**
-     * @param string|null $password_hash null when the new site cannot check it
      * @param numeric-string $balance
      * @param numeric-string $commission what the user may withdraw
      * @param int|null $group_id null for a user who may use no node
@@ -20,7 +19,7 @@ final readonly class OldUser
     public function __construct(
         public int $id,
         public string $email,
-        public ?string $password_hash,
+        public string $password_hash,
         public string $uuid,
         public string $subscribe_token,
         public string $balance,

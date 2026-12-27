@@ -11,7 +11,6 @@ use App\Models\User;
 use App\Models\UserMoneyLog;
 use App\Services\IM\ImType;
 use App\Services\Purse;
-use App\Utils\Hash;
 use App\Utils\Tools;
 use function array_chunk;
 use function bccomp;
@@ -36,8 +35,6 @@ final class People
 
     public function add(): void
     {
-        // Nobody knows what it was made from: the user has to set a new one.
-        $unknown_password = Hash::passwordHash(Tools::genRandomChar(32));
         $ports = range((int) Config::obtain('min_port'), (int) Config::obtain('max_port'));
         shuffle($ports);
 
@@ -48,7 +45,7 @@ final class People
 
             foreach ($users as $offset => $user) {
                 $port = $ports[($index * self::ROWS_AT_ONCE + $offset) % count($ports)];
-                $rows[] = $this->row($user, $user->password_hash ?? $unknown_password, $port);
+                $rows[] = $this->row($user, $port);
                 $links[] = ['token' => $user->subscribe_token, 'userid' => $user->id];
 
                 foreach ([Purse::Money->value => $user->balance, Purse::Commission->value => $user->commission] as $purse => $amount) {
@@ -66,9 +63,9 @@ final class People
                 }
             }
 
-            User::query()->insert($rows);
-            Link::query()->insert($links);
-            UserMoneyLog::query()->insert($money);
+            Rows::add(User::class, $rows);
+            Rows::add(Link::class, $links);
+            Rows::add(UserMoneyLog::class, $money);
         }
     }
 
@@ -87,15 +84,13 @@ final class People
             }
         }
 
-        foreach (array_chunk($rows, self::ROWS_AT_ONCE) as $some) {
-            InviteCode::query()->insert($some);
-        }
+        Rows::add(InviteCode::class, $rows);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function row(OldUser $user, string $password, int $port): array
+    private function row(OldUser $user, int $port): array
     {
         $access = $user->group_id !== null && $user->hasAccess($this->now)
             ? $this->access->ofGroup($user->group_id)
@@ -105,7 +100,7 @@ final class People
             'id' => $user->id,
             'user_name' => explode('@', $user->email)[0],
             'email' => $user->email,
-            'pass' => $password,
+            'pass' => $user->password_hash,
             'passwd' => Tools::genRandomChar(16),
             'uuid' => $user->uuid,
             'api_token' => Tools::genRandomChar(32),
@@ -132,7 +127,7 @@ final class People
             'reg_date' => date('Y-m-d H:i:s', $user->registered_at),
             'last_login_time' => $user->last_login_at,
             'last_use_time' => $user->last_used_at,
-            'theme' => Config::obtain('theme'),
+            'theme' => '',
             'locale' => Config::obtain('locale'),
             'remark' => $user->remark,
         ];

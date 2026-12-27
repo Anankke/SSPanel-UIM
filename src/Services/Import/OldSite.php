@@ -88,6 +88,8 @@ interface OldSite
      */
     public function settings(): array;
 
+    public function trial(): ?OldTrial;
+
     /**
      * The path that subscribe links of the site have, with {token} where the token is a part of it.
      */
@@ -97,6 +99,11 @@ interface OldSite
      * The key that the back ends of the site show.
      */
     public function serverToken(): string;
+
+    /**
+     * @return array<string, string> webAPIUrl, where its back ends go, and subUrl, where its clients go, if it says so
+     */
+    public function addresses(): array;
 
     /**
      * @return array<string, string> name of a node that is not brought over => why

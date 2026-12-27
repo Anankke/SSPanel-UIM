@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Services\DB;
+use App\Services\Import\ConfigFile;
 use App\Services\Import\Importer;
 use App\Services\Import\ImportRefused;
 use App\Services\Import\OldDatabase;
@@ -11,11 +13,19 @@ use App\Services\Import\SiteAnswers;
 use App\Services\Import\SiteComparison;
 use GuzzleHttp\Client;
 use function count;
+use function extension_loaded;
 use function ini_set;
+use function ob_end_clean;
+use function ob_start;
+use function pcntl_async_signals;
+use function pcntl_signal;
 use function preg_replace;
 use function rtrim;
 use function time;
 use const PHP_EOL;
+use const SIGHUP;
+use const SIGINT;
+use const SIGTERM;
 
 final class V2board extends Command
 {
@@ -46,29 +56,30 @@ EOL;
     private function import(string $directory): void
     {
         $site = OldDatabase::open($directory);
+        self::prepareDatabase();
         $report = Importer::run($site, time());
+        $notes = [...(new ConfigFile())->adopt($site->serverToken(), $site->addresses()), ...$report->notes];
 
         foreach ($report->counts as $what => $count) {
             echo $what . '：' . $count . PHP_EOL;
         }
 
-        foreach ($report->notes as $note) {
+        foreach ($notes as $note) {
             echo '- ' . $note . PHP_EOL;
         }
 
         echo <<<EOL
 
 接下来：
-1. 把旧站的 server_token（V2Board 在 config/v2board.php 里，Xboard 在后台叫「通讯密钥」）填进新站 .config.php 的 muKey，webAPIUrl 填节点后端现在连的地址，后端就不用改。
-2. 站点名、注册方式、返利比例和提醒照旧站填好了。发信、支付方式、人机验证没有带过来，请在新站后台填。
-3. 比过两边再改域名：php xcat V2board compare {$directory} <旧站地址> <新站地址>
-   比的时候请先在后台关掉请求限制和订阅日志，比完再打开。
+1. 站点名、注册方式、返利比例和提醒照旧站填好了；上面写着没有带过来的，请在新站后台填。
+2. 比过两边再改域名：php xcat V2board compare {$directory} <旧站地址> <新站地址>
 
 EOL;
     }
 
     private function compare(string $directory, string $old_url, string $new_url): void
     {
+        self::stopInOrder();
         $site = OldDatabase::open($directory);
         $token = $site->serverToken();
         $result = SiteComparison::run(
@@ -104,6 +115,33 @@ EOL;
         }
 
         exit(1);
+    }
+
+    private static function prepareDatabase(): void
+    {
+        if (DB::schema()->getTables(DB::schema()->getCurrentSchemaListing()) === []) {
+            (new Migration(['xcat', 'Migration', 'new']))->boot();
+        }
+
+        ob_start();
+        (new Tool(['xcat', 'Tool', 'importSetting']))->importSetting();
+        ob_end_clean();
+    }
+
+    /**
+     * Else Ctrl-C or a lost connection would leave the settings as they are during the comparison.
+     */
+    private static function stopInOrder(): void
+    {
+        if (! extension_loaded('pcntl')) {
+            return;
+        }
+
+        pcntl_async_signals(true);
+
+        foreach ([SIGINT, SIGTERM, SIGHUP] as $signal) {
+            pcntl_signal($signal, static fn () => throw new ImportRefused('比对中断了'));
+        }
     }
 
     private function help(): never

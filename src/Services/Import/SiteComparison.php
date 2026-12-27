@@ -15,8 +15,6 @@ use function array_diff_key;
 use function array_filter;
 use function array_flip;
 use function array_keys;
-use function base64_decode;
-use function base64_encode;
 use function bcadd;
 use function count;
 use function date;
@@ -25,9 +23,7 @@ use function is_string;
 use function preg_match;
 use function sprintf;
 use function str_contains;
-use function strlen;
 use function strtotime;
-use function substr;
 use function usort;
 
 /**
@@ -42,6 +38,8 @@ final class SiteComparison
         SiteAnswers::SURFBOARD => ' Surfboard 订阅',
         SiteAnswers::QUANTUMULT_X => ' Quantumult X 订阅',
     ];
+    // It asks for the subscription of every user, more often than one address may, and nobody has to hear of it.
+    private const OFF_MEANWHILE = ['enable_rate_limit', 'subscribe_log'];
     // Of these only Clash has all.
     private const TRANSPORTS_IN_LINES = ['', 'tcp', 'ws'];
 
@@ -66,13 +64,6 @@ final class SiteComparison
      * @var array<int, OldUser> by id
      */
     private readonly array $users;
-
-    /**
-     * What the new site tells a Shadowsocks 2022 node about its users.
-     *
-     * @var array<string, array<int, string>> key of the node => user id => credential
-     */
-    private array $credentials = [];
 
     private function __construct(
         private readonly OldSite $site,
@@ -104,10 +95,30 @@ final class SiteComparison
      */
     public static function run(OldSite $site, SiteAnswers $old, SiteAnswers $new, int $now): Comparison
     {
-        if (Config::obtain('enable_rate_limit') || Config::obtain('subscribe_log')) {
-            throw new ImportRefused('比对时每个用户的订阅都会问一次。请先在后台关掉「站点设置」里的请求限制和「其他设置」里的订阅日志，比完再打开');
+        $before = [];
+
+        foreach (self::OFF_MEANWHILE as $item) {
+            $before[$item] = (string) (int) Config::obtain($item);
         }
 
+        try {
+            foreach (self::OFF_MEANWHILE as $item) {
+                Config::set($item, '0');
+            }
+
+            return self::compare($site, $old, $new, $now);
+        } finally {
+            foreach ($before as $item => $value) {
+                Config::set($item, $value);
+            }
+        }
+    }
+
+    /**
+     * @throws ImportRefused
+     */
+    private static function compare(OldSite $site, SiteAnswers $old, SiteAnswers $new, int $now): Comparison
+    {
         // Both may be behind one web server that goes by the Host, and that is the same for both here.
         if (! $new->isNew()) {
             throw new ImportRefused('新站地址上回答节点后端的不是新站。请换一个能直接连到新站的地址，比如 http://127.0.0.1:端口');
@@ -171,8 +182,6 @@ final class SiteComparison
      */
     private function compareUsers(OldNode $node, string $whose, array $before, array $after): void
     {
-        $is_ss2022 = ProxyFacts::isSs2022(['cipher' => $node->custom_config['method'] ?? '']);
-
         foreach (array_keys($before + $after) as $id) {
             $user = '用户 ' . $id . '（' . (isset($this->users[$id]) ? $this->users[$id]->email : '旧库里没有') . '）';
 
@@ -187,12 +196,6 @@ final class SiteComparison
                     $this->result->differences[] = $whose . '：新站给了' . $user . '，旧站没给';
                 }
             } else {
-                if ($is_ss2022) {
-                    $this->credentials[$node->key()][$id] = (string) $after[$id]['凭据'];
-                    unset($before[$id]['凭据'], $after[$id]['凭据']);
-                    $this->result->expect('Shadowsocks 2022 的用户密钥（节点）');
-                }
-
                 $this->result->compare('节点上的用户', $whose . '的' . $user, $before[$id], $after[$id]);
             }
         }
@@ -294,19 +297,6 @@ final class SiteComparison
     {
         $old = ProxyFacts::of($before);
         $new = ProxyFacts::of($after);
-
-        if ($node !== null && ProxyFacts::isSs2022($before) && ProxyFacts::isSs2022($after)) {
-            $this->result->expect('Shadowsocks 2022 的用户密钥（订阅）');
-            $landing = $node->protocol . ':' . ($node->parent_id ?? $node->id);
-            $credential = $this->credentials[$landing][$user->id] ?? null;
-            $key = (string) $new['凭据'];
-
-            if ($credential !== null && $key !== base64_encode(substr($credential, 0, strlen((string) base64_decode($key, true))))) {
-                $this->result->differences[] = $whose . '：新站给客户端的用户密钥，和它给节点的不是一把';
-            }
-
-            unset($old['凭据'], $new['凭据']);
-        }
 
         if (preg_match('/^(\d+)-(\d+)$/', $node->port ?? '', $range) === 1 && $old['端口'] !== $new['端口']
             && $old['端口'] >= (int) $range[1] && $old['端口'] <= (int) $range[2] && $new['端口'] === (int) $range[1]

@@ -10,6 +10,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
 use stdClass;
 use function array_diff_key;
+use function hash;
 use function is_array;
 use function json_decode;
 use function json_encode;
@@ -28,11 +29,17 @@ final class XboardNodes
     {
         $tables = [];
         $codes = [];
+        $machine_tokens = $db->table('v2_server_machine')->where('is_active', true)->pluck('token', 'id');
 
         foreach ($db->table('v2_server')->orderBy('id')->get() as $server) {
             $protocol = self::PROTOCOLS[$server->type] ?? $server->type;
             $code = (string) $server->code;
             $row = self::row($server);
+            $token = (bool) $server->enabled ? $machine_tokens->get((int) $server->machine_id) : null;
+
+            if ($token !== null) {
+                $row->own_key = ['deployment' => 'xboard/machine-' . $server->machine_id, 'verifier' => hash('sha256', $token)];
+            }
 
             // Asked for a number, Xboard looks for a node with that code first, and back ends need not say the protocol.
             if ($code !== '') {

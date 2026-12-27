@@ -7,6 +7,7 @@ namespace App\Services\Import;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use stdClass;
+use function array_diff_key;
 use function array_intersect_key;
 use function array_map;
 use function array_values;
@@ -16,6 +17,7 @@ use function in_array;
 use function intdiv;
 use function min;
 use function mktime;
+use function str_starts_with;
 use function strtolower;
 use function strtotime;
 use function trim;
@@ -36,7 +38,8 @@ final class V2board extends V2boardFamily
         'reset_price',
     ];
     private const SUBSCRIBE_PATH = '/api/v1/client/subscribe';
-    private const OTHER_TEMPLATES = ['stash.yaml' => 'Stash', 'sing-box.json' => 'sing-box', 'sing-box.old.json' => '旧版 sing-box'];
+    private const SING_BOX = 'sing-box.json';
+    private const OTHER_TEMPLATES = [self::SING_BOX => 'sing-box', 'sing-box.old.json' => '旧版 sing-box'];
     // The show_subscribe_method that put something else than the token of the user in the link.
     private const PASSING_LINKS = [1, 2];
 
@@ -67,11 +70,20 @@ final class V2board extends V2boardFamily
 
     public function templates(): OldTemplates
     {
+        $sing_box = SingBoxTemplate::read($this->templates[self::SING_BOX] ?? '', static fn (array $group): array => match (true) {
+            $group['type'] === 'selector' && ($group['tag'] === '节点选择' || str_starts_with($group['tag'], '#')),
+            $group['type'] === 'urltest' && $group['tag'] === '自动选择' => ['{nodes}'],
+            default => [],
+        });
+        $others = array_intersect_key(self::OTHER_TEMPLATES, $this->templates);
+
         return new OldTemplates(
             $this->templates['clash.yaml'] ?? null,
             $this->templates['surge.conf'] ?? null,
             $this->templates['surfboard.conf'] ?? null,
-            array_values(array_intersect_key(self::OTHER_TEMPLATES, $this->templates))
+            $this->templates['stash.yaml'] ?? null,
+            $sing_box,
+            array_values($sing_box === null ? $others : array_diff_key($others, [self::SING_BOX => 0]))
         );
     }
 
@@ -124,6 +136,12 @@ final class V2board extends V2boardFamily
             self::DATE_OF_EXPIRY => self::nextOfDate($expires_at, $this->now),
             default => null,
         };
+    }
+
+    protected function rewarded(): array
+    {
+        // Only the fork goes on with an order that a later one has replaced.
+        return $this->db->getSchemaBuilder()->hasTable('v2_giftcard') ? [self::OPENED, self::REPLACED] : [self::OPENED];
     }
 
     protected function otherGiftCards(): int

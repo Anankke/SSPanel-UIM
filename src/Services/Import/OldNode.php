@@ -18,6 +18,7 @@ final readonly class OldNode
      * @param string $port what clients are told, a range when each gets another one of it
      * @param list<string> $also_asked_as protocol:number like key(), without the protocol where the back end need not say it
      * @param int $traffic_limit in bytes, 0 for none: once it is used up, users are not given the node
+     * @param array{deployment: string, verifier: string}|null $own_key as in node_credential, when its back end does not show the key of the site
      */
     public function __construct(
         public string $protocol,
@@ -35,6 +36,7 @@ final readonly class OldNode
         public array $also_asked_as = [],
         public int $traffic_limit = 0,
         public int $traffic_used = 0,
+        public ?array $own_key = null,
     ) {
     }
 

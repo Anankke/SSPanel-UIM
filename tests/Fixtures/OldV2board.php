@@ -17,14 +17,14 @@ use function preg_match;
 final class OldV2board
 {
     private const TABLES = [
-        'v2_user' => ['id', 'email', 'password', 'password_algo', 'uuid', 'token', 'balance', 'commission_balance', 'u', 'd', 'transfer_enable',
+        'v2_user' => ['id', 'email', 'password', 'password_algo', 'password_salt', 'uuid', 'token', 'balance', 'commission_balance', 'u', 'd', 'transfer_enable',
             'plan_id', 'group_id', 'expired_at', 'speed_limit', 'banned', 'is_admin', 'is_staff', 'invite_user_id', 'telegram_id', 'remarks',
             'created_at', 'last_login_at', 't', 'discount', 'commission_rate', 'remind_expire'],
         'v2_plan' => ['id', 'group_id', 'transfer_enable', 'name', 'speed_limit', 'show', 'renew', 'content', 'month_price', 'quarter_price',
             'half_year_price', 'year_price', 'two_year_price', 'three_year_price', 'onetime_price', 'reset_price', 'reset_traffic_method', 'capacity_limit', 'sort', 'created_at'],
-        'v2_order' => ['id', 'user_id', 'plan_id', 'coupon_id', 'payment_id', 'period', 'trade_no', 'total_amount', 'balance_amount', 'surplus_amount', 'refund_amount', 'status', 'invite_user_id', 'commission_status', 'commission_balance',
+        'v2_order' => ['id', 'type', 'user_id', 'plan_id', 'coupon_id', 'payment_id', 'period', 'trade_no', 'total_amount', 'balance_amount', 'surplus_amount', 'refund_amount', 'status', 'invite_user_id', 'commission_status', 'commission_balance',
             'paid_at', 'created_at', 'updated_at'],
-        'v2_payment' => ['id', 'name'],
+        'v2_payment' => ['id', 'name', 'payment', 'config', 'enable', 'sort'],
         'v2_coupon' => ['id', 'code', 'type', 'value', 'show', 'limit_use', 'limit_use_with_user', 'limit_plan_ids', 'limit_period',
             'started_at', 'ended_at', 'created_at'],
         'v2_invite_code' => ['id', 'user_id', 'code', 'status', 'pv'],

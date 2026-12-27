@@ -8,7 +8,6 @@ use App\Models\Product;
 use App\Models\UserCoupon;
 use App\Services\Purchase\Content;
 use App\Services\Purchase\Period;
-use App\Services\Purchase\Refused;
 use function array_key_first;
 use function array_map;
 use function array_slice;
@@ -45,8 +44,6 @@ final class Shop
 
     /**
      * @param list<OldPlan> $plans in the order the old site lists them
-     *
-     * @throws ImportRefused
      */
     public function __construct(array $plans, private readonly Access $access)
     {
@@ -153,39 +150,32 @@ final class Shop
 
     /**
      * @param list<Period> $periods
-     *
-     * @throws ImportRefused
      */
     private function sell(OldPlan $plan, int $id, string $name, array $periods, int $reset_days): Product
     {
         $access = $this->access->ofGroup($plan->group_id);
         $first = array_key_first($periods) === null ? new Period(30, '0.00') : $periods[0];
 
-        try {
-            $content = Content::of('tabp', [
-                'time' => $first->days,
-                'class' => $access['class'],
-                'class_time' => $first->days,
-                'bandwidth' => $plan->traffic_gb,
-                'node_group' => $access['group'] === 0 ? null : $access['group'],
-                'speed_limit' => $plan->speed_limit,
-                'ip_limit' => $plan->device_limit,
-                'reset_days' => $reset_days,
-                'reset_price' => $plan->reset_price,
-                'periods' => implode("\n", array_map(
-                    static fn (Period $period): string => $period->days . ' ' . $period->price,
-                    array_slice($periods, 1)
-                )),
-                'auto_renew' => (int) $plan->is_renewable,
-                'description' => $plan->description,
-            ])->toJson('tabp');
-        } catch (Refused) {
-            throw new ImportRefused('套餐「' . $plan->name . '」（' . $plan->id . '）没有流量，新站卖不了，请先在旧站改好');
-        }
+        // Content::of() refuses a plan without traffic, but the old site may sell one.
+        $content = Content::read(json_encode([
+            'time' => $first->days,
+            'class' => $access['class'],
+            'class_time' => $first->days,
+            'bandwidth' => $plan->traffic_gb,
+            'node_group' => $access['group'] === 0 ? null : $access['group'],
+            'speed_limit' => $plan->speed_limit,
+            'ip_limit' => $plan->device_limit,
+            'reset_days' => $reset_days,
+            'reset_price' => $plan->reset_price,
+            'periods' => array_slice($periods, 1),
+            'auto_renew' => (int) $plan->is_renewable,
+            'description' => $plan->description,
+        ], JSON_THROW_ON_ERROR))->toJson('tabp');
 
         $this->place += 1;
+        $place = $this->place;
 
-        return Product::query()->create([
+        return Rows::numbered(Product::class, static fn (): Product => Product::query()->create([
             'id' => $id,
             'type' => 'tabp',
             'name' => $name,
@@ -200,7 +190,7 @@ final class Shop
             'update_time' => $plan->created_at,
             'sale_count' => 0,
             'stock' => $plan->stock,
-            'display_order' => $this->place,
-        ]);
+            'display_order' => $place,
+        ]));
     }
 }

@@ -8,12 +8,9 @@ use App\Services\DB;
 use App\Services\Import\Access;
 use App\Services\Import\Nodes;
 use App\Services\Import\OldNode;
+use App\Services\Node\NodeCredential;
 
 beforeEach(function () {
-    if (DB::connection()->getDriverName() === 'sqlsrv') {
-        $this->markTestSkipped('It does not take numbers from the old site.');
-    }
-
     DB::connection()->beginTransaction();
     importTestSettings();
     Node::query()->delete();
@@ -90,6 +87,14 @@ it('remembers what else back ends call a node', function () {
     );
 
     expect(Config::obtain('uniproxy_node_ids'))->toEqual(['vmess:1' => 5, ':1' => 5]);
+});
+
+it('issues the key of a machine for each node that it runs', function () {
+    $key = ['deployment' => 'xboard/machine-3', 'verifier' => hash('sha256', 'three')];
+    ($this->add)(($this->node)('vmess', 5, ['own_key' => $key]), ($this->node)('trojan', 6, ['own_key' => $key]), ($this->node)('trojan', 7));
+
+    expect(array_map(static fn (array $row): array => [$row['node_id'], $row['deployment']], NodeCredential::list(null, null, null, 'node', false)))
+        ->toBe([[5, 'xboard/machine-3'], [6, 'xboard/machine-3']]);
 });
 
 it('keeps the limit of a node and what is used of it', function () {

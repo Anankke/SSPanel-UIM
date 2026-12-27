@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use App\Services\AppProfile;
+use function array_filter;
+use function array_keys;
 use function copy;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
+use function implode;
 use function is_file;
 use function is_link;
+use function is_string;
 use function is_writable;
 use function readlink;
 use const BASE_PATH;
@@ -30,12 +34,25 @@ final readonly class Templates
     public function add(OldTemplates $old): array
     {
         $notes = [];
+        $statements = [];
 
-        if ($old->clash !== null) {
-            $clash = ClashTemplate::toPhp($old->clash);
-            $notes[] = $clash === null
-                ? '没有带过来：旧站自己的 Clash 模板，它不是能读的 YAML，或者里面没有 proxy-groups'
-                : $this->put('Clash', 'appprofile.php', (new AppProfile($this->root))->withClash($clash));
+        foreach (['Clash' => $old->clash, 'Stash' => $old->stash] as $client => $yaml) {
+            $statements[$client] = $yaml === null ? null : ClashTemplate::toPhp($client, $yaml);
+
+            if ($yaml !== null && $statements[$client] === null) {
+                $notes[] = '没有带过来：旧站自己的 ' . $client . ' 模板，它不是能读的 YAML，或者里面没有 proxy-groups';
+            }
+        }
+
+        $statements['sing-box'] = $old->sing_box === null ? null : SingBoxTemplate::toPhp($old->sing_box);
+        $statements = array_filter($statements, is_string(...));
+
+        if ($statements !== []) {
+            $notes[] = $this->put(
+                implode('、', array_keys($statements)),
+                'appprofile.php',
+                (new AppProfile($this->root))->with(implode('', $statements))
+            );
         }
 
         if ($old->surge !== null) {

@@ -6,6 +6,7 @@ namespace Tests\Fixtures;
 
 use App\Services\Import\OldSite;
 use App\Services\Import\OldTemplates;
+use App\Services\Import\OldTrial;
 
 /**
  * An old site that has what a test puts in it.
@@ -26,6 +27,7 @@ final class OldShop implements OldSite
     public array $obstacles = [];
     public array $settings = [];
     public array $leftBehind = [];
+    public ?OldTrial $trial = null;
 
     public function users(): iterable
     {
@@ -110,6 +112,16 @@ final class OldShop implements OldSite
     public function serverToken(): string
     {
         return 'token';
+    }
+
+    public function trial(): ?OldTrial
+    {
+        return $this->trial;
+    }
+
+    public function addresses(): array
+    {
+        return [];
     }
 
     public function lostNodes(): array

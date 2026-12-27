@@ -35,19 +35,26 @@ final class Contents
     }
 
     /**
+     * They link to each other by their numbers.
+     *
      * @param list<OldText> $articles in their order
      */
     public static function addArticles(array $articles): void
     {
+        $rows = [];
+
         foreach ($articles as $index => $article) {
-            Docs::query()->create([
+            $rows[] = [
+                'id' => $article->id,
                 'status' => (int) $article->is_shown,
                 'sort' => min($index, self::LAST_SORT),
                 'date' => date('Y-m-d H:i:s', $article->at),
                 'title' => $article->title,
                 'content' => $article->html,
-            ]);
+            ];
         }
+
+        Rows::add(Docs::class, $rows);
     }
 
     /**

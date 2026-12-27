@@ -6,6 +6,7 @@ use App\Controllers\Admin\NodeController;
 use App\Models\Config;
 use App\Models\Link;
 use App\Models\Node;
+use App\Models\SubscribeLog;
 use App\Models\User;
 use App\Services\DB;
 use App\Services\Import\Access;
@@ -157,10 +158,6 @@ dataset('Xboard nodes', [
 ]);
 
 beforeEach(function () {
-    if (DB::connection()->getDriverName() === 'sqlsrv') {
-        $this->markTestSkipped('It does not take numbers from the old site.');
-    }
-
     DB::connection()->beginTransaction();
     importTestSettings();
 
@@ -389,15 +386,23 @@ describe('with nodes of several protocols', function () {
         expect(fn () => SiteComparison::run($this->panel, $old, $old, time()))->toThrow(ImportRefused::class, '不是新站');
     });
 
-    it('stops while the new site limits requests', function () {
+    it('has no limit of requests and no log meanwhile, and leaves both as they were', function (bool $stops) {
         ($this->move)();
         Config::set('enable_rate_limit', '1');
+        Config::set('subscribe_log', '1');
+        Config::set('rate_limit_sub_ip', '1');
+        $old = new SiteAnswers('旧站', $this->panel->http(), OldPanel::TOKEN);
 
-        expect($this->compare)->toThrow(ImportRefused::class, '里的请求限制');
-    });
+        $stops
+            ? expect(fn () => SiteComparison::run($this->panel, $old, $old, time()))->toThrow(ImportRefused::class)
+            : expect(($this->compare)()->differences)->toBe([]);
+
+        expect([Config::obtain('enable_rate_limit'), Config::obtain('subscribe_log')])->toBe([true, true])
+            ->and(SubscribeLog::query()->count())->toBe(0);
+    })->with([false, true]);
 });
 
-it('lists the user keys of Shadowsocks 2022 apart, as long as node and client get the same', function () {
+it('keeps the user keys of Shadowsocks 2022', function () {
     $cipher = '2022-blake3-aes-128-gcm';
     $this->panel->addNode('shadowsocks', ['cipher' => $cipher, 'created_at' => 1650259203], ['cipher' => $cipher, 'server_key' => 'OWVjNGNlNDcwMTg4MWU3Mw=='], [
         'type' => 'ss', 'cipher' => $cipher, 'password' => 'OWVjNGNlNDcwMTg4MWU3Mw==:{uuid16}',
@@ -408,18 +413,16 @@ it('lists the user keys of Shadowsocks 2022 apart, as long as node and client ge
 
     expect($result->differences)->toBe([])
         ->and($result->expected)->toBe([
-            'Shadowsocks 2022 的用户密钥（节点）' => 1,
-            'Shadowsocks 2022 的用户密钥（订阅）' => 1,
             '新站的 Surge 订阅多给了旧站写不出的节点' => 1,
             '新站的 Surfboard 订阅多给了旧站写不出的节点' => 1,
             '新站的 Quantumult X 订阅多给了旧站写不出的节点' => 1,
         ]);
 
     $this->tamper = static fn (ResponseInterface $response): ResponseInterface => $response->withBody(
-        Utils::streamFor(preg_replace('/"uuid":"\w{4}/', '"uuid":"0000', (string) $response->getBody()))
+        Utils::streamFor(preg_replace('/"uuid":"\w{4}/', '"uuid":"ffff', (string) $response->getBody()))
     );
 
-    expect(($this->compare)()->differences)->toBe(['用户 11（old11@example.com）的订阅里的节点 shadowsocks 1：新站给客户端的用户密钥，和它给节点的不是一把']);
+    expect(($this->compare)()->differences)->toHaveCount(1)->sequence(static fn ($difference) => $difference->toContain('old11@example.com', '凭据'));
 });
 
 it('keeps the subscription path of the old site', function (string $path) {

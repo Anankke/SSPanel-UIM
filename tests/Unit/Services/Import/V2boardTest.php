@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 use App\Services\Import\ImportRefused;
 use App\Services\Import\OldDatabase;
+use App\Services\Import\OldOpening;
 use App\Services\Import\OldTemplates;
 use App\Services\Import\V2board;
 use App\Services\Purchase\Period;
+use App\Utils\Hash;
 use Illuminate\Filesystem\Filesystem;
 use Tests\Fixtures\OldV2board;
 
@@ -14,7 +16,7 @@ const OLD_NOW = '2026-12-25 12:00:00';
 
 function oldSite(OldV2board $old, array $config = []): V2board
 {
-    return new V2board($old->db, $config, (int) strtotime(OLD_NOW));
+    return new V2board($old->db, $config + ['email_host' => 'smtp.example.com'], (int) strtotime(OLD_NOW));
 }
 
 function oldAccount(array $set = []): array
@@ -29,15 +31,29 @@ beforeEach(function () {
 
 it('reads accounts with their money in yuan', function () {
     $this->old->add('v2_user', oldAccount(['balance' => 1050, 'commission_balance' => 5, 'telegram_id' => 9007199254740993]),
-        oldAccount(['password_algo' => 'md5', 'banned' => 1]));
+        oldAccount(['banned' => 1]));
     $this->old->add('v2_order', ['user_id' => 1, 'status' => 0, 'balance_amount' => 200], ['user_id' => 1, 'status' => 2, 'balance_amount' => 900]);
     [$first, $second] = iterator_to_array(oldSite($this->old)->users(), false);
 
     expect([$first->email, $first->uuid, $first->password_hash, $first->balance, $first->commission, $first->telegram_id])
         ->toBe(['a@example.com', 'abc', '$2y$10$hash', '12.50', '0.05', '9007199254740993'])
         ->and([$first->expires_at, $first->next_reset_at, $first->renews])->toBe([null, null, false])
-        ->and([$second->password_hash, $second->is_banned])->toBe([null, true]);
+        ->and($second->is_banned)->toBeTrue();
 });
+
+it('lets users sign in with the password that they have there', function (?string $algorithm, ?string $salt, string $hash) {
+    $this->old->add('v2_user', oldAccount(['password' => $hash, 'password_algo' => $algorithm, 'password_salt' => $salt]));
+    [$user] = iterator_to_array(oldSite($this->old)->users(), false);
+
+    expect(Hash::checkPassword($user->password_hash, 'correct horse'))->toBeTrue()
+        ->and(Hash::checkPassword($user->password_hash, 'wrong horse'))->toBeFalse();
+})->with([
+    [null, null, password_hash('correct horse', PASSWORD_BCRYPT, ['cost' => 4])],
+    ['md5', null, md5('correct horse')],
+    ['sha256', null, hash('sha256', 'correct horse')],
+    ['md5salt', 'a:b', md5('correct horsea:b')],
+    ['sha256salt', 'a:b', hash('sha256', 'correct horsea:b')],
+]);
 
 it('knows when the traffic of a user starts over next', function (?int $method, ?int $default, string $expires, ?string $next) {
     $this->old->add('v2_plan', ['reset_traffic_method' => $method]);
@@ -104,13 +120,51 @@ it('reads paid orders only', function () {
         ->toBe([['a', 'plan', 90, '5.00', '3.00', 'Alipay', 7], ['b', 'plan', 0, '2.00', '0.00', '', 9], ['e', 'reset', 0, '0.00', '0.00', '', 0], ['f', 'topup', 0, '0.00', '0.00', '', 0]]);
 });
 
-it('waits until paid orders have been opened', function () {
-    expect(oldSite($this->old)->obstacles())->toBe([]);
+it('reads what is still to be done for paid orders', function () {
+    $this->old->add('v2_plan', ['id' => 4]);
+    $this->old->add('v2_order',
+        ['status' => 1, 'type' => 3, 'plan_id' => 4, 'period' => 'month_price', 'trade_no' => 'a', 'surplus_amount' => 1500, 'refund_amount' => 500],
+        ['status' => 1, 'type' => 2, 'plan_id' => 4, 'period' => 'month_price', 'trade_no' => 'b'],
+        ['status' => 1, 'type' => 2, 'plan_id' => 4, 'period' => 'onetime_price', 'trade_no' => 'c'],
+        ['status' => 1, 'type' => 9, 'plan_id' => 0, 'period' => 'deposit', 'trade_no' => 'd', 'total_amount' => 10000],
+        ['status' => 3, 'type' => 3, 'plan_id' => 4, 'period' => 'month_price', 'trade_no' => 'e', 'refund_amount' => 500]);
+    $site = oldSite($this->old, ['deposit_bounus' => ['50:5', '100:12.5', '200:50']]);
 
-    $this->old->add('v2_order', ['status' => 1]);
+    expect(array_map(static fn ($order): ?OldOpening => $order->opening, iterator_to_array($site->orders(), false)))
+        ->toEqual([new OldOpening('5.00'), new OldOpening(), new OldOpening('0.00'), new OldOpening(bonus: '12.50'), null])
+        ->and($site->obstacles())->toBe([]);
 
-    expect(oldSite($this->old)->obstacles())->toHaveCount(1);
+    $this->old->add('v2_order', ['status' => 1, 'plan_id' => 9, 'period' => 'month_price', 'trade_no' => 'lost']);
+
+    expect($site->obstacles())->toHaveCount(1)->and($site->obstacles()[0])->toContain('lost');
 });
+
+it('gives inviters what the old site had not paid yet', function (array $config, array $purses, int $left) {
+    $this->old->add('v2_user', oldAccount(['balance' => 1, 'commission_balance' => 10]), oldAccount(['invite_user_id' => 1]), oldAccount(['invite_user_id' => 2]),
+        oldAccount(['invite_user_id' => 3]));
+    $order = ['user_id' => 4, 'invite_user_id' => 3, 'commission_balance' => 333, 'total_amount' => 3330, 'commission_status' => 0];
+    $this->old->add('v2_order', $order + ['status' => 3, 'trade_no' => 'waits'], $order + ['status' => 1, 'trade_no' => 'opens'],
+        ['commission_status' => 1, 'status' => 3, 'trade_no' => 'due', 'invite_user_id' => 9] + $order, ['commission_status' => 1, 'commission_balance' => 100, 'status' => 3, 'trade_no' => 'due'] + $order,
+        $order + ['status' => 2, 'trade_no' => 'cancelled'], $order + ['status' => 4, 'trade_no' => 'replaced'],
+        ['commission_status' => 2] + $order + ['status' => 3, 'trade_no' => 'paid'], ['commission_status' => 3] + $order + ['status' => 3, 'trade_no' => 'refused']);
+    $site = oldSite($this->old, $config);
+
+    expect(array_map(static fn ($user): array => [$user->balance, $user->commission], iterator_to_array($site->users(), false)))->toBe($purses)
+        ->and(count(iterator_to_array($site->commissions(), false)))->toBe(count(array_unique(array_map(serialize(...), iterator_to_array($site->commissions(), false)))))
+        ->and(array_sum($site->leftBehind()))->toBe($left);
+})->with([
+    'to one level' => [[], [['0.01', '0.10'], ['0.00', '0.00'], ['0.00', '7.66'], ['0.00', '0.00']], 0],
+    'into the balance' => [['withdraw_close_enable' => 1], [['0.11', '0.00'], ['0.00', '0.00'], ['7.66', '0.00'], ['0.00', '0.00']], 0],
+    'to three levels, rounded each time' => [
+        ['commission_distribution_enable' => 1, 'commission_distribution_l1' => 50, 'commission_distribution_l2' => '30', 'commission_distribution_l3' => 10],
+        [['0.01', '0.86'], ['0.00', '2.30'], ['0.00', '3.84'], ['0.00', '0.00']], 0,
+    ],
+    'past a level that gets nothing' => [
+        ['commission_distribution_enable' => 1, 'commission_distribution_l2' => 100],
+        [['0.01', '0.10'], ['0.00', '0.00'], ['0.00', '7.66'], ['0.00', '0.00']], 0,
+    ],
+    'only those that somebody has confirmed' => [['commission_auto_check_enable' => 0], [['0.01', '0.10'], ['0.00', '0.00'], ['0.00', '1.00'], ['0.00', '0.00']], 2],
+]);
 
 it('reads coupons and says what cannot be kept', function () {
     $now = (int) strtotime(OLD_NOW);
@@ -145,12 +199,13 @@ it('reads tickets and tells who has to answer', function () {
 
 it('counts what stays behind', function () {
     $this->old->add('v2_payment', ['name' => 'Stripe']);
-    $this->old->add('v2_knowledge', ['category' => 'c', 'title' => 't', 'body' => '{{siteName}} {{subscribeUrl}}'], ['category' => 'c', 'title' => 't', 'body' => '<a onclick="copy(1)">x</a>']);
+    $this->old->add('v2_knowledge', ['category' => 'c', 'title' => 't', 'body' => '{{siteName}} {{subscribeUrl}}'], ['category' => 'c', 'title' => 't', 'body' => '<a onclick="copy(\'x\')">x</a><a onclick = "window.jump(1)">y</a>'],
+        ['category' => 'c', 'title' => 't', 'body' => '<a onclick="copy(1)">x</a><a onclick=" buy(1)">y</a>']);
     $reward = ['status' => 3, 'trade_no' => 'x', 'invite_user_id' => 1, 'commission_balance' => 5];
     $this->old->add('v2_order', $reward + ['commission_status' => 0], $reward + ['commission_status' => 1], $reward + ['commission_status' => 2]);
-    $site = oldSite($this->old);
+    $site = oldSite($this->old, ['commission_auto_check_enable' => 0]);
 
-    expect(array_values($site->leftBehind()))->toBe([1, 2, 1])
+    expect(array_values($site->leftBehind()))->toBe([1, 1, 1])
         ->and($site->articles()[0]->html)->toBe('<p>{{siteName}} {{subscribeUrl}}</p>')
         ->and($site->articles()[0]->title)->toBe('【c】t');
 });
@@ -171,9 +226,48 @@ it('reads what only the fork has', function () {
         ->and(array_values($site->leftBehind()))->toBe([2]);
 });
 
-it('warns about links and trials that do not come along', function () {
+it('warns about what does not come along', function () {
     expect(oldSite($this->old)->warnings())->toBe([])
-        ->and(oldSite($this->old, ['show_subscribe_method' => '2', 'try_out_plan_id' => 3])->warnings())->toHaveCount(2);
+        ->and(oldSite($this->old, ['show_subscribe_method' => '2', 'recaptcha_enable' => 1, 'email_host' => null])->warnings())->toHaveCount(3);
+});
+
+it('lets the same addresses sign up', function (mixed $suffixes, string $list) {
+    $config = ['email_whitelist_enable' => '1', 'email_whitelist_suffix' => $suffixes];
+
+    expect(oldSite($this->old, $config)->settings())->toMatchArray(['mail_filter' => '1', 'mail_filter_list' => $list])
+        ->and(oldSite($this->old, ['email_whitelist_enable' => 0] + $config)->settings())->not->toHaveKey('mail_filter')
+        ->and(oldSite($this->old, ['email_gmail_limit_enable' => 1])->warnings())->toHaveCount(1);
+})->with([
+    [['QQ.com', ' example.com ', null], '["qq.com","example.com"]'],
+    ['["qq.com"]', '["qq.com"]'],
+    ['qq.com,163.com', '["qq.com","163.com"]'],
+    [null, '["gmail.com","qq.com","163.com","yahoo.com","sina.com","126.com","outlook.com","yeah.net","foxmail.com"]'],
+]);
+
+it('sends mail through the same server', function (string $port, ?string $encryption, string $ssl) {
+    $site = oldSite($this->old, ['app_name' => 'Fast', 'email_port' => $port, 'email_encryption' => $encryption, 'email_username' => 'me@example.com', 'email_password' => 'secret']);
+
+    expect($site->settings())->toMatchArray(['email_driver' => 'smtp', 'smtp_host' => 'smtp.example.com', 'smtp_port' => $port, 'smtp_username' => 'me@example.com',
+        'smtp_password' => 'secret', 'smtp_sender' => 'me@example.com', 'smtp_name' => 'Fast', 'smtp_ssl' => $ssl]);
+})->with([['465', 'ssl', '1'], ['465', 'tls', '1'], ['587', 'tls', '1'], ['2525', 'tls', '0'], ['25', null, '0']]);
+
+it('takes over one payment method for each gateway here, the ones in use first', function () {
+    $epay = ['url' => 'https://pay.example.com/', 'pid' => 1000, 'key' => 'k'];
+    $this->old->add('v2_payment',
+        ['payment' => 'EPay', 'enable' => 0, 'sort' => 1, 'config' => json_encode(['pid' => 7] + $epay)],
+        ['payment' => 'EPay', 'enable' => 1, 'sort' => 2, 'config' => json_encode($epay + ['type' => 'wxpay'])],
+        ['payment' => 'EPayQrcode', 'enable' => 1, 'sort' => 3, 'config' => json_encode($epay + ['type' => 'alipay'])],
+        ['payment' => 'StripeAlipay', 'enable' => 1, 'sort' => 4, 'config' => json_encode(['currency' => 'usd', 'stripe_sk_live' => 'sk', 'stripe_webhook_key' => 'old'])],
+        ['payment' => 'AlipayF2F', 'enable' => 1, 'sort' => 5, 'config' => json_encode(['app_id' => '', 'private_key' => 'p', 'public_key' => 'q'])],
+        ['payment' => 'Coinbase', 'enable' => 1, 'sort' => 6, 'config' => '{}']);
+    $site = oldSite($this->old);
+
+    expect($site->settings())->toMatchArray(['epay_url' => 'https://pay.example.com', 'epay_pid' => '1000', 'epay_key' => 'k', 'epay_sign_type' => 'md5',
+        'epay_alipay' => '1', 'epay_wechat' => '1', 'epay_qq' => '0', 'epay_usdt' => '0', 'stripe_api_key' => 'sk', 'stripe_currency' => 'USD'])
+        ->not->toHaveKeys(['f2f_pay_app_id'])->not->toHaveKeys(['payment_gateway'])->not->toHaveKeys(['stripe_endpoint_secret'])
+        ->and(array_values($site->leftBehind()))->toBe([3])
+        ->and($site->warnings())->toHaveCount(1)
+        ->and($site->warnings()[0])->toContain('易支付、Stripe', '还没有启用', 'Set Webhook');
 });
 
 it('keeps the commission apart if users could withdraw it', function (array $config, array $purses, array $settings, int $warnings) {
@@ -216,6 +310,15 @@ it('has our settings do what the old site did', function (array $config, array $
     'with levels of inviters' => [['commission_distribution_enable' => 1, 'commission_distribution_l1' => 50], ['invite_reward_rate' => '0.05']],
 ]);
 
+it('knows where back ends and clients go', function (array $config, array $addresses) {
+    expect(oldSite($this->old, $config)->addresses())->toBe($addresses);
+})->with([
+    [[], []],
+    [['app_url' => 'http://Panel.example.com:8443/'], ['webAPIUrl' => 'https://panel.example.com:8443', 'subUrl' => 'https://panel.example.com:8443']],
+    [['app_url' => 'https://a.example.com', 'subscribe_url' => 'https://s1.example.com,https://s2.example.com'],
+        ['webAPIUrl' => 'https://a.example.com', 'subUrl' => 'https://s1.example.com']],
+]);
+
 it('turns the Markdown of articles into HTML and leaves the variables in it', function () {
     $this->old->add('v2_knowledge', ['category' => 'c', 'title' => 't', 'body' => "# 下载\n\n1. 导入 {{subscribeUrl}}\n\n<!--access start-->\n[一键](clash://install-config?url={{urlEncodeSubscribeUrl}})\n<!--access end-->"],
         ['category' => 'c', 'title' => 't', 'body' => '<p>欢迎 <b>{{siteName}}</b></p>']);
@@ -253,13 +356,22 @@ it('finds the templates that the site has of its own', function () {
         'resources/rules/custom.clash.yaml' => 'proxy-groups: []',
         'resources/rules/default.surge.conf' => '[Proxy]',
         'custom.surfboard.conf' => '[General]',
-        'custom.sing-box.json' => '{}',
+        'resources/rules/custom.stash.yaml' => 'proxy-groups: [stash]',
+        'custom.sing-box.json' => '{"experimental":{},"outbounds":[{"type":"direct","tag":"DIRECT"},{"type":"selector","tag":"节点选择","outbounds":["自动选择"]},'
+            . '{"type":"urltest","tag":"自动选择","outbounds":[]},{"type":"selector","tag":"#流媒体","outbounds":[]},{"type":"selector","tag":"国内","outbounds":["DIRECT"]}]}',
+        'custom.sing-box.old.json' => '{}',
     ] as $name => $content) {
         file_put_contents($directory . '/' . $name, $content);
     }
 
     try {
-        expect(OldDatabase::open($directory)->templates())->toEqual(new OldTemplates('proxy-groups: []', null, '[General]', ['sing-box']));
+        expect(OldDatabase::open($directory)->templates())->toEqual(new OldTemplates('proxy-groups: []', null, '[General]', 'proxy-groups: [stash]', ['outbounds' => [
+            ['type' => 'direct', 'tag' => 'DIRECT'],
+            ['type' => 'selector', 'tag' => '节点选择', 'outbounds' => ['自动选择', '{nodes}']],
+            ['type' => 'urltest', 'tag' => '自动选择', 'outbounds' => ['{nodes}']],
+            ['type' => 'selector', 'tag' => '#流媒体', 'outbounds' => ['{nodes}']],
+            ['type' => 'selector', 'tag' => '国内', 'outbounds' => ['DIRECT']],
+        ]], ['旧版 sing-box']));
     } finally {
         (new Filesystem())->deleteDirectory($directory);
     }

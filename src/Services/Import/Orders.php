@@ -13,6 +13,7 @@ use App\Services\Purchase\Content;
 use App\Services\Purchase\Period;
 use function array_diff_key;
 use function array_flip;
+use function bcadd;
 use function bccomp;
 use function bcsub;
 use function count;
@@ -32,6 +33,16 @@ final class Orders
      * @var array<string, int> number of the payment => order id
      */
     private array $by_trade_no = [];
+
+    /**
+     * @var array<int, true> ids of the users whose plan renews
+     */
+    private array $renewing = [];
+
+    /**
+     * @var array<int, true> ids of the users who have paid for a plan that has not started
+     */
+    private array $followed = [];
 
     /**
      * @var list<array<string, mixed>>
@@ -58,37 +69,54 @@ final class Orders
     /**
      * @param list<OldUser> $users
      *
-     * @return array{orders: int, given: int} how many came over, and how many were made for a plan without an order
+     * @return array{orders: int, given: int, opening: int} how many came over, how many were made for a plan without an order, and
+     *     how many of the first are still to be activated
      */
     public function add(OldSite $site, array $users): array
     {
         $with_plan = [];
+        $this->renewing = [];
 
         foreach ($users as $user) {
+            if ($user->renews) {
+                $this->renewing[$user->id] = true;
+            }
+
             if ($user->hasAccess($this->now)) {
                 $with_plan[$user->id] = $user;
             }
         }
 
         $running = array_flip($this->running($site, $with_plan));
-        $last_id = 0;
+        $given = array_diff_key($with_plan, array_flip($running));
+        $last_id = $opening = 0;
+        $late = [];
 
         foreach ($site->orders() as $order) {
-            $this->addOne($order, isset($running[$order->id]) ? $with_plan[$running[$order->id]] : null);
-            $this->by_trade_no[$order->trade_no] = $order->id;
             $last_id = $order->id;
-        }
+            $opening += (int) ($order->opening !== null);
 
-        $given = array_diff_key($with_plan, array_flip($running));
+            // The plan that it follows has to have the lower number.
+            if ($order->opening !== null && isset($given[$order->user_id])) {
+                $late[] = $order;
+            } else {
+                $this->addOne($order, $order->id, isset($running[$order->id]) ? $with_plan[$running[$order->id]] : null);
+            }
+        }
 
         foreach ($given as $user) {
             $last_id += 1;
             $this->give($user, $last_id);
         }
 
+        foreach ($late as $order) {
+            $last_id += 1;
+            $this->addOne($order, $last_id, null);
+        }
+
         $this->flush();
 
-        return ['orders' => count($this->by_trade_no), 'given' => count($given)];
+        return ['orders' => count($this->by_trade_no), 'given' => count($given), 'opening' => $opening];
     }
 
     /**
@@ -111,18 +139,18 @@ final class Orders
             $count++;
 
             if (count($rows) === self::ROWS_AT_ONCE) {
-                Payback::query()->insert($rows);
+                Rows::add(Payback::class, $rows);
                 $rows = [];
             }
         }
 
-        Payback::query()->insert($rows);
+        Rows::add(Payback::class, $rows);
 
         return $count;
     }
 
     /**
-     * The last order of the plan that each user has. One for a while does not explain a plan without end, or the reverse.
+     * The last order of the plan that each user has got. One for a while does not explain a plan without end, or the reverse.
      *
      * @param array<int, OldUser> $users by id
      *
@@ -135,7 +163,9 @@ final class Orders
         foreach ($site->orders() as $order) {
             $user = $users[$order->user_id] ?? null;
 
-            if ($user !== null && $order->kind === 'plan' && $order->plan_id === $user->plan_id
+            if ($order->kind === 'plan' && $order->opening !== null) {
+                $this->followed[$order->user_id] = true;
+            } elseif ($user !== null && $order->kind === 'plan' && $order->plan_id === $user->plan_id
                 && ($order->days === OldOrder::LASTING) === ($user->expires_at === null)) {
                 $running[$user->id] = $order->id;
             }
@@ -144,21 +174,22 @@ final class Orders
         return $running;
     }
 
-    private function addOne(OldOrder $order, ?OldUser $user): void
+    private function addOne(OldOrder $order, int $id, ?OldUser $user): void
     {
+        $this->by_trade_no[$order->trade_no] = $id;
         $product = $this->shop->product($order->plan_id, $order->kind === 'reset' ? null : $order->days);
         $days = $order->days === OldOrder::LASTING ? Shop::LASTING_DAYS : $order->days;
         $name = $product->name ?? '旧站的套餐 #' . $order->plan_id;
 
         [$type, $name, $content] = match ($order->kind) {
-            'topup' => ['topup', '余额充值', ['amount' => $order->price]],
+            'topup' => ['topup', '余额充值', ['amount' => bcadd($order->price, $order->opening->bonus ?? '0', 2)]],
             'reset' => ['reset', '重置流量（' . $name . '）', []],
             default => ['tabp', $name, null],
         };
 
         $this->write(
             [
-                'id' => $order->id,
+                'id' => $id,
                 'user_id' => $order->user_id,
                 'product_id' => $type === 'topup' ? 0 : $product->id ?? 0,
                 'product_type' => $type,
@@ -169,12 +200,15 @@ final class Orders
                 'coupon' => $this->coupon_codes[$order->coupon_id] ?? '',
                 'price' => $order->price,
                 'create_time' => $order->created_at,
+                'auto_renew' => (int) (($user !== null || $order->opening !== null) && $type === 'tabp'
+                    && $this->renews($order->user_id, $order->plan_id, $order->opening)),
             ],
             $order->paid_at,
             $type === 'tabp' ? $days : null,
-            $user
+            $user,
+            $order->opening
         );
-        $this->invoice($order, $name, $type);
+        $this->invoice($order, $id, $name, $type);
     }
 
     /**
@@ -198,6 +232,7 @@ final class Orders
                 'coupon' => '',
                 'price' => '0.00',
                 'create_time' => $this->now,
+                'auto_renew' => (int) $this->renews($user->id, (int) $user->plan_id, null),
             ],
             $this->now,
             $days,
@@ -207,11 +242,21 @@ final class Orders
     }
 
     /**
+     * Of the plans of a user the last one that he paid for renews, whether it has started or not.
+     */
+    private function renews(int $user_id, int $plan_id, ?OldOpening $opening): bool
+    {
+        return isset($this->renewing[$user_id]) && $this->shop->isRenewable($plan_id)
+            && ($opening !== null || ! isset($this->followed[$user_id]));
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @param int|null $days of a plan, null for anything else
      * @param OldUser|null $user whose plan runs by this order
+     * @param OldOpening|null $opening null when the user has got what he paid for
      */
-    private function write(array $row, int $paid_at, ?int $days, ?OldUser $user): void
+    private function write(array $row, int $paid_at, ?int $days, ?OldUser $user, ?OldOpening $opening = null): void
     {
         $runs = $user !== null && $days !== null;
         // A plan ends its days after update_time: this puts the end where the old site had it.
@@ -219,11 +264,15 @@ final class Orders
 
         $this->orders[] = [
             ...$row,
-            'status' => $days === null || $runs ? 'activated' : 'expired',
+            'status' => match (true) {
+                $opening !== null => 'pending_activation',
+                $days === null || $runs => 'activated',
+                default => 'expired',
+            },
             'update_time' => $starts_at,
             'activate_mode' => 'now',
-            'auto_renew' => (int) ($runs && $user->renews && $this->shop->isRenewable((int) $user->plan_id)),
             'renew_notified' => 0,
+            'plan_credit' => $opening?->plan_credit,
             'next_reset_at' => $runs && Content::read($row['product_content'])->reset_days > 0 ? (int) $user->next_reset_at : 0,
         ];
 
@@ -232,7 +281,7 @@ final class Orders
         }
     }
 
-    private function invoice(OldOrder $order, string $name, string $type): void
+    private function invoice(OldOrder $order, int $id, string $name, string $type): void
     {
         $paid = bcsub($order->price, $order->by_old_plan, 2);
         $by_balance = bcsub($paid, $order->by_gateway, 2);
@@ -248,7 +297,7 @@ final class Orders
         }
 
         $this->invoices[] = self::invoiceRow(
-            $order->id,
+            $id,
             $order->user_id,
             $type === 'topup' ? 'topup' : 'product',
             $lines,
@@ -263,7 +312,7 @@ final class Orders
                 'userid' => $order->user_id,
                 'total' => $order->by_gateway,
                 'status' => 1,
-                'invoice_id' => $order->id,
+                'invoice_id' => $id,
                 'tradeno' => $order->trade_no,
                 'gateway' => $order->gateway,
                 'datetime' => $order->paid_at,
@@ -317,9 +366,9 @@ final class Orders
 
     private function flush(): void
     {
-        Order::query()->insert($this->orders);
-        Invoice::query()->insert($this->invoices);
-        Paylist::query()->insert($this->payments);
+        Rows::add(Order::class, $this->orders);
+        Rows::add(Invoice::class, $this->invoices);
+        Rows::add(Paylist::class, $this->payments);
         $this->orders = [];
         $this->invoices = [];
         $this->payments = [];

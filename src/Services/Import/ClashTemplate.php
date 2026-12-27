@@ -17,14 +17,16 @@ use function var_export;
 use function yaml_parse;
 
 /**
- * A Clash template of V2Board as statements for config/appprofile.php.
+ * A template of V2Board for Clash or Stash as statements for config/appprofile.php.
  */
 final class ClashTemplate
 {
     /**
+     * @param string $client Clash or Stash, what the names of the variables begin with
+     *
      * @return string|null null if it cannot be read
      */
-    public static function toPhp(string $yaml): ?string
+    public static function toPhp(string $client, string $yaml): ?string
     {
         // Neither tells otherwise than by a warning that it does not understand something.
         set_error_handler(static fn (): bool => true);
@@ -52,9 +54,9 @@ final class ClashTemplate
         );
 
         // The first rule is one that the old site adds to those of the template.
-        return self::assign('Clash_Config', $settings)
-            . self::assign('Clash_Group_Indexes', [])
-            . self::assign('Clash_Group_Config', [
+        return self::assign($client . '_Config', $settings)
+            . self::assign($client . '_Group_Indexes', [])
+            . self::assign($client . '_Group_Config', [
                 'proxy-groups' => $groups,
                 'rules' => ['DOMAIN,$subs_domain,DIRECT', ...array_values($template['rules'] ?? [])],
             ]);

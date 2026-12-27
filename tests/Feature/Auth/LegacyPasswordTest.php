@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\DB;
+use App\Utils\LegacyPassword;
 
 beforeEach(function () {
     DB::connection()->beginTransaction();
@@ -37,6 +38,14 @@ it('stores the password of an earlier release the present way when its user sign
     ($this->login)('correct horse');
 
     expect($this->account->fresh()->pass)->toBe($stored);
+});
+
+it('does so with one that came from V2Board', function () {
+    $this->account->pass = LegacyPassword::imported('md5', md5('correct horse' . 'pepper'), 'pepper');
+    $this->account->save();
+    ($this->login)('correct horse');
+
+    expect(password_verify('correct horse', $this->account->fresh()->pass))->toBeTrue();
 });
 
 it('leaves it alone when the password is wrong', function () {

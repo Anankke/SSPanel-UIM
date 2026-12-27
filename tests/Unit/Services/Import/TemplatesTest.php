@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->root = sys_get_temp_dir() . '/uim-templates-' . bin2hex(random_bytes(6));
     mkdir($this->root . '/config', 0700, true);
     file_put_contents($this->root . '/config/appprofile.example.php', "<?php\n\$_ENV['SingBox_Config'] = ['the default'];\n\$_ENV['Clash_Config'] = ['port' => 1];\n");
-    $this->add = fn (?string ...$templates): array => (new Templates($this->root))->add(new OldTemplates(...$templates));
+    $this->add = fn (array|string|null ...$templates): array => (new Templates($this->root))->add(new OldTemplates(...$templates));
     $this->load = function (): array {
         $_ENV['subUrl'] = 'https://sub.example.com';
         require $this->root . '/config/appprofile.php';
@@ -72,6 +72,23 @@ it('turns a Clash template into one of this site', function () {
         ])
         ->and($env['Clash_Group_Config']['proxy-groups'][1]['interval'])->toBe(86400)
         ->and($env['Clash_Group_Config']['rules'])->toBe(['DOMAIN,sub.example.com,DIRECT', 'RULE-SET,ads,REJECT', "MATCH,星'港"]);
+});
+
+it('puts all of them into the profile at once', function () {
+    $own = "<?php\n\nrequire __DIR__ . '/appprofile.example.php';\n\$_ENV['Clash_Config'] = ['port' => 2];\n";
+    file_put_contents($this->root . '/config/appprofile.php', $own);
+    $template = ['outbounds' => [['type' => 'selector', 'tag' => 'all', 'outbounds' => ['{nodes:~HK~u}']]]];
+
+    expect(($this->add)(clash: OLD_CLASH, stash: "mode: rule\nproxy-groups: [{ name: all, type: select, proxies: [/HK/] }]", sing_box: $template))
+        ->toBe(['旧站自己的 Clash、Stash、sing-box 模板已经放进 config/appprofile.php'])
+        ->and(file_get_contents($this->root . '/config/appprofile.php.bak'))->toBe($own);
+
+    $env = ($this->load)();
+
+    expect($env['SingBox_Config'])->toBe($template)
+        ->and($env['Clash_Config']['mixed-port'])->toBe(7890)
+        ->and($env['Stash_Config'])->toBe(['mode' => 'rule'])
+        ->and($env['Stash_Group_Config']['proxy-groups'][0]['proxies'])->toBe(['{nodes:/HK/}']);
 });
 
 it('leaves the rest of the profile as it is, however often it runs', function () {

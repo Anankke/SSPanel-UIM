@@ -19,15 +19,19 @@ use App\Models\UserCoupon;
 use App\Models\UserMoneyLog;
 use App\Services\Cron;
 use App\Services\DB;
+use App\Services\Entitlement;
 use App\Services\Import\Importer;
 use App\Services\Import\ImportRefused;
 use App\Services\Import\OldCommission;
 use App\Services\Import\OldCoupon;
 use App\Services\Import\OldGiftCard;
+use App\Services\Import\OldNode;
+use App\Services\Import\OldOpening;
 use App\Services\Import\OldOrder;
 use App\Services\Import\OldPlan;
 use App\Services\Import\OldText;
 use App\Services\Import\OldTicket;
+use App\Services\Import\OldTrial;
 use App\Services\Import\OldUser;
 use App\Services\Import\Report;
 use App\Services\Purchase\Period;
@@ -35,6 +39,7 @@ use App\Services\Purchase\PlanTime;
 use App\Services\Purchase\PlanValue;
 use App\Services\Purchase\Purchase;
 use App\Utils\Tools;
+use Illuminate\Database\QueryException;
 use Tests\Fixtures\OldShop;
 
 const OLD_PLAN = ['id' => 4, 'name' => 'VIP', 'description' => "流媒体\n不限速", 'group_id' => 1, 'traffic_gb' => 100, 'speed_limit' => 50,
@@ -42,10 +47,6 @@ const OLD_PLAN = ['id' => 4, 'name' => 'VIP', 'description' => "流媒体\n不�
 
 beforeEach(function () {
     DB::init();
-
-    if (DB::connection()->getDriverName() === 'sqlsrv') {
-        $this->markTestSkipped('It does not take numbers from the old site.');
-    }
 
     DB::connection()->beginTransaction();
 
@@ -122,12 +123,12 @@ it('brings accounts over with what they have', function () {
     $this->site->users = [
         oldUser(7, ['balance' => '1.50', 'commission' => '2.25', 'telegram_id' => '9007199254', 'plan_id' => 4, 'group_id' => 1,
             'expires_at' => $this->now + 86400 * 5, 'speed_limit' => 20, 'device_limit' => 2]),
-        oldUser(9, ['invited_by' => 7, 'is_banned' => true, 'password_hash' => null]),
+        oldUser(9, ['invited_by' => 7, 'is_banned' => true]),
         oldUser(11, ['plan_id' => 4, 'group_id' => 1, 'expires_at' => $this->now - 60]),
         oldUser(12, ['plan_id' => 4, 'group_id' => 1]),
     ];
     $this->site->inviteCodes = [7 => 'AbCdEf12', 99 => 'gone'];
-    $report = runImport($this->site);
+    runImport($this->site);
     $users = User::query()->orderBy('id')->get()->keyBy('id');
 
     expect($users->keys()->all())->toBe([7, 9, 11, 12])
@@ -139,13 +140,11 @@ it('brings accounts over with what they have', function () {
         ->and(strtotime($users[7]->class_expire))->toBe($this->now + 86400 * 5)
         ->and(password_verify('secret', $users[7]->pass))->toBeTrue()
         ->and([$users[9]->ref_by, $users[9]->account_standing, $users[9]->class])->toBe([7, 'banned_manual', 0])
-        ->and(password_verify('secret', $users[9]->pass))->toBeFalse()
         ->and($users[11]->class)->toBe(0)
         ->and([$users[12]->class, $users[12]->class_expire])->toBe([1, '2099-12-31 00:00:00'])
         ->and(Link::query()->where('userid', 7)->value('token'))->toBe(md5('token7'))
         ->and(InviteCode::query()->pluck('user_id', 'code')->all())->toBe(['abcdef12' => 7])
-        ->and(paymentUser('0')->id)->toBeGreaterThan(12)
-        ->and(implode("\n", $report->notes))->toContain('1 个用户的密码');
+        ->and(paymentUser('0')->id)->toBeGreaterThan(12);
 });
 
 it('sells plans by their periods and without end', function () {
@@ -166,6 +165,19 @@ it('sells plans by their periods and without end', function () {
         ->and([$products[6]->name, $products[6]->price, $products[6]->content()->reset_price])->toBe(['VIP', '50.00', '5.00'])
         ->and($products->map(static fn (Product $product): bool => $product->canAutoRenew())->all())->toBe([4 => true, 5 => false, 6 => true, 7 => false])
         ->and($products->sortBy('display_order')->pluck('id', 'display_order')->all())->toBe([1 => 4, 2 => 5, 3 => 7, 4 => 6]);
+});
+
+it('sells a plan without traffic as one without traffic', function () {
+    $this->site->plans = [new OldPlan(...['traffic_gb' => 0] + OLD_PLAN, periods: [new Period(30, '10.00'), new Period(365, '100.00')])];
+    $this->site->users = [oldUser(7, ['balance' => '10.00'])];
+    $report = runImport($this->site);
+    $product = Product::query()->sole();
+    Purchase::payWithBalance(Purchase::create(7, $product->id, ''));
+    $user = User::query()->sole();
+
+    expect([$product->status, $product->content()->bandwidth, $product->period(365)?->price])->toBe([1, 0, '100.00'])
+        ->and([$user->class, $user->transfer_enable])->toBe([1, 0])
+        ->and(implode("\n", $report->notes))->toContain('流量是 0');
 });
 
 it('keeps paid orders and lets the last one run', function () {
@@ -212,6 +224,44 @@ it('keeps what an order cost although an old plan paid a part of it', function (
         ->and(array_column(json_decode($invoices[0]->content, true), 'price'))->toBe(['30.00', '-20.00', '-5.00'])
         ->and(PlanValue::of(User::query()->find(7)))->toBe('15.00')
         ->and(Config::obtain('plan_change'))->toBe('credit');
+});
+
+it('goes on with orders that are paid and not opened', function (array $user, array $order, array $gets) {
+    $this->site->plans[] = new OldPlan(...['id' => 5, 'traffic_gb' => 500] + OLD_PLAN, periods: [new Period(30, '30.00')]);
+    $this->site->settings = ['purchase_resets_traffic' => '2', 'plan_change' => 'credit'];
+    $this->site->users = [oldUser(7, $user + ['balance' => '1.00', 'renews' => true])];
+    $this->site->orders = [oldOrder(20, 7), oldOrder(21, 7, $order)];
+    $report = runImport($this->site);
+
+    expect($report->counts['其中还没开通、由定时任务接着开通的'])->toBe(1)
+        ->and(User::query()->sole()->money)->toBe(1.0);
+
+    runOrderJobs();
+    runOrderJobs();
+    $user = User::query()->sole();
+    $opened = Order::query()->latest('id')->first();
+
+    expect([$opened->status, sprintf('%.2F', $user->money), $user->transfer_enable / Tools::gbToB(1), PlanValue::daysLeft($user)])->toBe(['activated', ...$gets])
+        ->and(Order::query()->where('auto_renew', 1)->pluck('id')->all())->toBe($opened->product_type === 'tabp' ? [$opened->id] : [20])
+        ->and($opened->product_type === 'tabp' ? PlanValue::current($user)?->id : $opened->id)->toBe($opened->id)
+        ->and(Order::query()->where('user_id', 7)->where('product_type', 'tabp')->where('status', 'activated')->count())->toBeLessThanOrEqual(2);
+})->with(function () {
+    $on_plan = ['plan_id' => 4, 'group_id' => 1, 'expires_at' => time() + 86400 * 15 - 100, 'up' => 0, 'down' => 0];
+
+    return [
+        'the first plan' => [[], ['opening' => new OldOpening('0.00')], ['1.00', 100, 30]],
+        'more of the same' => [$on_plan, ['opening' => new OldOpening()], ['1.00', 100, 45]],
+        'another plan, settled when it was placed' => [
+            $on_plan, ['plan_id' => 5, 'price' => '30.00', 'by_gateway' => '25.00', 'by_old_plan' => '5.00', 'opening' => new OldOpening('0.00')], ['1.00', 500, 30],
+        ],
+        'another plan, with something left of the old one' => [
+            $on_plan, ['plan_id' => 5, 'price' => '30.00', 'by_gateway' => '0.00', 'by_old_plan' => '30.00', 'opening' => new OldOpening('2.50')], ['3.50', 500, 30],
+        ],
+        'another plan after one that nobody ordered' => [
+            ['plan_id' => 5] + $on_plan, ['plan_id' => 4, 'opening' => new OldOpening('0.00')], ['1.00', 100, 30],
+        ],
+        'a topup' => [$on_plan, ['kind' => 'topup', 'plan_id' => 0, 'price' => '100.00', 'opening' => new OldOpening(bonus: '12.50')], ['113.50', 100, 15]],
+    ];
 });
 
 it('gives a running order to those who got their plan without one', function () {
@@ -284,21 +334,70 @@ it('brings coupons, cards and texts over', function () {
         ->and(GiftCard::query()->where('card', 'card-1')->sole()->balance)->toBe(30)
         ->and($notices[0]->content)->toBe('<h3>New &lt;b&gt;</h3><p>new</p>')
         ->and($notices->pluck('status')->all())->toBe([1, 0])
-        ->and(Docs::query()->where('title', '【教程】安装')->exists())->toBeTrue()
+        ->and(Docs::query()->where('title', '【教程】安装')->value('id'))->toBe(5)
         ->and($ticket->status)->toBe('open_wait_admin')
         ->and(array_column(json_decode($ticket->content, true), 'commenter_type'))->toBe(['user', 'admin'])
         ->and(implode("\n", $report->notes))->toContain('优惠券 monthly 只限某几种周期');
 });
 
+it('takes a site of any size and goes on from its numbers', function () {
+    // More than any other test has used up
+    $ids = range(1000001, 1000450);
+    $this->site->plans = [new OldPlan(...['id' => 1000000] + OLD_PLAN, periods: [new Period(30, '10.00')])];
+    $this->site->users = array_map(static fn (int $id): OldUser => oldUser($id, ['password_hash' => 'x', 'balance' => '1.00', 'commission' => '2.00']), $ids);
+    $this->site->orders = array_map(static fn (int $id): OldOrder => oldOrder($id + 1000000, $id), $ids);
+    $this->site->inviteCodes = array_combine($ids, array_map(static fn (int $id): string => 'code' . $id, $ids));
+    $this->site->commissions = array_map(static fn (int $id): OldCommission => new OldCommission($id, 1000001, 'trade' . ($id + 1000000), '1.00', '0.10', 1700000200), $ids);
+    $this->site->nodes = [new OldNode('trojan', 1000000, null, 'node', 'old.example.com', 14, [], '1', [1], true, 0)];
+    runImport($this->site);
+    $invoice = paymentInvoice(paymentUser('0'), '1.00');
+    $product = Product::query()->sole()->replicate();
+    $product->save();
+
+    expect(User::query()->orderBy('id')->pluck('id')->all())->toBe([...$ids, 1000451])
+        ->and([$invoice->user_id, $invoice->order_id, $invoice->id])->toBe([1000451, 2000451, 2000451])
+        ->and([$product->id, nodeApiNode(14)->id])->toBe([1000001, 1000001])
+        ->and(UserMoneyLog::query()->whereIn('purse', ['money', 'commission'])->where('user_id', '>', 1000000)->count())->toBe(900)
+        ->and([InviteCode::query()->count(), Paylist::query()->count(), Payback::query()->where('ref_by', 1000001)->count()])->toBe([450, 450, 450]);
+});
+
+it('leaves nothing behind when the database refuses a row halfway, and can be run again', function () {
+    $this->site->users = [oldUser(7)];
+    $this->site->orders = [oldOrder(20, 7), oldOrder(20, 7)];
+    expect(fn () => runImport($this->site))->toThrow(QueryException::class)
+        ->and([User::query()->count(), Product::query()->count(), Order::query()->count(), Invoice::query()->count()])->toBe([0, 0, 0, 0]);
+
+    $this->site->orders = [oldOrder(20, 7)];
+    runImport($this->site);
+    expect([User::query()->sole()->id, Product::query()->sole()->id, Order::query()->sole()->id])->toBe([7, 4, 20]);
+});
+
+it('gives new users the trial of the old site, and a plan of its own traffic when they buy one', function () {
+    $this->site->plans[] = new OldPlan(...['id' => 5, 'traffic_gb' => 500] + OLD_PLAN, periods: [new Period(30, '10.00')]);
+    $this->site->settings = ['purchase_resets_traffic' => '2', 'plan_change' => 'credit'];
+    $this->site->trial = new OldTrial(4, 30);
+    $report = runImport($this->site);
+    $user = paymentUser('10.00');
+    Entitlement::register($user);
+    $user->save();
+
+    expect([$user->class, $user->transfer_enable, $user->node_speedlimit, $user->node_iplimit, $user->node_group])->toBe([1, Tools::gbToB(100), 50, 3, 0])
+        ->and(PlanValue::daysLeft($user))->toBe(2)
+        ->and(end($report->notes))->toContain('30 小时', '2 天');
+
+    Purchase::payWithBalance(Purchase::create($user->id, 5, ''));
+
+    expect($user->refresh()->transfer_enable)->toBe(Tools::gbToB(500));
+});
+
 it('fills an empty site only, and leaves it empty when something is in the way', function () {
-    $this->site->obstacles = ['旧站有 1 张订单付了款还在开通'];
-    expect(fn () => runImport($this->site))->toThrow(ImportRefused::class, '还在开通');
+    $this->site->obstacles = ['旧站有 1 张订单付了款，套餐却已经删了'];
+    expect(fn () => runImport($this->site))->toThrow(ImportRefused::class, '已经删了');
 
     $this->site->obstacles = [];
-    $this->site->plans = [new OldPlan(...['traffic_gb' => 0] + OLD_PLAN, periods: [new Period(30, '10.00')])];
-    $this->site->users = [oldUser(7)];
-    expect(fn () => runImport($this->site))->toThrow(ImportRefused::class, '没有流量')
-        ->and(User::query()->count())->toBe(0);
+    $this->site->users = [oldUser(7), oldUser(7)];
+    expect(fn () => runImport($this->site))->toThrow(QueryException::class)
+        ->and(Product::query()->count())->toBe(0);
 
     paymentUser('0');
     expect(fn () => runImport($this->site))->toThrow(ImportRefused::class, '空库');

@@ -6,13 +6,14 @@ namespace App\Services\Import;
 
 use App\Models\Config;
 use App\Models\Node;
+use App\Services\Node\NodeCredential;
 use App\Utils\Tools;
-use function array_chunk;
 use function array_column;
 use function array_search;
 use function json_encode;
 use function max;
 use function str_ends_with;
+use function time;
 use function usort;
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -22,7 +23,6 @@ final class Nodes
 {
     // Whose node keeps a number that several protocols have.
     private const PROTOCOLS = ['vmess', 'trojan', 'shadowsocks', 'vless', 'hysteria2', 'anytls', 'mieru', 'v2node'];
-    private const ROWS_AT_ONCE = 200;
 
     /**
      * @param list<OldNode> $nodes
@@ -63,8 +63,12 @@ final class Nodes
             }
         }
 
-        foreach (array_chunk($rows, self::ROWS_AT_ONCE) as $some) {
-            Node::query()->insert($some);
+        Rows::add(Node::class, $rows);
+
+        foreach ($nodes as $node) {
+            if ($node->own_key !== null) {
+                NodeCredential::issue($ids[$node->key()], $node->own_key['deployment'], NodeCredential::PURPOSE_NODE, $node->own_key['verifier'], time());
+            }
         }
 
         Config::set('uniproxy_node_ids', $renumbered);
