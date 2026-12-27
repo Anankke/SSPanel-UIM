@@ -8,13 +8,17 @@ use App\Models\Config;
 use App\Models\Link;
 use App\Models\Node;
 use App\Models\User as ModelsUser;
+use App\Services\AppProfile;
 use App\Services\Entitlement;
+use App\Services\GeoIP2;
+use App\Services\Health;
 use App\Services\LegacyConfigFile;
+use App\Services\ThemedSmarty;
 use App\Utils\Hash;
 use App\Utils\Tools;
-use danielsreichenbach\GeoIP2Update\Client;
 use Exception;
 use Ramsey\Uuid\Uuid;
+use RuntimeException;
 use function array_pop;
 use function count;
 use function date;
@@ -25,7 +29,6 @@ use function in_array;
 use function method_exists;
 use function strtolower;
 use function trim;
-use const BASE_PATH;
 use const PHP_EOL;
 use const STDIN;
 use const STDOUT;
@@ -46,10 +49,12 @@ final class Tool extends Command
 │ ├─ clearSubToken       - 清除用户 Sub Token
 │ ├─ generateUUID        - 为所有用户生成新的 UUID
 │ ├─ generateApiToken    - 为所有用户生成新的 API Token
-│ ├─ setTheme            - 为所有用户设置新的主题
+│ ├─ setTheme            - 换站点的默认主题，所有用户都跟着换
 │ ├─ setLocale           - 为所有用户设置新的语言
 │ ├─ createAdmin         - 创建管理员帐号
-│ └─ updateGeoIP2        - 更新 GeoIP2 数据库
+│ ├─ disableMfa <邮箱>   - 关闭这个用户的两步验证
+│ ├─ updateGeoIP2        - 更新 GeoIP2 数据库
+│ └─ updateAppProfile    - 去掉 config/appprofile.php 里从没改过的默认模板
 
 EOL;
 
@@ -153,6 +158,8 @@ EOL;
         if ($del_counter !== 0) {
             echo '移除了 ' . $del_counter . ' 项数据库设置' . PHP_EOL;
         }
+
+        Health::deployed();
 
         if ($ignored !== []) {
             echo '.config.php 里的 ' . implode('、', $ignored) . ' 已不起作用，请到后台「设置 → 站点」修改' . PHP_EOL;
@@ -285,19 +292,22 @@ EOL;
     }
 
     /**
-     * 为所有用户设置新的主题
+     * 换站点的默认主题，自己挑过主题的也一起跟着换
      */
     public function setTheme(): void
     {
         fwrite(STDOUT, '请输入要设置的主题名称: ');
-        $theme = trim(fgets(STDIN));
+        $theme = trim((string) fgets(STDIN));
 
-        foreach (ModelsUser::query()->lazyById() as $user) {
-            $user->theme = $theme;
-            $user->save();
+        if (! ThemedSmarty::hasTheme($theme)) {
+            echo '没有这个主题: ' . $theme . PHP_EOL;
+            exit(1);
         }
 
-        echo '已为所有用户设置新的主题: ' . $theme . PHP_EOL;
+        Config::set('theme', $theme);
+        ModelsUser::query()->update(['theme' => '']);
+
+        echo '站点默认主题已设为 ' . $theme . '，所有用户都跟随它' . PHP_EOL;
     }
 
     /**
@@ -359,7 +369,7 @@ EOL;
             $user->money = 0;
             $user->im_type = 0;
             $user->im_value = '';
-            $user->theme = Config::obtain('theme');
+            $user->theme = '';
             $user->locale = Config::obtain('locale');
 
             if ($user->save()) {
@@ -372,27 +382,67 @@ EOL;
         }
     }
 
+    public function disableMfa(): void
+    {
+        $email = strtolower(trim($this->argv[3] ?? ''));
+        $user = (new ModelsUser())->where('email', $email)->first();
+
+        if ($user === null) {
+            echo ($email === '' ? '用法：php xcat Tool disableMfa <邮箱>' : '没有邮箱是 ' . $email . ' 的用户') . PHP_EOL;
+            exit(1);
+        }
+
+        $user->disableMfa();
+
+        echo '已关闭 ' . $email . ' 的两步验证，用密码就能登录' . PHP_EOL;
+    }
+
     public function updateGeoIP2(): void
     {
-        if (Config::obtain('maxmind_account_id') !== '' && Config::obtain('maxmind_license_key') !== '') {
-            echo 'Updating GeoIP2 database...' . PHP_EOL;
-
-            $client = new Client([
-                'account_id' => Config::obtain('maxmind_account_id'),
-                'license_key' => Config::obtain('maxmind_license_key'),
-                'dir' => BASE_PATH . '/storage/',
-                'editions' => ['GeoLite2-City', 'GeoLite2-Country'],
-            ]);
-
-            try {
-                $client->run();
-                echo 'Successfully updated GeoIP2 database.' . PHP_EOL;
-            } catch (Exception $e) {
-                echo 'Update GeoIP2 database failed.' . PHP_EOL;
-                echo $e->getMessage() . PHP_EOL;
-            }
-        } else {
+        if (! GeoIP2::updatesItself()) {
             echo '请先在后台「设置 → 站点」填写 MaxMind 账号 ID 和许可证密钥' . PHP_EOL;
+            return;
+        }
+
+        echo 'Updating GeoIP2 database...' . PHP_EOL;
+
+        try {
+            GeoIP2::update();
+            echo 'Successfully updated GeoIP2 database.' . PHP_EOL;
+        } catch (Exception $e) {
+            echo 'Update GeoIP2 database failed.' . PHP_EOL;
+            echo $e->getMessage() . PHP_EOL;
+            exit(1);
+        }
+    }
+
+    /**
+     * 去掉站点的订阅模板里从没改过的部分
+     */
+    public function updateAppProfile(): void
+    {
+        $profile = new AppProfile();
+
+        try {
+            $parts = $profile->shrink();
+        } catch (RuntimeException $e) {
+            echo '订阅模板：' . $e->getMessage() . PHP_EOL;
+            return;
+        }
+
+        $where = '和默认模板的差别在后台「系统状态」的「订阅模板」里看。';
+
+        if ($parts !== null) {
+            echo '订阅模板：' . implode('、', $parts['followed']) . ' 没有改过，以后跟着默认模板更新。' . PHP_EOL
+                . $profile->path() . ' 只留下了改过的部分，原文件在它旁边的 appprofile.php.bak。' . PHP_EOL
+                . ($parts['kept'] === [] ? '' : '改过的是 ' . implode('、', $parts['kept']) . '，仍用你的，' . $where . PHP_EOL);
+            return;
+        }
+
+        $missed = $profile->missedUpdates();
+
+        if ($missed !== []) {
+            echo '订阅模板：' . implode('、', $missed) . ' 的默认模板这次有更新，你用的是自己的，没有跟着变，' . $where . PHP_EOL;
         }
     }
 }

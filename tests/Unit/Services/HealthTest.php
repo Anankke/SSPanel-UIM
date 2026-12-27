@@ -41,6 +41,27 @@ it('tells a stopped cron from a job that never succeeds', function (int $started
     'keeps failing' => [200, 2000, 'no room', 'error', '起没有跑成过：no room'],
 ]);
 
+it('waits for the first cron run after an installation or an upgrade', function (?int $ran, int $deployed, string $status, string $text) {
+    ScheduledJob::query()->delete();
+    Health::deployed();
+    ScheduledJob::query()->update(['succeeded_at_s' => time() - $deployed]);
+
+    if ($ran !== null) {
+        ScheduledJob::query()->create(['name' => 'email_queue', 'started_at_s' => time() - $ran, 'succeeded_at_s' => time() - $ran]);
+    }
+
+    expect(Health::cron()['status'])->toBe($status)
+        ->and(Health::cron()['text'])->toContain($text)
+        ->and(in_array('cron', Health::failures()))->toBe($status === 'error')
+        ->and(Health::dailyJob()['status'])->toBe('ok');
+})->with([
+    'installed' => [null, 60, 'ok', '在等第一轮'],
+    'installed without a crontab' => [null, 1000, 'error', '还没有运行过'],
+    'upgraded after a long stop' => [7200, 60, 'ok', '在等第一轮'],
+    'upgraded, then no run' => [7200, 1000, 'error', '已停止'],
+    'first round is on' => [30, 60, 'ok', '上次运行于'],
+]);
+
 it('reports a job that was cut off', function () {
     ScheduledJob::query()->delete();
     ScheduledJob::query()->create(['name' => 'clean_db', 'started_at_s' => time() - 2000, 'succeeded_at_s' => time() - 86400]);
@@ -133,6 +154,31 @@ it('asks for a GeoIP update only where the database is in use', function () {
     siteSetting('maxmind_license_key', 'key');
     expect(Health::geoip()['status'])->toBe('warning')
         ->and(Health::geoip()['text'])->toContain('updateGeoIP2');
+});
+
+it('shows a failed download of the client files to the admin only', function (int $started, int $succeeded, string $error, string $status, string $text) {
+    siteSetting('enable_r2_client_download', '1');
+    ScheduledJob::query()->delete();
+    ScheduledJob::query()->create(['name' => 'email_queue', 'started_at_s' => time(), 'succeeded_at_s' => time()]);
+    ScheduledJob::query()->create(['name' => 'client_download', 'started_at_s' => time() - $started, 'succeeded_at_s' => time() - $succeeded, 'error' => $error]);
+
+    expect(Health::checks()['客户端下载']['status'])->toBe($status)
+        ->and(Health::checks()['客户端下载']['text'])->toContain($text)
+        ->and(Health::failures())->not->toContain('cron');
+})->with([
+    'at work' => [3000, 90000, '', 'ok', '自动补'],
+    'cut off' => [20000, 90000, '', 'warning', '中途断了'],
+    'failed' => [3000, 90000, 'SFA.apk：404', 'warning', 'SFA.apk：404'],
+    'failed at the first try' => [0, 0, 'SFA.apk：404', 'warning', 'SFA.apk：404'],
+]);
+
+it('keeps the GeoIP databases it has when an update fails', function () {
+    siteSetting('maxmind_license_key', 'key');
+    ScheduledJob::query()->create(['name' => 'geoip_update', 'started_at_s' => time() - 60, 'succeeded_at_s' => time() - 90000, 'error' => 'Invalid license key']);
+
+    expect(Health::geoip()['status'])->toBe('warning')
+        ->and(Health::geoip()['text'])->toContain('的数据')->toContain('Invalid license key')
+        ->and(Health::failures())->not->toContain('cron');
 });
 
 it('says when a site address cannot be reached', function () {

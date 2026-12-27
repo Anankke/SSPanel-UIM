@@ -55,6 +55,7 @@ package-lock.json
 storage/LocalClientVersion.json
 storage/.install_lock
 storage/backups
+storage/geoip
 storage/maintenance
 storage/update.*
 coverage/

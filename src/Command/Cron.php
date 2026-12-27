@@ -7,11 +7,15 @@ namespace App\Command;
 use App\Models\Config;
 use App\Services\Account\ExpiryReminder;
 use App\Services\Account\IdleAccounts;
+use App\Services\Bot\Telegram\Webhook;
+use App\Services\ClientFiles;
 use App\Services\Cron as CronService;
 use App\Services\DB;
 use App\Services\Detect;
 use App\Services\Extension;
+use App\Services\GeoIP2;
 use App\Services\Health;
+use App\Services\Schedule\CronLock;
 use App\Services\Schedule\Job;
 use App\Services\Schedule\Schedule;
 use App\Services\Tickets;
@@ -22,7 +26,7 @@ use function array_values;
 final class Cron extends Command
 {
     public string $description = <<<EOL
-├─=: php xcat Cron - 站点定时任务，每五分钟；有任务报错时退出码 1，其余任务照跑
+├─=: php xcat Cron - 站点定时任务，每五分钟；上一轮还没跑完就跳过；有任务报错时退出码 1，其余任务照跑
 EOL;
 
     public function boot(): void
@@ -31,9 +35,27 @@ EOL;
         // It would keep every query of the run in memory
         DB::connection()->disableQueryLog();
 
+        $jobs = [...self::jobs(), ...Extension::get()->jobs()];
+
+        if (isset($this->argv[2])) {
+            foreach ($jobs as $job) {
+                if ($job->download && $job->name === $this->argv[2]) {
+                    Schedule::download($job, new DateTimeImmutable());
+                }
+            }
+
+            return;
+        }
+
+        if (! CronLock::take()) {
+            Health::cronStillOn();
+
+            return;
+        }
+
         Health::cronStarted();
 
-        $ok = Schedule::run([...self::jobs(), ...Extension::get()->jobs()], new DateTimeImmutable());
+        $ok = Schedule::run($jobs, new DateTimeImmutable());
 
         Health::cronFinished();
 
@@ -96,7 +118,10 @@ EOL;
                 : null,
             $on('enable_detect_gfw') ? Job::hourly('gfw_detection', Detect::gfw(...)) : null,
             $on('enable_detect_ban') ? Job::hourly('audit_ban', CronService::processAuditBans(...)) : null,
+            Webhook::isUnknown() ? Job::everyRun('telegram_webhook', Webhook::adopt(...)) : null,
             Job::everyRun('email_queue', CronService::processEmailQueue(...)),
+            ClientFiles::inUse() ? Job::download(ClientFiles::JOB, ClientFiles::complete(...)) : null,
+            GeoIP2::updatesItself() ? Job::download(GeoIP2::JOB, GeoIP2::update(...)) : null,
         ]));
     }
 }
