@@ -141,7 +141,10 @@ it('issues a verifier once', function () {
 
     expect($issue($this->node->id, $verifier)[1]['result'])->toBe('issued')
         ->and($issue($this->node->id, $verifier)[1]['result'])->toBe('unchanged')
-        ->and($issue($this->other->id, $verifier))->toBe([3, ['error' => 'verifier_conflict', 'message' => 'the verifier is already in use']])
+        ->and(credentialCommand("issue --node-id {$this->other->id} --deployment host.example.com/b --purpose node", $verifier))
+        ->toBe([3, ['error' => 'verifier_conflict', 'message' => 'the verifier is already in use']])
+        ->and(credentialCommand("issue --node-id {$this->other->id} --deployment host.example.com/a --purpose test_heartbeat", $verifier)[1]['error'])
+        ->toBe('verifier_conflict')
         ->and($issue($this->node->id, hash('sha256', $_ENV['muKey']))[1]['error'])->toBe('verifier_conflict')
         ->and($issue($this->node->id, 'plain-key')[1]['error'])->toBe('invalid_verifier')
         ->and($issue(999999999, hash('sha256', 'x'))[0])->toBe(4);
@@ -149,8 +152,33 @@ it('issues a verifier once', function () {
     credentialCommand('revoke --deployment host.example.com/a');
 
     expect($issue($this->node->id, $verifier)[1]['error'])->toBe('verifier_revoked')
+        ->and($issue($this->other->id, $verifier)[1]['error'])->toBe('verifier_revoked')
         ->and(credentialCommand('list')[1])->toBe(['result' => 'list', 'credentials' => []])
         ->and(credentialCommand('list --include-revoked')[1]['credentials'][0]['status'])->toBe('revoked');
+});
+
+it('lets a deployment use its key for several nodes', function () {
+    $key = credentialKey($this->node->id, 'host.example.com/a');
+    $add = fn (string $deployment): array => credentialCommand("issue --node-id {$this->other->id} --deployment $deployment --same-key");
+
+    expect($add('host.example.com/b')[1]['error'])->toBe('credential_not_found')
+        ->and($add('host.example.com/a')[1]['result'])->toBe('issued')
+        ->and($add('host.example.com/a')[1]['result'])->toBe('unchanged')
+        ->and(($this->ask)('users', $key, $this->node->id)[0])->toBe(200)
+        ->and(($this->ask)('users', $key, $this->other->id)[0])->toBe(200)
+        ->and(($this->ask)('users', $key)[1]['ret'])->toBe(0)
+        ->and(($this->ask)('users', $key, 999999999)[0])->toBe(401);
+
+    credentialCommand("revoke --deployment host.example.com/a --node-id {$this->other->id}");
+
+    expect(($this->ask)('users', $key, $this->other->id)[0])->toBe(401)
+        ->and(($this->ask)('users', $key, $this->node->id)[0])->toBe(200)
+        ->and($add('host.example.com/a')[1]['credential']['status'])->toBe('active')
+        ->and(($this->ask)('users', $key, $this->other->id)[0])->toBe(200);
+
+    credentialKey($this->node->id, 'host.example.com/a');
+
+    expect($add('host.example.com/a')[1]['error'])->toBe('verifier_ambiguous');
 });
 
 it('limits the refused requests of an address', function () {
