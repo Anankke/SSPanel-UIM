@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Ann;
 use App\Models\Config;
 use App\Models\DetectLog;
+use App\Models\DroppedEmail;
 use App\Models\EmailQueue;
 use App\Models\HourlyUsage;
 use App\Models\InviteCode;
@@ -19,6 +20,7 @@ use App\Models\SysLog;
 use App\Models\User;
 use App\Services\Mail\MailException;
 use App\Services\Node\NodeService;
+use App\Services\Node\PushNotice;
 use App\Services\Purchase\DayTrade;
 use App\Services\Purchase\Notice;
 use App\Services\Purchase\PlanTime;
@@ -34,9 +36,7 @@ use stdClass;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use Throwable;
 use function array_chunk;
-use function array_keys;
 use function array_push;
-use function array_values;
 use function count;
 use function date;
 use function implode;
@@ -73,6 +73,7 @@ final class Cron
         (new DetectLog())->where('datetime', '<', time() - 86400 * 3)->delete();
         (new OnlineLog())->where('last_time', '<', time() - 86400)->delete();
         NodeService::forgetOldTrafficReports();
+        DroppedEmail::forgetOld();
 
         echo Tools::toDateTime(time()) . ' 数据库清理完成' . PHP_EOL;
     }
@@ -105,7 +106,7 @@ final class Cron
 
     public static function detectNodeOffline(): void
     {
-        $nodes = (new Node())->where('type', 1)->get();
+        $nodes = NodeService::shownNodes()->get();
 
         foreach ($nodes as $node) {
             if ($node->getNodeOnlineStatus() >= 0 && $node->online === 1) {
@@ -180,7 +181,7 @@ final class Cron
 
     public static function expirePaidUserAccount(): void
     {
-        $traffic = Config::obtain('class_expire_reset_traffic') >= 0 ? Config::obtain('class_expire_reset_traffic') : null;
+        $traffic = Entitlement::trafficWithoutClass();
         $text = '你好，系统发现你的账号等级已经过期了。'
             . ($traffic === null ? '' : '流量已经被重置为' . $traffic . 'GB。');
 
@@ -199,9 +200,10 @@ final class Cron
 
         // From the start of the cron run, so that slow jobs before the queue do not delay a retry.
         $run = (int) $_SERVER['REQUEST_TIME'];
+        $settings_changed = (int) Config::obtain('mail_settings_changed_at');
         $ids = (new EmailQueue())->select(['id', 'array'])
             ->lazyById()
-            ->filter(static fn (EmailQueue $email): bool => $email->due() <= $run)
+            ->filter(static fn (EmailQueue $email): bool => $email->isReady($run, $settings_changed))
             ->pluck('id')
             ->all();
 
@@ -230,12 +232,14 @@ final class Cron
 
             $email = (new EmailQueue())->find($id);
 
-            if ($email === null || $email->due() > $run || ! $email->hold(time() + self::EMAIL_HOLD)) {
+            $early = $email !== null && $email->due() > $run;
+
+            if ($email === null || ! $email->isReady($run, $settings_changed) || ! $email->hold(time() + self::EMAIL_HOLD)) {
                 continue;
             }
 
             $array = (object) json_decode($email->array);
-            $tries = $array->_retry->tries;
+            $tries = $early ? 0 : $array->_retry->tries;
             unset($array->_retry);
             $retry = null;
             echo '发送邮件至 ' . $email->to_email . PHP_EOL;
@@ -262,6 +266,8 @@ final class Cron
                     $array->_retry = [
                         'tries' => $tries + 1,
                         'due' => $run + self::EMAIL_RETRY_AFTER * 2 ** $tries - self::EMAIL_RETRY_GRACE,
+                        'failed' => $run,
+                        'error' => DroppedEmail::reasonWithout($email->to_email, $e->getMessage()),
                     ];
                     // To the back of the queue, so that failing mails do not hold up the others.
                     $retry = $email->replicate()->fill(['array' => json_encode($array)]);
@@ -364,6 +370,7 @@ final class Cron
     public static function resetNodeBandwidth(DateTimeImmutable $day): void
     {
         (new Node())->where('bandwidthlimit_resetday', (int) $day->format('j'))->update(['node_bandwidth' => 0]);
+        PushNotice::due();
 
         echo Tools::toDateTime(time()) . ' 重设节点流量完成' . PHP_EOL;
     }
@@ -503,6 +510,14 @@ final class Cron
             if ($under_limit) {
                 $trade = self::tradeDays($user);
 
+                // The days that were taken are no reminder: he hears of those anyway.
+                if ($user->remind_traffic === 0 && $trade === null) {
+                    $user->traffic_notified = true;
+                    $user->save();
+
+                    continue;
+                }
+
                 try {
                     Notification::notifyUser(
                         $user,
@@ -590,7 +605,7 @@ final class Cron
             return;
         }
 
-        $nodes = (new Node())->where('type', 1)->get();
+        $nodes = NodeService::shownNodes()->get();
 
         foreach ($nodes as $node) {
             $node->updateNodeIp();
@@ -618,12 +633,13 @@ final class Cron
 
         foreach (array_chunk($expired, 1000) as $ids) {
             $emails = DB::connection()->transaction(static function () use ($ids): array {
-                $emails = (new EmailQueue())->whereIn('id', $ids)->lockForUpdate()->pluck('to_email', 'id')->all();
-                (new EmailQueue())->whereIn('id', array_keys($emails))->delete();
+                $emails = (new EmailQueue())->whereIn('id', $ids)->lockForUpdate()->get(['id', 'to_email', 'array']);
+                (new EmailQueue())->whereIn('id', $emails->pluck('id'))->delete();
+                DroppedEmail::record($emails);
 
-                return $emails;
+                return $emails->pluck('to_email')->all();
             });
-            array_push($dropped, ...array_values($emails));
+            array_push($dropped, ...$emails);
         }
 
         if ($dropped !== []) {

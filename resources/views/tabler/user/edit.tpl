@@ -458,6 +458,39 @@
                                                 </div>
                                             </div>
                                         </div>
+                                        {if $reminds_expire || $reminds_traffic}
+                                            <div class="col-sm-12 col-md-6">
+                                                <div class="card">
+                                                    <div class="card-body">
+                                                        <h3 class="card-title">提醒</h3>
+                                                        {if $reminds_expire}
+                                                            <label class="form-check form-switch">
+                                                                <input id="remind-expire" class="form-check-input" type="checkbox"{if $user->remind_expire} checked{/if}>
+                                                                <span class="form-check-label">套餐快到期时提醒我</span>
+                                                            </label>
+                                                        {/if}
+                                                        {if $reminds_traffic}
+                                                            <label class="form-check form-switch">
+                                                                <input id="remind-traffic" class="form-check-input" type="checkbox"{if $user->remind_traffic} checked{/if}>
+                                                                <span class="form-check-label">剩余流量不多时提醒我</span>
+                                                            </label>
+                                                        {/if}
+                                                    </div>
+                                                    <div class="card-footer">
+                                                        <div class="d-flex">
+                                                            <button class="btn btn-primary ms-auto"
+                                                                    hx-post="/user/edit/reminders" hx-swap="none"
+                                                                    hx-vals='js:{
+                                                                        {if $reminds_expire}remind_expire: document.getElementById("remind-expire").checked ? 1 : 0,{/if}
+                                                                        {if $reminds_traffic}remind_traffic: document.getElementById("remind-traffic").checked ? 1 : 0,{/if}
+                                                                    }'>
+                                                                修改
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {/if}
                                         {if $can_trade_days}
                                             <div class="col-sm-12 col-md-6">
                                                 <div class="card">

@@ -18,7 +18,7 @@ use const PHP_EOL;
 
 /**
  * Tells users that their class ends within expire_remind_days, once for each end. Those whose next plan is paid for, or
- * renews by itself, hear nothing.
+ * renews by itself, hear nothing, nor do those who do not want to.
  */
 final class ExpiryReminder
 {
@@ -27,6 +27,7 @@ final class ExpiryReminder
         $days = (int) Config::obtain('expire_remind_days');
         $users = User::query();
         $users->where('class', '>', 0)
+            ->where('remind_expire', 1)
             ->where('class_expire', '>', $now->format('Y-m-d H:i:s'))
             ->where('class_expire', '<=', $now->modify('+' . $days . ' days')->format('Y-m-d H:i:s'))
             // An end that was moved forward is no news: the user did that.
