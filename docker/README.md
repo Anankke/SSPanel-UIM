@@ -25,15 +25,16 @@ Point the domain at this host and open ports 80 and 443 first; the certificate i
 
 | 服务 Service | 作用 Role |
 |---|---|
-| `init` | 每次 `docker compose up` 运行一次：等待数据库、运行 `xcat Migration latest` 与 `xcat Tool importSetting` 后退出；任一失败则以非零退出，`web` 与 `cron` 不启动 / Runs once per `docker compose up`: waits for the database, runs `xcat Migration latest` and `xcat Tool importSetting`, then exits; if either fails it exits non-zero and `web` and `cron` are not started |
+| `init` | 每次 `docker compose up` 运行一次：等待数据库、运行 `xcat Migration latest` 与 `xcat Tool importSetting` 后退出；任一失败则以非零退出，`web`、`cron` 与 `push` 不启动 / Runs once per `docker compose up`: waits for the database, runs `xcat Migration latest` and `xcat Tool importSetting`, then exits; if either fails it exits non-zero and `web`, `cron` and `push` are not started |
 | `web` | 网站与节点 API，不运行迁移 / Website and node API; never runs migrations |
 | `cron` | 每 5 分钟运行 `php xcat Cron`（supercronic） / Runs `php xcat Cron` every 5 minutes (supercronic) |
+| `push` | 把用户和节点的改动几秒内推给连着的节点，支持的后端是 Xboard-Node；停了的话节点照旧每分钟来取 / Tells connected nodes of changed users and nodes within seconds, for Xboard-Node; without it nodes ask every minute as before |
 | `mariadb` | MariaDB 11.8 |
 | `redis` | Redis 8，只保存限流计数与临时验证状态，不持久化 / Holds rate limits and short-lived verification state only, not persisted |
 
-外部监控可以探测 `/healthz`：正常返回 200；数据库连不上、定时任务停止、发信一直失败或目录不可写时返回 503。
+外部监控可以探测 `/healthz`：正常返回 200；数据库连不上、定时任务停止或目录不可写时返回 503。
 
-Monitors can probe `/healthz`: 200 when all is well, 503 when the database is unreachable, the scheduled tasks have stopped, mail keeps failing or a directory is not writable.
+Monitors can probe `/healthz`: 200 when all is well, 503 when the database is unreachable, the scheduled tasks have stopped or a directory is not writable.
 
 支持的部署形态是单机 `docker compose`；多个 `web` 副本同时首次启动不在支持范围内。
 
@@ -73,9 +74,9 @@ docker compose exec web vi /data/sspanel/.config.php   # 例如 $_ENV['timeZone'
 docker compose restart web cron
 ```
 
-不要在容器中运行 `php xcat Update`，它会把 `.config.php` 改写成完整的示例文件。
+`push` 自己发现 `.config.php` 改了并重启，不用管。
 
-Do not run `php xcat Update` in the container; it rewrites `.config.php` into a full copy of the example file.
+`push` notices a changed `.config.php` and restarts by itself.
 
 ## 用别的数据库 | Another Database
 
@@ -147,9 +148,9 @@ docker compose up -d
 
 With `SSPANEL_VERSION` pinned in `.env`, build that version: `docker build --pull --build-arg SSPANEL_VERSION=<version> -t sspanel-uim-sqlsrv:<version> .`
 
-升级时不运行 `docker compose pull`，重新构建后再运行 `docker compose up -d`；退回旧版本也要先构建那个版本。备份、恢复和清迁移锁都和别的库一样。
+升级时不运行 `docker compose pull`，重新构建后再运行 `docker compose up -d`；退回旧版本也要先构建那个版本。备份和恢复都和别的库一样。
 
-To upgrade, build again instead of running `docker compose pull`, then run `docker compose up -d`; to go back to an older version, build that version first. Backing up, restoring and removing the migration lock work as with the other databases.
+To upgrade, build again instead of running `docker compose pull`, then run `docker compose up -d`; to go back to an older version, build that version first. Backing up and restoring work as with the other databases.
 
 ## 反向代理与 CDN | Behind a Reverse Proxy or CDN
 
@@ -182,28 +183,30 @@ List the proxy's addresses in `trusted_proxies`: the Docker bridge range for an 
 
 ## 升级 | Upgrade
 
+在放 `compose.yaml` 的目录里运行，`<新版本号>` 换成要升到的版本，例如 `26.5.0`：
+
+In the directory of `compose.yaml`, with the version to upgrade to, such as `26.5.0`, in place of `<新版本号>`:
+
 ```bash
-docker compose pull
-docker compose up -d
+sed -i '/^[^#]*SSPANEL_VERSION *=[^#a-z]*[0-9<]/s/=.*/=<新版本号>/' .env && docker compose pull && docker compose up -d
 ```
 
-固定版本时修改 `.env` 中的 `SSPANEL_VERSION` 后执行 `docker compose up -d`。`init` 用新镜像自动运行迁移；迁移失败时 `docker compose up -d` 报错，`web` 与 `cron` 不启动，原因见 `docker compose logs init`。改好以后再运行一次 `docker compose up -d`，或者照下面退回旧版本。
+`.env` 里固定了 `SSPANEL_VERSION` 的，这一行会改成新版本；没有固定的，升到最新版。`init` 用新镜像自动运行迁移；迁移失败时 `docker compose up -d` 报错，`web` 与 `cron` 不启动，原因见 `docker compose logs init`。改好以后再运行一次 `docker compose up -d`，或者照下面[退回旧版本](#退回旧版本--going-back)。
 
-With a pinned version, change `SSPANEL_VERSION` in `.env` and run `docker compose up -d`. `init` runs the migrations of the new image; if one fails `docker compose up -d` reports it, `web` and `cron` are not started, and `docker compose logs init` shows why. Fix that and run `docker compose up -d` again, or go back to the old version as below.
+A version pinned as `SSPANEL_VERSION` in `.env` becomes the new one; without one the site goes to the latest. `init` runs the migrations of the new image; if one fails `docker compose up -d` reports it, `web` and `cron` are not started, and `docker compose logs init` shows why. Fix that and run `docker compose up -d` again, or [go back](#退回旧版本--going-back) to the old version as below.
 
-上一次升级中途断电、数据库停掉或者被强行结束的，日志里会是 `Another migration is running`。先清掉它留下的锁再运行：
+上一次升级中途断电、数据库停掉或者被强行结束的，也是再运行一次 `docker compose up -d`，它接着做。
 
-When the last try was cut off by a power failure, a stopped database or a kill, the log says `Another migration is running`. Remove the lock it left behind first:
+The same goes for a try that was cut off by a power failure, a stopped database or a kill: run `docker compose up -d` again and it goes on.
+
+### 加上 `push` 服务 | Adding the `push` Service
+
+`compose.yaml` 是 26.4.1 及以前下载的，里面没有 `push`，节点照旧每分钟来取一次，不换也行。想要几秒内生效，在放 `compose.yaml` 的目录里重新下载它；自己改过这个文件的，先记下改动，换完再改回去：
+
+A `compose.yaml` from 26.4.1 or earlier has no `push`: nodes ask every minute as before, and it can stay that way. For changes within seconds, download it again in its directory; if you have edited the file, note your changes first and make them again:
 
 ```bash
-docker compose exec mariadb sh -c 'mariadb -u sspanel -p"$MARIADB_PASSWORD" sspanel -e "TRUNCATE migration_locks"'
-docker compose up -d
-```
-
-用自己的数据库服务器的，在那个库里执行 `TRUNCATE TABLE migration_locks`。用 SQLite 的，第一条命令换成 / On a database server of your own, run `TRUNCATE TABLE migration_locks` in that database. With SQLite the first command is:
-
-```bash
-docker compose run --rm init php -r '(new SQLite3("/data/sspanel/sspanel.sqlite"))->exec("DELETE FROM migration_locks");'
+cp compose.yaml compose.yaml.bak && curl -fsSLO https://raw.githubusercontent.com/Anankke/SSPanel-UIM/master/docker/compose.yaml && docker compose up -d
 ```
 
 ## 备份与恢复 | Backup and Restore
@@ -217,22 +220,38 @@ docker compose exec web php xcat Backup
 docker compose cp web:/data/sspanel/backups .   # 拷出来，存到别的机器 / copy them out and keep them elsewhere
 ```
 
-每份备份是一个 zip，包含整个数据库、`.config.php` 与站点自己的订阅模板，存放在 `/data/sspanel/backups`，不会自动删除。
+每份备份是一个 zip，包含整个数据库、`.config.php` 与站点自己的订阅模板，存放在 `/data/sspanel/backups`。升级时自动存的（文件名以 `upgrade-` 或 `failed-` 开头）满 30 天、又不是最近两次成功升级之前的，下一次升级成功后删掉；自己存的不会删。要留住哪一份，给它改个名。
 
-Each backup is a zip with the whole database, `.config.php` and the subscription templates of the site, kept in `/data/sspanel/backups` and never deleted automatically.
+Each backup is a zip with the whole database, `.config.php` and the subscription templates of the site, kept in `/data/sspanel/backups`. Those that upgrades make (names that begin with `upgrade-` or `failed-`) are deleted after the next successful upgrade once they are 30 days old, except the ones from before the last two successful upgrades; those you make are never deleted. To keep one, rename it.
 
 恢复 / To restore:
 
 ```bash
-docker compose stop web cron
 docker compose run --rm init php xcat Restore   # 列出备份，文件名里是站点时区的备份时间 / list them, named after the time of the backup in the time zone of the site
 docker compose run --rm init php xcat Restore storage/backups/<文件 file>.zip   # 问到时输入 y / answer y
-docker compose up -d
 ```
 
-迁移运行后不支持直接换回旧版本镜像：旧代码不保证能使用新的数据库结构。要退回旧版本，先照上面恢复升级前的备份，在 `docker compose up -d` 之前把 `.env` 里的 `SSPANEL_VERSION` 改成旧版本，没有这一行就加上。升级失败后又运行过 `docker compose up -d` 的，每次都会多一份备份，要用的是第一次升级时的那份。
+网站和定时任务会自己停下，恢复完再开，不用先停容器。备份比现在的版本旧时，再问一次要不要接着升到现在的版本。中途断了，再运行一次同一条命令。
 
-Going back to an older image after its migrations have run is not supported by itself: older code is not guaranteed to work with the newer schema. To go back, restore the backup taken before the upgrade as above and set `SSPANEL_VERSION` in `.env` to the old version, adding the line if there is none, before `docker compose up -d`. Each `docker compose up -d` after a failed upgrade adds a backup; the one to restore is that of the first try.
+The site and the scheduled tasks stop by themselves and go on when it is done, so there is no need to stop the containers. For a backup from an older version it asks whether to go on to the present one. If it is cut off, run the same command again.
+
+### 退回旧版本 | Going Back
+
+迁移运行后不能只换回旧版本的镜像，数据库要一起退。在放 `compose.yaml` 的目录里运行，问到时输入 `y`：
+
+After its migrations have run, a new version cannot simply be replaced by the older image; the database has to go back with it. In the directory of `compose.yaml`, and answer `y`:
+
+```bash
+docker compose run --rm -u root -v "$PWD/.env:/.env" init php docker/rollback.php && docker compose up -d
+```
+
+数据库、`.config.php` 和订阅模板回到上一次升级之前，`.env` 里的 `SSPANEL_VERSION` 改成升级前的版本，升级之后的订单、用户和设置都会丢失。升级失败、网站没起来时也用这一条，不要先改 `.env`。中途断了，再运行一次。
+
+The database, `.config.php` and the subscription templates go back to before the last upgrade, and `SSPANEL_VERSION` in `.env` becomes the version from before it; orders, users and settings since the upgrade are lost. Use the same command when an upgrade has failed and the site is down, without changing `.env` first. If it is cut off, run it again.
+
+以后要再升级，还是用[升级](#升级--upgrade)那一条命令。同一次升级没做完的，再运行 `docker compose up -d` 不会再存一份备份。
+
+To upgrade again later, use the command of [Upgrade](#升级--upgrade) as usual. Running `docker compose up -d` again after a failed upgrade does not make another backup.
 
 ## 数据 | Data
 
