@@ -50,6 +50,10 @@ describe('Tools::autoBytes', function () {
             ->toBeString()
             ->toBe('0B');
     });
+
+    it('returns 0B for less than a byte', function () {
+        expect(Tools::autoBytes(0.4))->toBe('0B');
+    });
 });
 
 describe('Tools::autoBytesR', function () {
