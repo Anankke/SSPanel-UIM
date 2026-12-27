@@ -24,7 +24,7 @@ final class Postmark extends Base
                 'To' => $to,
                 'Subject' => $subject,
                 'HtmlBody' => $body,
-                'MessageStream' => $configs['postmark_stream'],
+                'MessageStream' => $configs['postmark_stream'] ?: 'outbound',
             ],
         ]);
 

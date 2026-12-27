@@ -86,6 +86,26 @@ it('tells the admin why the test mail was not sent', function (string $how) {
         ->and($log->message)->toContain(substr($body['msg'], strlen('测试邮件发送失败 ')));
 })->with(['exception', 'error']);
 
+it('tests the settings of the form, saved or not', function () {
+    Config::set('email_driver', 'none');
+    mailFailureActAs(true);
+    $form = [...MailLab::job('smtp', MailLab::closedPort())['config'], 'smtp_password' => 'not-saved-yet'];
+
+    $body = mailFailureBody($this->post('/admin/setting/test/email', ['recipient' => 'user@example.com', ...$form]));
+
+    expect($body['msg'])->toStartWith('测试邮件发送失败 ')
+        ->and(Config::obtain('email_driver'))->toBe('none')
+        ->and(Config::obtain('smtp_password'))->toBe('')
+        ->and((int) Config::obtain('mail_failures'))->toBe(0);
+
+    foreach ($form as $item => $value) {
+        Config::set($item, $value);
+    }
+
+    mailFailureBody($this->post('/admin/setting/test/email', ['recipient' => 'user@example.com', ...$form]));
+    expect((int) Config::obtain('mail_failures'))->toBe(1);
+});
+
 it('answers a password reset the same whether the address is unknown or the mail was not sent', function (string $how) {
     mailFailureBreak($how);
     mailFailureActAs(false);

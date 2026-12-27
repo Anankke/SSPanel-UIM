@@ -26,6 +26,12 @@ it('reads the table once, however many settings are asked for', function () {
     expect(DB::connection()->getQueryLog())->toHaveCount(1);
 });
 
+it('tries values without saving them', function () {
+    expect(Config::using(['daily_job_hour' => '7', 'no_such_setting' => '1'], static fn (): array => Config::getClass('cron') + ['none' => Config::obtain('no_such_setting')]))
+        ->toMatchArray(['daily_job_hour' => 7, 'none' => ''])
+        ->and(Config::obtain('daily_job_hour'))->toBe(0);
+});
+
 it('has what was set at once', function () {
     expect(Config::obtain('daily_job_hour'))->toBe(0);
 

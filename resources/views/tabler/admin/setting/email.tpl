@@ -541,6 +541,9 @@
                     type: 'POST',
                     dataType: "json",
                     data: {
+                        {foreach $update_field as $key}
+                        {$key}: $('#{$key}').val(),
+                        {/foreach}
                         recipient: $('#recipient').val(),
                     },
                     success: function (data) {
