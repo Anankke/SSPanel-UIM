@@ -45,7 +45,7 @@
         "phpmailer/phpmailer": "^7",
         "postal/postal": "^2",
         "ramsey/uuid": "^4",
-        "resend/resend-php": "^0.18.1",
+        "resend/resend-php": "^1.23.0",
         "sebastian/diff": "^9",
         "sendgrid/sendgrid": "^8",
         "sentry/sdk": "^4",
