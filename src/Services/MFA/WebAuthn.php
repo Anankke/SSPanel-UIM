@@ -150,7 +150,7 @@ final class WebAuthn
     {
         $requestOptions = $token === null ? false : self::takeRequestOptions($token);
         if ($requestOptions === false) {
-            return ['ret' => 0, 'msg' => '验证请求已过期，请重试'];
+            return ['ret' => 0, 'msg' => '验证请求已过期，请重试', 'expired' => true];
         }
         $serializer = self::getSerializer();
         try {
@@ -226,7 +226,7 @@ final class WebAuthn
             $redis = (new Cache())->initRedis();
             $creationOptions = $redis->get('webauthn_register_' . $user->id);
             if ($creationOptions === false) {
-                return ['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试'];
+                return ['ret' => 0, 'msg' => '注册请求已过期，请重试', 'expired' => true];
             }
             $publicKeyCredentialCreationOptions = $serializer->deserialize(
                 $creationOptions,

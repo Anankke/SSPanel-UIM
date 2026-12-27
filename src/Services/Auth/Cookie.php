@@ -18,20 +18,33 @@ final class Cookie extends Base
 {
     private const NOTHING = ['uid' => '', 'email' => '', 'key' => '', 'ip' => '', 'device' => '', 'expire_in' => ''];
 
+    private const RENEWED_FOR = 3600;
+
     public function login($uid, $time): void
     {
-        $user = (new User())->find($uid);
-        $expire_in = $time + time();
+        self::give((new User())->find($uid), $time + time());
+    }
 
-        self::forgetDomainCookies();
-        CookieUtils::set([
-            'uid' => (string) $uid,
-            'email' => $user->email,
-            'key' => Hash::cookieHash($user->pass, $user->id, $expire_in),
-            'ip' => Hash::ipHash($_SERVER['REMOTE_ADDR'], $uid, $expire_in),
-            'device' => Hash::deviceHash($_SERVER['HTTP_USER_AGENT'], $uid, $expire_in),
-            'expire_in' => (string) $expire_in,
-        ], $expire_in);
+    /**
+     * @param User $user as getUser() has checked it: one read again could have a password changed since, which ends this login
+     */
+    public function renew(User $user): void
+    {
+        $expire_in = (int) CookieUtils::get('expire_in');
+        $left = $expire_in - time();
+
+        if ($left < 0 || $left >= self::RENEWED_FOR / 2) {
+            return;
+        }
+
+        // getUser() lets in any login that comes through a node; here it would be bound to the address of the node.
+        if (Config::obtain('enable_login_bind_ip')
+            && CookieUtils::get('ip') !== Hash::ipHash($_SERVER['REMOTE_ADDR'], $user->id, $expire_in)
+        ) {
+            return;
+        }
+
+        self::give($user, time() + self::RENEWED_FOR);
     }
 
     public function getUser(): User
@@ -106,6 +119,19 @@ final class Cookie extends Base
     {
         self::forgetDomainCookies();
         CookieUtils::set(self::NOTHING, 0);
+    }
+
+    private static function give(User $user, int $expire_in): void
+    {
+        self::forgetDomainCookies();
+        CookieUtils::set([
+            'uid' => (string) $user->id,
+            'email' => $user->email,
+            'key' => Hash::cookieHash($user->pass, $user->id, $expire_in),
+            'ip' => Hash::ipHash($_SERVER['REMOTE_ADDR'], $user->id, $expire_in),
+            'device' => Hash::deviceHash($_SERVER['HTTP_USER_AGENT'], $user->id, $expire_in),
+            'expire_in' => (string) $expire_in,
+        ], $expire_in);
     }
 
     /**

@@ -15,6 +15,7 @@
                         <div>登 录</div>
                     </a>
                 </div>
+                {include file='auth/https_notice.tpl'}
                 {if $public_setting['reg_mode'] !== 'close'}
                     <div class="rowtocol">
                         <div class="auth-row">

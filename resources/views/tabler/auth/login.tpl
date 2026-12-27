@@ -10,6 +10,7 @@
                 <img src="/images/uim-logo-round_96x96.png" height="64" alt="SSPanel-UIM Logo">
             </a>
         </div>
+        {include file='auth/https_notice.tpl'}
         <div class="card card-md">
             <div class="card-body">
                 <h2 class="card-title text-center mb-4">登录到用户中心</h2>

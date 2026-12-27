@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Account\SignUp;
 use App\Services\AccountStanding;
@@ -344,8 +343,7 @@ final class UserController extends BaseController
 
     public function disableMfa(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $user = (new User())->findOrFail((int) $args['id']);
-        (new MFADevice())->where('userid', $user->id)->whereIn('type', ['totp', 'fido'])->delete();
+        (new User())->findOrFail((int) $args['id'])->disableMfa();
 
         return $response->withJson([
             'ret' => 1,
