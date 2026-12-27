@@ -211,6 +211,28 @@
             });
         }
 
+        function enableCoupon(coupon_id) {
+            $('#notice-message').text('确定启用此优惠码？');
+            noticeDialog.show();
+            $('#notice-confirm').off('click').on('click', function () {
+                $.ajax({
+                    url: "/admin/coupon/" + coupon_id + "/enable",
+                    type: 'POST',
+                    dataType: "json",
+                    success: function (data) {
+                        if (data.ret === 1) {
+                            $('#success-message').text(data.msg);
+                            successDialog.show();
+                            reloadTableAjax();
+                        } else {
+                            $('#fail-message').text(data.msg);
+                            failDialog.show();
+                        }
+                    }
+                })
+            });
+        }
+
         function reloadTableAjax() {
             table.ajax.reload(null, false);
         }

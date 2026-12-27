@@ -27,7 +27,7 @@ use const LOG_WARNING;
 final readonly class NodeAuth
 {
     /**
-     * @param Node|null $node 全站 muKey 的请求没带节点号或节点不存在时为 null
+     * @param Node|null $node 全站 muKey 的请求没带节点号或节点不存在，或者管几个节点的密钥没带节点号时为 null
      */
     private function __construct(public ?Node $node, public string $purpose)
     {
@@ -45,6 +45,42 @@ final readonly class NodeAuth
         mixed $node_id,
         bool $heartbeat = false
     ): self {
+        return self::limited(
+            $request,
+            static fn (string $ip): self => self::verify($request, $ip, $key, $node_id, $heartbeat)
+        );
+    }
+
+    /**
+     * 按机器连的后端该起哪些节点。回空的它会全部停掉，所以没见过的密钥要拒绝，都撤销了才是空的
+     *
+     * @return array<int, Node>
+     */
+    public static function machineNodes(ServerRequestInterface $request, #[SensitiveParameter] mixed $key): array
+    {
+        return self::limited($request, static function (string $ip) use ($request, $key): array {
+            self::checkSite($request, $key);
+            $rows = NodeCredential::find($key)->where('purpose', NodeCredential::PURPOSE_NODE);
+
+            if ($rows->isEmpty()) {
+                throw self::refuse('key_invalid', null);
+            }
+
+            self::checkIp($ip);
+
+            return (new Node())->whereIn('id', $rows->whereNull('revoked_at')->pluck('node_id'))->orderBy('id')->get()->all();
+        });
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(string): T $verify
+     *
+     * @return T
+     */
+    private static function limited(ServerRequestInterface $request, callable $verify): mixed
+    {
         $ip = $request->getServerParams()['REMOTE_ADDR'] ?? '';
         $limit = Config::obtain('enable_rate_limit') ? new RateLimit() : null;
 
@@ -54,7 +90,7 @@ final readonly class NodeAuth
         }
 
         try {
-            return self::verify($request, $ip, $key, $node_id, $heartbeat);
+            return $verify($ip);
         } catch (NodeRefused $e) {
             $limit?->checkRateLimit('webapi_ip', $ip);
 
@@ -70,23 +106,13 @@ final readonly class NodeAuth
         mixed $node_id,
         bool $heartbeat
     ): self {
-        if (! is_string($key) || $key === '') {
-            throw new NodeRefused('Invalid request.');
-        }
-
-        if (! Config::obtain('webAPI') || 'https://' . $request->getHeaderLine('Host') !== $_ENV['webAPIUrl']) {
-            throw new NodeRefused('Invalid request.');
-        }
+        self::checkSite($request, $key);
 
         [$auth, $used] = $_ENV['muKey'] !== '' && hash_equals($_ENV['muKey'], $key)
             ? self::bySiteKey($node_id)
             : self::byCredential($key, $node_id);
 
-        if (Config::obtain('checkNodeIp') && ! in_array($ip, ['127.0.0.1', '::1', '0:0:0:0:0:0:0:1'], true) &&
-            ! (new Node())->where('ipv4', $ip)->orWhere('ipv6', $ip)->exists()
-        ) {
-            throw new NodeRefused('Invalid request IP.');
-        }
+        self::checkIp($ip);
 
         if ($auth->purpose !== NodeCredential::PURPOSE_NODE && ! $heartbeat) {
             throw self::refuse('purpose_not_allowed', $auth->node->id);
@@ -101,6 +127,24 @@ final readonly class NodeAuth
         }
 
         return $auth;
+    }
+
+    private static function checkSite(ServerRequestInterface $request, #[SensitiveParameter] mixed $key): void
+    {
+        if (! is_string($key) || $key === '' || ! Config::obtain('webAPI') ||
+            'https://' . $request->getHeaderLine('Host') !== $_ENV['webAPIUrl']
+        ) {
+            throw new NodeRefused('Invalid request.');
+        }
+    }
+
+    private static function checkIp(string $ip): void
+    {
+        if (Config::obtain('checkNodeIp') && ! in_array($ip, ['127.0.0.1', '::1', '0:0:0:0:0:0:0:1'], true) &&
+            ! (new Node())->where('ipv4', $ip)->orWhere('ipv6', $ip)->exists()
+        ) {
+            throw new NodeRefused('Invalid request IP.');
+        }
     }
 
     /**
@@ -125,24 +169,34 @@ final readonly class NodeAuth
     }
 
     /**
-     * @return array{self, array{string, int, string, ?int}}
+     * @return array{self, array{string, int, string, ?int}|null}
      */
     private static function byCredential(#[SensitiveParameter] string $key, mixed $node_id): array
     {
-        $row = NodeCredential::find($key);
+        $rows = NodeCredential::find($key);
+
+        if ($rows->isEmpty()) {
+            throw self::refuse('key_invalid', null);
+        }
+
+        $active = $rows->whereNull('revoked_at');
+
+        if ($node_id === null && $active->count() > 1) {
+            return [new self(null, NodeCredential::PURPOSE_NODE), null];
+        }
+
+        $row = $node_id === null
+            ? $active->first() ?? $rows->first()
+            : $rows->first(static fn (object $row): bool => is_scalar($node_id) && (string) $row->node_id === (string) $node_id);
 
         if ($row === null) {
-            throw self::refuse('key_invalid', null);
+            throw self::refuse('credential_other_node', (int) $rows->first()->node_id);
         }
 
         $owner = (int) $row->node_id;
 
         if ($row->revoked_at !== null) {
             throw self::refuse('credential_revoked', $owner);
-        }
-
-        if ($node_id !== null && (! is_scalar($node_id) || (string) $node_id !== (string) $owner)) {
-            throw self::refuse('credential_other_node', $owner);
         }
 
         $node = (new Node())->find($owner);

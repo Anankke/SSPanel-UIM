@@ -49,8 +49,19 @@ it('disables the chosen coupon and no other', function () {
         ->and(couponDisableState($last))->toBe(0);
 });
 
-it('says so when the coupon does not exist', function () {
-    $response = $this->post('/admin/coupon/999999999/disable');
+it('enables a disabled coupon again and keeps its other limits', function () {
+    $id = couponDisableCreate();
+    $limit = json_decode((new UserCoupon())->find($id)->limit, true);
+    $this->post("/admin/coupon/{$id}/disable");
+
+    $response = $this->post("/admin/coupon/{$id}/enable");
+
+    expect(json_decode((string) $response->getBody(), true))->toBe(['ret' => 1, 'msg' => '启用成功'])
+        ->and(json_decode((new UserCoupon())->find($id)->limit, true))->toBe($limit);
+});
+
+it('says so when the coupon does not exist', function (string $action) {
+    $response = $this->post('/admin/coupon/999999999/' . $action);
 
     expect(json_decode((string) $response->getBody(), true))->toBe(['ret' => 0, 'msg' => '优惠码不存在']);
-});
+})->with(['disable', 'enable']);

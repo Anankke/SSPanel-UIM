@@ -141,7 +141,7 @@
                                                     <div class="btn-list">
                                                         {foreach $im_services as $service}
                                                         {if $service === 'Telegram'}
-                                                        <a class="btn btn-primary" target="_blank"
+                                                        <a class="btn btn-primary" id="telegram-link" target="_blank"
                                                            href="https://t.me/{$public_setting['telegram_bot']}?start={$telegram_code}">
                                                             绑定 Telegram
                                                         </a>
@@ -155,7 +155,7 @@
                                                     </div>
                                                     {if $telegram_code !== null}
                                                     <p class="mt-3 mb-0">
-                                                        打不开就把 <code>/start {$telegram_code}</code> 私聊发给 @{$public_setting['telegram_bot']}。10 分钟内有效，只能用一次。
+                                                        打不开就把 <code id="telegram-code">/start {$telegram_code}</code> 私聊发给 @{$public_setting['telegram_bot']}。10 分钟内有效，只能用一次。
                                                     </p>
                                                     {/if}
                                                     {/if}
@@ -363,12 +363,36 @@
                                                 </div>
                                             </div>
                                         </div>
+                                        <div class="col-sm-12">
+                                            <div class="card">
+                                                <div class="card-body">
+                                                    <h3 class="card-title">作废旧订阅</h3>
+                                                    <p>订阅地址、连接密码和 UUID 一次全换掉，旧的订阅地址和已经导入的节点都不能再用。换完请把下面的新地址导入客户端</p>
+                                                    <div class="input-group">
+                                                        <input id="subscription-link" type="text" class="form-control" readonly
+                                                               aria-label="订阅地址" value="{$subscription_link}">
+                                                        <button class="btn copy" type="button" data-copies="subscription-link"
+                                                                data-clipboard-text="{$subscription_link}">
+                                                            复制
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div class="card-footer">
+                                                    <div class="d-flex">
+                                                        <button class="btn btn-primary ms-auto bg-red"
+                                                                hx-post="/user/edit/subscription_reset" hx-swap="none">
+                                                            全部换掉
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
                                         <div class="col-sm-12 col-md-6">
                                             <div class="card">
                                                 <div class="card-body">
                                                     <h3 class="card-title">重置订阅地址</h3>
                                                     <p>重置订阅地址后，旧的订阅地址将无法获取配置，但节点配置仍能使用。
-                                                        如果希望作废旧节点配置请配合重置连接密码操作</p>
+                                                        要连旧节点配置一起作废，请用上面的「作废旧订阅」</p>
                                                 </div>
                                                 <div class="card-footer">
                                                     <div class="d-flex">
@@ -438,8 +462,8 @@
                                             <div class="col-sm-12 col-md-6">
                                                 <div class="card">
                                                     <div class="card-body">
-                                                        <h3 class="card-title">自动换流量</h3>
-                                                        <p>剩余流量不多时，自动用等级天数换流量。只对按周期重置流量的套餐有效，换完会通知你</p>
+                                                        <h3 class="card-title">{$auto_day_trade_name}</h3>
+                                                        <p>剩余流量不多时{$auto_day_trade_name}：用掉一些等级天数，加一些流量。只对按周期重置流量的套餐有效，换完会通知你</p>
                                                         <div class="mb-3">
                                                             <select id="auto-day-trade" class="form-select">
                                                                 <option value="0" {if ! $user->auto_day_trade}selected{/if}>关闭</option>
@@ -494,6 +518,7 @@
                                                     <h3 class="card-title">修改主题</h3>
                                                     <div class="mb-3">
                                                         <select id="user-theme" class="form-select">
+                                                            <option value="">跟随站点</option>
                                                             {foreach $themes as $theme}
                                                             <option value="{$theme}"
                                                                     {if $user->theme === $theme}selected{/if}>{$theme}
@@ -649,6 +674,10 @@
 
     {include file='user/footer.tpl'}
     <script>
+        {if $telegram_code !== null}
+        renewTelegramCode();
+        {/if}
+
         {if not $totpDevices}
         const totpModal = () => tabler.bootstrap.Modal.getOrCreateInstance(document.getElementById('totpModal'), {
             backdrop: 'static',

@@ -62,7 +62,7 @@ final class TOTP
         $redis = (new Cache())->initRedis();
         $token = $redis->get('totp_register_' . $user->id);
         if ($token === false) {
-            return ['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试'];
+            return ['ret' => 0, 'msg' => '注册请求已过期，请重试', 'expired' => true];
         }
         $ga = new GoogleAuthenticator();
         if (! $ga->verifyCode($token, $code)) {

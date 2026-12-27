@@ -469,7 +469,7 @@
     },
     {
         "item": "postmark_stream",
-        "value": "",
+        "value": "outbound",
         "class": "email",
         "is_public": 0,
         "type": "string",
@@ -1735,6 +1735,15 @@
         "type": "int",
         "default": "0",
         "mark": "上次发出定时任务告警的时间"
+    },
+    {
+        "item": "telegram_webhook",
+        "value": "[]",
+        "class": "health",
+        "is_public": 0,
+        "type": "array",
+        "default": "[]",
+        "mark": "Telegram 机器人现在接在哪里，接不好的原因"
     },
     {
         "item": "mail_failures",

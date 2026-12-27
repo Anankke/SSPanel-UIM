@@ -167,6 +167,7 @@ final readonly class V2boardServer
             'server_key' => $length === 0
                 ? ''
                 : base64_encode(substr(md5((string) (int) ($this->parent ?? $this->row)->created_at), 0, $length)),
+            ...$length === 0 ? [] : ['user_key' => 'uuid'],
         ];
     }
 

@@ -9,7 +9,7 @@
     <div class="pay-qrcode" id="{$gateway}-scan" hidden>
         <p>手机支付宝扫描支付</p>
         <div id="{$gateway}-qrcode"></div>
-        <p>支付成功后请手动刷新页面</p>
+        <p>付完款，这个页面会自动更新</p>
     </div>
 </div>
 

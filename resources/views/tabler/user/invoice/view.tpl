@@ -173,3 +173,7 @@
     </div>
 
     {include file='user/footer.tpl'}
+
+    {if $awaits_payment}
+        <script>watchInvoice({$invoice->id});</script>
+    {/if}

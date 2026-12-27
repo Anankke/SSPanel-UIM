@@ -10,7 +10,6 @@ use App\Models\User;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
-use voku\helper\AntiXSS;
 use function array_keys;
 use function error_log;
 use function implode;
@@ -40,7 +39,7 @@ final class TicketDesk
             throw new TicketRefused('最近 30 天开的工单已到上限，请在已有的工单里回复');
         }
 
-        $ticket = Tickets::open($user, self::clean($title), self::clean($type), self::clean($comment));
+        $ticket = Tickets::open($user, $title, $type, $comment);
         self::tellAdmins('新工单被开启', '管理员，有人开启了新的工单，请你及时处理。');
 
         return $ticket;
@@ -59,7 +58,7 @@ final class TicketDesk
             throw new TicketRefused('请填写回复内容');
         }
 
-        $ticket = Tickets::replyAsUser($id, $user, self::clean($comment));
+        $ticket = Tickets::replyAsUser($id, $user, $comment);
         self::tellAdmins(
             '工单被回复',
             '管理员，有人回复了 <a href="' .
@@ -78,11 +77,6 @@ final class TicketDesk
         }
 
         Tickets::close($id, $user->id);
-    }
-
-    private static function clean(string $text): string
-    {
-        return (string) (new AntiXSS())->xss_clean($text);
     }
 
     /**

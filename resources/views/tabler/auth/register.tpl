@@ -8,6 +8,7 @@
                 <img src="/images/uim-logo-round_96x96.png" height="64" alt="SSPanel-UIM Logo">
             </a>
         </div>
+        {include file='auth/https_notice.tpl'}
         <div class="card card-md">
             {if $public_setting['reg_mode'] !== 'close'}
                 <div class="card-body">

@@ -8,11 +8,13 @@ declare(strict_types=1);
  * @group api
  */
 
+use App\Models\Config;
 use App\Models\DetectRule;
 use App\Models\Node;
 use App\Models\OnlineLog;
 use App\Models\User;
 use App\Services\DB;
+use App\Services\Node\NodeCredential;
 use Ramsey\Uuid\Uuid;
 
 const UNIPROXY = '/api/v1/server/UniProxy/';
@@ -352,4 +354,61 @@ it('sends Xboard-Node to polling, with the token in the body', function () {
 
     expect((string) $response->getBody())
         ->toBe('{"websocket":{"enabled":false},"settings":{"push_interval":60,"pull_interval":60}}');
+});
+
+describe('for a machine', function () {
+    beforeEach(function () {
+        $this->hidden = nodeApiNode(11, ['offset_port_node' => '8444'], ['type' => 0]);
+        $tuic = nodeApiNode(2, []);
+        $this->issue = fn (Node $node) => NodeCredential::issue($node->id, 'xboard/machine-3', 'node', hash('sha256', 'three'), time());
+        array_map($this->issue, [$this->node, $this->hidden, $tuic]);
+        $this->post = function (string $path, array $body): array {
+            $request = $this->createRequest('POST', '/api/v2/server/' . $path)->withHeader('Content-Type', 'application/json');
+            $request->getBody()->write(json_encode($body + ['machine_id' => 3, 'token' => 'three']));
+            $response = $this->app->handle($request);
+
+            return [$response->getStatusCode(), json_decode((string) $response->getBody(), true)];
+        };
+        $this->names = fn (): array => array_column(($this->post)('machine/nodes', [])[1]['nodes'], 'type', 'id');
+    });
+
+    it('lists its nodes', function () {
+        expect(($this->post)('machine/nodes', []))->toBe([200, [
+            'nodes' => [
+                ['id' => $this->node->id, 'type' => 'trojan', 'name' => $this->node->name],
+                ['id' => $this->hidden->id, 'type' => 'vmess', 'name' => $this->hidden->name],
+            ],
+            'base_config' => ['push_interval' => 60, 'pull_interval' => 60],
+        ]]);
+    });
+
+    it('lists nothing once its key is revoked, and answers a key that it does not know with an error', function () {
+        NodeCredential::revokeByDeployment('xboard/machine-3', $this->node->id, null, time());
+        expect(($this->names)())->toBe([$this->hidden->id => 'vmess']);
+
+        NodeCredential::revokeByDeployment('xboard/machine-3', null, null, time());
+        expect(($this->post)('machine/nodes', [])[1]['nodes'])->toBe([])
+            ->and(($this->post)('machine/nodes', ['token' => 'four'])[0])->toBe(401)
+            ->and(($this->post)('machine/nodes', ['token' => $_ENV['muKey']])[0])->toBe(401)
+            ->and(($this->post)('machine/status', ['token' => 'four'])[0])->toBe(401);
+    });
+
+    it('takes what it sends without a node', function () {
+        expect(($this->post)('handshake', [])[0])->toBe(200)
+            ->and(($this->post)('handshake', ['token' => 'four'])[0])->toBe(401)
+            ->and(($this->post)('machine/status', ['cpu' => 1.5]))->toBe([200, ['data' => true]]);
+    });
+
+    it('serves each of its nodes by the number here', function () {
+        Config::set('uniproxy_node_ids', [':' . $this->hidden->id => $this->node->id]);
+        $query = ['machine_id' => 3, 'token' => 'three', 'node_id' => $this->hidden->id];
+        $config = ($this->read)('/api/v2/server/config', $query);
+
+        expect($config['protocol'])->toBe('vmess')
+            ->and($config['server_port'])->toBe(8444)
+            ->and($config)->toHaveKey('networkSettings')
+            ->and(($this->read)('/api/v2/server/user', $query))->toHaveKey('users')
+            ->and(($this->post)('report', ['node_id' => $this->hidden->id, 'traffic' => []])[0])->toBe(200)
+            ->and(($this->ask)('/api/v2/server/config', ['node_id' => 999999999] + $query)->getStatusCode())->toBe(401);
+    });
 });

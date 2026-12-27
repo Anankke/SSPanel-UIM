@@ -34,7 +34,8 @@ use function strtr;
 use const ARRAY_FILTER_USE_KEY;
 
 /**
- * V2Board 一系的节点接口：V2bX 用 v1，v2node 用 v2 的 config 和 v1 的其余，Xboard-Node 用 handshake、v1 的 config 与 user、report
+ * V2Board 一系的节点接口：V2bX 用 v1，v2node 用 v2 的 config 和 v1 的其余，Xboard-Node 用 handshake、v1 的 config 与 user、report，
+ * 按机器连的 Xboard-Node 用 machine/nodes、v2 的 config 与 user，都带 machine_id
  */
 final class UniProxy extends BaseController
 {
@@ -49,6 +50,26 @@ final class UniProxy extends BaseController
     public function handshake(ServerRequest $request, Response $response): ResponseInterface
     {
         return $response->withJson(['websocket' => ['enabled' => false], 'settings' => self::INTERVALS]);
+    }
+
+    /**
+     * POST /api/v2/server/machine/nodes
+     *
+     * 说不了的协议不列：Xboard-Node 起不来的节点不会再试，列了以后改对配置也不起
+     */
+    public function machineNodes(ServerRequest $request, Response $response): ResponseInterface
+    {
+        $nodes = [];
+
+        foreach ($request->getAttribute('machineNodes') as $node) {
+            $protocol = NodeSpec::of($node)->protocol();
+
+            if ($protocol !== null) {
+                $nodes[] = ['id' => $node->id, 'type' => $protocol, 'name' => $node->name];
+            }
+        }
+
+        return $response->withJson(['nodes' => $nodes, 'base_config' => self::INTERVALS]);
     }
 
     /**
@@ -109,6 +130,10 @@ final class UniProxy extends BaseController
      */
     public function v2nodeConfig(ServerRequest $request, Response $response): ResponseInterface
     {
+        if ($request->getQueryParam('machine_id') !== null) {
+            return $this->config($request, $response);
+        }
+
         $node = $request->getAttribute('nodeAuth')->node;
         $spec = NodeSpec::of($node);
         $config = self::listener($node, $spec);
@@ -141,7 +166,7 @@ final class UniProxy extends BaseController
     }
 
     /**
-     * GET /api/v1/server/UniProxy/user
+     * GET /api/v1/server/UniProxy/user、/api/v2/server/user
      */
     public function user(ServerRequest $request, Response $response): ResponseInterface
     {
@@ -206,7 +231,7 @@ final class UniProxy extends BaseController
     }
 
     /**
-     * POST /api/v1/server/UniProxy/status
+     * POST /api/v1/server/UniProxy/status、/api/v2/server/machine/status
      */
     public function status(ServerRequest $request, Response $response): ResponseInterface
     {

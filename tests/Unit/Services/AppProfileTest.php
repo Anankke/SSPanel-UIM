@@ -141,6 +141,35 @@ it('shows how the templates of the site differ from the defaults', function () {
     $_ENV = $before;
 });
 
+it('takes the blocks nobody changed out of a file that builds on the defaults', function () {
+    $copy = explode('declare(strict_types=1);', appProfile('1.11', 'MATCH,Mine'))[1];
+    ($this->own)("<?php\n\n// Mine\nrequire __DIR__ . '/appprofile.example.php';\n{$copy}\$_ENV['Clash_Config']['port'] = 1;\n");
+
+    expect((new AppProfile($this->root))->shrink())
+        ->toBe(['followed' => ['V2RayJson', 'sing-box', 'Clash'], 'kept' => ['Clash 分组与规则']])
+        ->and(($this->templates)()['SingBox_Config']['version'])->toBe('1.14')
+        ->and(($this->templates)()['Clash_Config'])->toBe(['port' => 1])
+        ->and(($this->templates)()['Clash_Group_Config']['rules'])->toBe(['MATCH,Mine'])
+        ->and(($this->own)())->toStartWith("<?php\n\n// Mine\nrequire")
+        ->and((new AppProfile($this->root))->shrink())->toBeNull();
+});
+
+it('works on a file in the data volume of a Docker site, without git', function () {
+    exec('rm -rf ' . escapeshellarg($this->root . '/.git'));
+    mkdir($this->root . '/data');
+    mkdir($this->root . '/config/appprofile.history');
+    file_put_contents($this->root . '/config/appprofile.history/1.php', appProfile('1.11', 'MATCH,A'));
+    file_put_contents($this->root . '/data/appprofile.php', appProfile('1.11', 'MATCH,Mine'));
+    symlink($this->root . '/data/appprofile.php', $this->root . '/config/appprofile.php');
+
+    expect((new AppProfile($this->root))->shrink()['kept'])->toBe(['Clash 分组与规则'])
+        ->and(($this->templates)()['SingBox_Config']['version'])->toBe('1.14')
+        ->and(($this->templates)()['Clash_Group_Config']['rules'])->toBe(['MATCH,Mine'])
+        ->and(is_link($this->root . '/config/appprofile.php'))->toBeTrue()
+        ->and(scandir($this->root . '/data'))->toBe(['.', '..', 'appprofile.php', 'appprofile.php.bak'])
+        ->and(scandir($this->root . '/config'))->toBe(['.', '..', 'appprofile.example.php', 'appprofile.history', 'appprofile.php']);
+});
+
 it('does not touch a file it cannot judge', function (string $source, bool $history) {
     if (! $history) {
         exec('rm -rf ' . escapeshellarg($this->root . '/.git'));
@@ -160,6 +189,7 @@ it('does not touch a file it cannot judge', function (string $source, bool $hist
 })->with([
     'no git history' => [appProfile('1.14', 'MATCH,B'), false],
     'broken' => [appProfile('1.14', 'MATCH,B') . 'missing_function();', true],
+    'syntax error' => ["<?php\nrequire __DIR__ . '/appprofile.example.php';\n\$_ENV['Clash_Config'] = [1;\n", true],
     'everything changed' => [
         str_replace('none; really', 'mine', appProfile('mine', 'MATCH,Mine', '1')), true,
     ],

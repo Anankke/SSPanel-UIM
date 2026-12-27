@@ -62,7 +62,7 @@ final class FIDO
         $redis = (new Cache())->initRedis();
         $creationOptions = $redis->get('fido_register_' . $user->id);
         if ($creationOptions === false) {
-            return ['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试'];
+            return ['ret' => 0, 'msg' => '注册请求已过期，请重试', 'expired' => true];
         }
         $publicKeyCredentialCreationOptions = $serializer->deserialize(
             $creationOptions,
@@ -157,7 +157,7 @@ final class FIDO
         }
         $requestOptions = (new Cache())->initRedis()->get(self::getAssertionKey($token));
         if ($requestOptions === false) {
-            return ['ret' => 0, 'msg' => '验证请求已过期，请重试'];
+            return ['ret' => 0, 'msg' => '验证请求已过期，请重试', 'expired' => true];
         }
         try {
             $publicKeyCredentialRequestOptions = $serializer->deserialize(

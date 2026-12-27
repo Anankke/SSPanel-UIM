@@ -91,7 +91,7 @@ final class Tools
      */
     public static function autoBytes($size, int $precision = 2): string
     {
-        if ($size <= 0) {
+        if ($size < 1) {
             return '0B';
         }
 

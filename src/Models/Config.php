@@ -43,7 +43,7 @@ final class Config extends Model
     protected $table = 'config';
 
     /**
-     * @var array<string, array{value: bool|int|array<mixed>|string, class: string, is_public: bool}>|null
+     * @var array<string, array{value: bool|int|array<mixed>|string, class: string, is_public: bool, type: string}>|null
      */
     private static ?array $settings = null;
 
@@ -134,6 +134,35 @@ final class Config extends Model
     }
 
     /**
+     * Runs $do as if these had been saved, in this process only.
+     *
+     * @template T
+     *
+     * @param array<string, string> $values
+     * @param callable(): T $do
+     *
+     * @return T
+     */
+    public static function using(array $values, callable $do): mixed
+    {
+        $settings = self::settings();
+
+        foreach ($values as $item => $value) {
+            if (isset($settings[$item])) {
+                $settings[$item]['value'] = self::convert($value, $settings[$item]['type']);
+            }
+        }
+
+        self::$settings = $settings;
+
+        try {
+            return $do();
+        } finally {
+            self::reload();
+        }
+    }
+
+    /**
      * Also for what other processes write while a long one runs.
      */
     public static function reload(): void
@@ -142,7 +171,7 @@ final class Config extends Model
     }
 
     /**
-     * @param callable(array{value: bool|int|array<mixed>|string, class: string, is_public: bool}): bool $filter
+     * @param callable(array{value: bool|int|array<mixed>|string, class: string, is_public: bool, type: string}): bool $filter
      *
      * @return array<string, bool|int|array<mixed>|string>
      */
@@ -155,7 +184,7 @@ final class Config extends Model
     }
 
     /**
-     * @return array<string, array{value: bool|int|array<mixed>|string, class: string, is_public: bool}>
+     * @return array<string, array{value: bool|int|array<mixed>|string, class: string, is_public: bool, type: string}>
      */
     private static function settings(): array
     {
@@ -168,6 +197,7 @@ final class Config extends Model
                     'value' => self::convert((string) $row->value, $row->type),
                     'class' => (string) $row->class,
                     'is_public' => (bool) $row->is_public,
+                    'type' => $row->type,
                 ];
             }
         }

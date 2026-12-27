@@ -191,6 +191,23 @@ function paymentInvoice(\App\Models\User $user, string $price, string $status = 
     return $invoice;
 }
 
+/**
+ * @param array<string, float|string>|null $rates what one CNY is worth, or null to know nothing
+ */
+function exchangeRates(?array $rates, bool $fresh = true): void
+{
+    $redis = (new \App\Services\Cache())->initRedis();
+    $redis->del('exchange_rates:CNY', 'exchange_rates_fresh:CNY');
+
+    if ($rates !== null) {
+        $redis->setex('exchange_rates:CNY', 60, json_encode(array_map(floatval(...), $rates)));
+    }
+
+    if ($rates !== null && $fresh) {
+        $redis->setex('exchange_rates_fresh:CNY', 60, '1');
+    }
+}
+
 function paymentSetting(string $item, string $value): void
 {
     (new \App\Models\Config())->where('item', $item)->delete();

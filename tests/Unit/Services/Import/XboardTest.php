@@ -21,6 +21,7 @@ beforeEach(function () {
         'v2_user' => ['next_reset_at', 'device_limit'],
         'v2_plan' => ['prices', 'sell', 'device_limit'],
         'v2_server' => ['id', 'machine_id', 'enabled', 'rate_time_enable', 'type'],
+        'v2_server_machine' => ['id', 'token', 'is_active'],
         'v2_plugins' => ['id', 'type', 'is_enabled'],
         'v2_gift_card_template' => ['id', 'type', 'status', 'rewards', 'conditions', 'limits', 'special_config'],
         'v2_gift_card_code' => ['id', 'template_id', 'code', 'status', 'expires_at', 'usage_count', 'max_usage', 'created_at'],
@@ -108,14 +109,35 @@ it('brings the gift cards that one user can turn into whole yuan', function () {
 it('tells what only Xboard has and does not come along', function () {
     $this->old->db->getSchemaBuilder()->drop('v2_server');
     $panel = new OldPanel($this->old->db);
-    $panel->addXboardNode('vmess', ['machine_id' => 1, 'rate_time_enable' => 1]);
-    $panel->addXboardNode('vmess', ['machine_id' => 1, 'enabled' => 0]);
+    $panel->addXboardNode('vmess', ['rate_time_enable' => 1]);
     $this->old->add('v2_plugins', ['type' => 'feature', 'is_enabled' => 1], ['type' => 'payment', 'is_enabled' => 1], ['type' => 'feature', 'is_enabled' => 0]);
-    $site = ($this->site)(['surplus_enable' => '0']);
+    $site = ($this->site)(['surplus_enable' => '0', 'email_host' => 'smtp.example.com']);
 
     expect(array_values($site->leftBehind()))->toBe([1, 1])
-        ->and($site->warnings())->toHaveCount(1)
-        ->and($site->warnings()[0])->toStartWith('1 个节点');
+        ->and($site->warnings())->toBe([]);
+});
+
+it('brings the token of the machine that runs a node', function () {
+    $this->old->db->getSchemaBuilder()->drop('v2_server');
+    $panel = new OldPanel($this->old->db);
+    $panel->addXboardNode('vmess', ['machine_id' => 3, 'show' => 0]);
+    $panel->addXboardNode('trojan', ['machine_id' => 3]);
+    $panel->addXboardNode('vmess', ['machine_id' => 3, 'enabled' => 0]);
+    $panel->addXboardNode('vmess', ['machine_id' => 4]);
+    $panel->addXboardNode('vmess', []);
+    $this->old->add('v2_server_machine', ['id' => 3, 'token' => 'three', 'is_active' => 1], ['id' => 4, 'token' => 'four', 'is_active' => 0]);
+    $key = ['deployment' => 'xboard/machine-3', 'verifier' => hash('sha256', 'three')];
+
+    expect(array_column(($this->site)()->nodes(), 'own_key', 'id'))->toEqual([1 => $key, 2 => $key, 3 => null, 4 => null, 5 => null]);
+});
+
+it('asks for the same Turnstile', function () {
+    $keys = ['captcha_type' => 'turnstile', 'turnstile_site_key' => 'site', 'turnstile_secret_key' => 'secret'];
+
+    expect(($this->site)($keys + ['captcha_enable' => '1'])->settings())->toMatchArray(['captcha_provider' => 'turnstile', 'turnstile_sitekey' => 'site',
+        'turnstile_secret' => 'secret', 'enable_reg_captcha' => '1', 'enable_reset_password_captcha' => '1'])
+        ->and(($this->site)($keys)->settings()['enable_reg_captcha'])->toBe('0')
+        ->and(($this->site)(['captcha_enable' => '1', 'captcha_type' => 'recaptcha-v3'])->settings())->not->toHaveKey('captcha_provider');
 });
 
 it('takes the template of the new core before that of the old one', function (array $templates, OldTemplates $own) {
@@ -124,7 +146,23 @@ it('takes the template of the new core before that of the old one', function (ar
     'the same for all' => [['clash' => 'mine', 'clashmeta' => 'mine', 'stash' => 'mine', 'surge' => ''], new OldTemplates('mine')],
     'one for each' => [
         ['clash' => 'old', 'clashmeta' => 'new', 'stash' => 'other', 'singbox' => '{}'],
-        new OldTemplates('new', others: ['旧内核的 Clash', 'Stash', 'sing-box']),
+        new OldTemplates('new', stash: 'other', others: ['旧内核的 Clash', 'sing-box']),
+    ],
+    'groups of sing-box that take some of the nodes' => [
+        ['singbox' => '{"outbounds":[{"type":"selector","tag":"HK","include":"HK|香港","exclude":"/x2/","outbounds":["auto"]},{"type":"urltest","tag":"auto"},{"type":"direct"}]}'],
+        new OldTemplates(sing_box: ['outbounds' => [
+            ['outbounds' => ['auto', '{nodes:~^(?!.*(?:x2))(?=.*(?i:HK|香港))~us}'], 'type' => 'selector', 'tag' => 'HK'],
+            ['outbounds' => ['{nodes}'], 'type' => 'urltest', 'tag' => 'auto'],
+            ['type' => 'direct'],
+        ]]),
+    ],
+    'one for an old sing-box' => [
+        ['singbox' => '{"dns":{"servers":[{"address":"1.1.1.1"}]},"outbounds":[{"type":"selector","tag":"all"}]}'],
+        new OldTemplates(others: ['sing-box']),
+    ],
+    'a group of sing-box with something to fall back on' => [
+        ['singbox' => '{"outbounds":[{"type":"selector","tag":"HK","include":"HK","fallback":"auto"}]}'],
+        new OldTemplates(others: ['sing-box']),
     ],
     'only for the old one' => [['clash' => 'old'], new OldTemplates('old')],
 ]);
@@ -134,7 +172,8 @@ describe('its database', function () {
         $this->directory = sys_get_temp_dir() . '/' . uniqid('xboard');
         mkdir($this->directory . '/.docker/.data', 0700, true);
         $this->file = $this->directory . '/.docker/.data/database.sqlite';
-        file_put_contents($this->directory . '/.env', "DB_CONNECTION=sqlite\nDB_DATABASE=.docker/.data/database.sqlite\n");
+        $this->env = "DB_CONNECTION=sqlite\nDB_DATABASE=.docker/.data/database.sqlite\n";
+        file_put_contents($this->directory . '/.env', $this->env);
         $this->fill = function (array $migrations, array $settings): void {
             touch($this->file);
             $manager = new DB();
@@ -175,10 +214,42 @@ describe('its database', function () {
         expect(OldDatabase::open($this->directory)->serverToken())->toBe('0123');
     });
 
+    it('sends mail as .env says until somebody has filled that in', function (array $settings, array $mail) {
+        ($this->fill)(['2026_04_22_000001_normalize_trojan_tls_settings'], $settings);
+        (new SQLite3($this->file))->exec('CREATE TABLE v2_payment (id INTEGER)');
+        file_put_contents($this->directory . '/.env', $this->env . "MAIL_HOST=smtp.env.test\nMAIL_PORT=465\nMAIL_USERNAME=null\nMAIL_FROM_ADDRESS=a@env.test\n");
+
+        expect(OldDatabase::open($this->directory)->settings())->toMatchArray($mail);
+    })->with([
+        [[], ['smtp_host' => 'smtp.env.test', 'smtp_port' => '465', 'smtp_username' => '', 'smtp_sender' => 'a@env.test', 'smtp_ssl' => '1']],
+        [['email_host' => 'smtp.site.test', 'email_port' => '25'], ['smtp_host' => 'smtp.site.test', 'smtp_port' => '25', 'smtp_sender' => '', 'smtp_ssl' => '0']],
+    ]);
+
     it('has to be of a recent version', function () {
         ($this->fill)(['2025_01_05_131425_create_v2_server_table'], []);
 
         expect(fn () => OldDatabase::open($this->directory))->toThrow(ImportRefused::class, '更新到最新版');
+    });
+
+    it('comes with what the running site has not put into the file yet', function () {
+        ($this->fill)(['2026_04_22_000001_normalize_trojan_tls_settings'], []);
+        $running = new SQLite3($this->file);
+        $running->exec('PRAGMA journal_mode=WAL');
+        $running->exec("INSERT INTO v2_settings (name, value) VALUES ('server_token', 'latest')");
+
+        expect(OldDatabase::open($this->directory)->serverToken())->toBe('latest');
+
+        mkdir($this->directory . '/copy');
+        copy($this->directory . '/.env', $this->directory . '/copy/.env');
+        copy($this->file, $this->directory . '/copy/database.sqlite');
+        ob_start();
+        OldDatabase::open($this->directory . '/copy');
+
+        expect(ob_get_clean())->toContain('database.sqlite-wal');
+
+        copy($this->file . '-shm', $this->directory . '/copy/database.sqlite-shm');
+
+        expect(fn () => OldDatabase::open($this->directory . '/copy'))->toThrow(ImportRefused::class, '-wal 没有一起拷来');
     });
 
     it('has to be there', function () {

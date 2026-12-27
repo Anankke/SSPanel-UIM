@@ -68,4 +68,8 @@
     function disableCoupon(coupon_id) {
         confirmNotice('确定禁用此优惠码？', () => request('POST', '/admin/coupon/' + coupon_id + '/disable', {}, reloadTable));
     }
+
+    function enableCoupon(coupon_id) {
+        confirmNotice('确定启用此优惠码？', () => request('POST', '/admin/coupon/' + coupon_id + '/enable', {}, reloadTable));
+    }
 </script>

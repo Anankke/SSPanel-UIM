@@ -7,9 +7,9 @@ namespace App\Services\Subscribe;
 use App\Models\Config;
 use App\Services\AppProfile;
 use App\Services\Node\NodeSpec;
+use function array_column;
 use function array_filter;
 use function array_map;
-use function array_merge;
 use function explode;
 use function json_encode;
 use function str_replace;
@@ -215,20 +215,20 @@ final class SingBox extends Base
                     if ($hy2['down_mbps'] !== null) {
                         $node['down_mbps'] = $hy2['down_mbps'];
                     }
-                    if ($hy2['hop_enabled']) {
+                    if ($hy2['hop_enabled'] && ! SingBoxTemplate::isBefore('1.11')) {
                         unset($node['server_port']);
                         $node['server_ports'] = array_map(
                             static fn (string $range): string => str_replace('-', ':', trim($range)),
                             explode(',', $hy2['ports'])
                         );
                     }
-                    if ($hy2['hop_interval'] !== null) {
+                    if ($hy2['hop_interval'] !== null && ! SingBoxTemplate::isBefore('1.11')) {
                         $node['hop_interval'] = $hy2['hop_interval'] . 's';
                     }
 
                     break;
                 case 16:
-                    $client = $this->anyTlsClient($node_raw, $user);
+                    $client = SingBoxTemplate::isBefore('1.12') ? null : $this->anyTlsClient($node_raw, $user);
                     $node = $client === null ? [] : [
                         'type' => 'anytls',
                         'tag' => $node_raw->name,
@@ -249,14 +249,41 @@ final class SingBox extends Base
             }
 
             $nodes[] = $node;
-            $singbox_config['outbounds'][0]['outbounds'][] = $node_raw->name;
-            $singbox_config['outbounds'][1]['outbounds'][] = $node_raw->name;
         }
 
-        $singbox_config['outbounds'] = array_merge($singbox_config['outbounds'], $nodes);
+        $singbox_config['outbounds'] = [...self::fillGroups($singbox_config['outbounds'], array_column($nodes, 'tag')), ...$nodes];
         $singbox_config['experimental']['cache_file']['cache_id'] = Config::obtain('appName');
 
         return json_encode($singbox_config);
+    }
+
+    /**
+     * A template that does not say where the nodes go has them in its first two groups.
+     *
+     * @param list<array<string, mixed>> $outbounds
+     * @param list<string> $names
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function fillGroups(array $outbounds, array $names): array
+    {
+        $placed = array_filter(
+            array_map(static fn (array $outbound): ?array => self::placeNodes($outbound['outbounds'] ?? [], $names), $outbounds),
+            static fn (?array $members): bool => $members !== null
+        );
+
+        if ($placed === []) {
+            foreach ([0, 1] as $index) {
+                $placed[$index] = [...$outbounds[$index]['outbounds'] ?? [], ...$names];
+            }
+        }
+
+        foreach ($placed as $index => $members) {
+            // sing-box refuses a profile with an empty group.
+            $outbounds[$index]['outbounds'] = $members === [] ? $names : $members;
+        }
+
+        return $outbounds;
     }
 
     /**

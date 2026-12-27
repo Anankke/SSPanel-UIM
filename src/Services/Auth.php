@@ -15,6 +15,14 @@ final class Auth
         self::getDriver()->login($uid, $time);
     }
 
+    /**
+     * Has the login of this request go on, when it would end soon.
+     */
+    public static function renew(User $signed_in): void
+    {
+        self::getDriver()->renew($signed_in);
+    }
+
     public static function getUser(): User
     {
         global $user;

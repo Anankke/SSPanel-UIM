@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use App\Services\Boot;
+use App\Services\DB;
 use App\Services\Extension;
 
 $maintenance = __DIR__ . '/storage/maintenance';
@@ -21,6 +22,16 @@ require __DIR__ . '/config/.config.php';
 
 Boot::setTime();
 Boot::bootSentry();
+
+if (array_slice($argv, 1) === ['Migration', 'new']) {
+    try {
+        DB::createSqliteFile();
+    } catch (RuntimeException $e) {
+        echo $e->getMessage() . PHP_EOL;
+        exit(1);
+    }
+}
+
 Boot::bootDb();
 
 if (!isset($argv[1])) {

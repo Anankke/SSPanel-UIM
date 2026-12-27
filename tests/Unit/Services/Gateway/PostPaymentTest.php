@@ -8,7 +8,6 @@ use App\Models\Invoice;
 use App\Models\Paylist;
 use App\Models\User;
 use App\Models\UserMoneyLog;
-use App\Services\Cache;
 use App\Services\DB;
 use App\Services\Gateway\AlipayF2F;
 use App\Services\Gateway\Base;
@@ -214,7 +213,7 @@ it('settles payments started through its own checkout', function (string $gatewa
     Config::set('cryptomus_uuid', 'test-uuid');
     Config::set('paypal_client_id', 'test-id');
     Config::set('paypal_client_secret', 'test-secret');
-    (new Cache())->initRedis()->setex('exchange_rate:CNY_USD', 60, '0.14');
+    exchangeRates(['USD' => 0.14]);
     $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
     // 支付记录在请求网关之前写入，出网全部指向本机关闭的端口
     putenv('HTTPS_PROXY=http://127.0.0.1:9');
@@ -227,7 +226,7 @@ it('settles payments started through its own checkout', function (string $gatewa
     } catch (ApiException) {
     } finally {
         putenv('HTTPS_PROXY');
-        (new Cache())->initRedis()->del('exchange_rate:CNY_USD');
+        exchangeRates(null);
     }
 
     $paylist = (new Paylist())->where('invoice_id', $invoice->id)->sole();

@@ -27,6 +27,8 @@ final class Admin implements MiddlewareInterface
             return AppFactory::determineResponseFactory()->createResponse(302)->withHeader('Location', '/user');
         }
 
+        AuthService::renew($user);
+
         try {
             return $handler->handle($request);
         } catch (ModelNotFoundException) {

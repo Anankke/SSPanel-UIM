@@ -8,7 +8,9 @@ use App\Models\Config;
 use App\Models\User;
 use App\Services\Subscribe;
 use App\Utils\Tools;
-use function array_diff;
+use function array_filter;
+use function array_intersect_key;
+use function array_unique;
 use function array_values;
 use function file_get_contents;
 use function implode;
@@ -20,6 +22,7 @@ use function parse_url;
 use function preg_match;
 use function preg_replace;
 use function preg_replace_callback;
+use function rsort;
 use function sprintf;
 use function str_replace;
 use function str_starts_with;
@@ -37,16 +40,13 @@ use const PHP_URL_HOST;
 abstract class SurgeProfile extends Base
 {
     private const SS2022_METHODS = ['2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm'];
-    // Surge for iOS 6.0 and for Mac 6.12. Older ones take a line that starts so for a comment.
-    private const FOR_NEW = '#!REQUIREMENT CORE_VERSION>=6012000 ';
-    private const FOR_OLD = ' //!REQUIREMENT CORE_VERSION<6012000';
 
     /**
      * @param User $user
      */
     final public function getContent($user): string
     {
-        $lines = $names = $new = [];
+        $lines = $names = $since = [];
 
         foreach ((new Clash($this->nodes($user)))->proxies($user) as $proxy) {
             $policy = $this->policy($proxy);
@@ -56,25 +56,28 @@ abstract class SurgeProfile extends Base
             }
 
             $name = $names[] = self::name($proxy['name']);
-            $line = $name . ' = ' . self::render($policy);
+            $version = $since[] = $this->since($policy);
+            $lines[] = self::from($version) . $name . ' = ' . self::render($policy);
+        }
 
-            if ($this->isNew($policy)) {
-                $new[] = $name;
-                $line = self::FOR_NEW . $line;
-            }
+        $versions = array_values(array_unique(array_filter($since)));
+        rsort($versions);
+        $members = ['$proxy_group' => self::members($names)];
 
-            $lines[] = $line;
+        foreach ($versions as $index => $version) {
+            $members['$proxy_group' . $index] = self::members(
+                array_values(array_intersect_key($names, array_filter($since, static fn (int $first): bool => $first < $version)))
+            );
         }
 
         $link = Subscribe::getUniversalSubLink($user) . '/' . $this->format();
 
-        return strtr($new === [] ? $this->template() : self::groupForEachVersion($this->template()), [
+        return strtr(self::groupForEachVersion($this->template(), $versions), [
+            ...$members,
             '$subs_link' => $link,
             '$subs_interval' => (string) ((int) Config::obtain('subscribe_update_interval') * 3600),
             '$subs_domain' => (string) parse_url($link, PHP_URL_HOST),
             '$proxies' => implode("\n", $lines),
-            '$proxy_group' => self::members($names),
-            '$old_proxy_group' => self::members(array_values(array_diff($names, $new))),
             '$subscribe_info' => self::usage($user),
         ]);
     }
@@ -118,13 +121,13 @@ abstract class SurgeProfile extends Base
     }
 
     /**
-     * Whether only a recent client knows it. An older one would refuse the whole profile.
+     * The CORE_VERSION from which a client gets it, 0 for all. One that does not know it would refuse the whole profile.
      *
      * @param Policy $policy
      */
-    protected function isNew(array $policy): bool
+    protected function since(array $policy): int
     {
-        return false;
+        return 0;
     }
 
     /**
@@ -246,12 +249,33 @@ abstract class SurgeProfile extends Base
         return $names === [] ? 'REJECT' : implode(', ', $names);
     }
 
-    private static function groupForEachVersion(string $template): string
+    /**
+     * What a line starts with that is for this CORE_VERSION and later. Clients that cannot tell it take the line for a comment.
+     */
+    private static function from(int $version): string
     {
-        return (string) preg_replace_callback(
+        return $version === 0 ? '' : '#!REQUIREMENT CORE_VERSION>=' . $version . ' ';
+    }
+
+    /**
+     * @param list<int> $versions the latest first
+     */
+    private static function groupForEachVersion(string $template, array $versions): string
+    {
+        return $versions === [] ? $template : (string) preg_replace_callback(
             '/^.*\$proxy_group.*$/m',
-            static fn (array $line): string => self::FOR_NEW . $line[0] . "\n"
-                . str_replace('$proxy_group', '$old_proxy_group', $line[0]) . self::FOR_OLD,
+            static function (array $line) use ($versions): string {
+                $lines = [self::from($versions[0]) . $line[0]];
+
+                foreach ($versions as $index => $version) {
+                    $group = str_replace('$proxy_group', '$proxy_group' . $index, $line[0]);
+                    $lines[] = isset($versions[$index + 1])
+                        ? "#!REQUIREMENT \"CORE_VERSION>={$versions[$index + 1]} AND CORE_VERSION<{$version}\" {$group}"
+                        : "{$group} //!REQUIREMENT CORE_VERSION<{$version}";
+                }
+
+                return implode("\n", $lines);
+            },
             $template
         );
     }

@@ -369,8 +369,8 @@
                                     <span>流量不够用时，可以用 {$day_trade->days} 天等级时间换 {$day_trade->gb} GB 流量</span>
                                     <button class="btn ms-auto" type="button" hx-post="/user/trade_days" hx-swap="none"
                                             hx-vals='{ "days": {$day_trade->days} }'
-                                            hx-confirm="等级到期时间会提前 {$day_trade->days} 天，流量增加 {$day_trade->gb} GB，用到下次重置流量为止。确定要换吗？">
-                                        换流量
+                                            hx-confirm="等级到期时间会提前 {$day_trade->days} 天，流量增加 {$day_trade->gb} GB，用到下次重置流量为止。确定要{$day_trade_name}吗？">
+                                        {$day_trade_name}
                                     </button>
                                 </div>
                                 {/if}
@@ -661,7 +661,7 @@
             { type: 'download', url: downloadUrl, needsClient: true },
             { type: 'copy', url: subUrl },
             { type: 'import', url: importUrl }
-        ];
+        ].filter((button) => button.url !== '');
         
         const variants = [
             { 

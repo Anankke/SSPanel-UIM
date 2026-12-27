@@ -53,7 +53,8 @@ $_ENV['V2RayJson_Config'] = [
 //sing-box 的 override_android_vpn 仅 Android 支持，按订阅客户端 User Agent 判断
 $isSfaVisitor = str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'SFA');
 
-$_ENV['SingBox_Config'] = [
+// 照 sing-box 1.14 写，旧版客户端由 SingBoxTemplate 换成它们认的写法
+$_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
     'log' => [
         'disabled' => false,
         'level' => 'error',
@@ -456,7 +457,7 @@ $_ENV['SingBox_Config'] = [
             'path' => 'cache.db',
         ],
     ],
-];
+]);
 
 $_ENV['Clash_Config'] = [
     'port' => 7890,

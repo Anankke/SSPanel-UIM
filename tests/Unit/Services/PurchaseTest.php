@@ -86,6 +86,16 @@ function purchaseOrder(User $user, string $status, array $attributes = []): Orde
     ]);
 }
 
+/**
+ * What the user buys after this has to wait.
+ */
+function purchaseRunningPlan(User $user): Order
+{
+    $user->update(['class' => 1, 'class_expire' => Tools::toDateTime(time() + 30 * 86400)]);
+
+    return purchaseOrder($user, 'activated');
+}
+
 function purchaseAttempt(User $user, Invoice $invoice): Paylist
 {
     return Purchase::startPayment($invoice, $user->id, 'Test', '10.00', 'USD');
@@ -123,6 +133,48 @@ it('counts a sale and takes it from a limited stock only', function (int $stock,
         ->and($product->sale_count)->toBe(1);
 })->with([[-1, -1], [1, 0]]);
 
+it('counts a cancelled order as never placed', function (int $stock, Closure $cancel) {
+    $product = purchaseProduct('100', ['stock' => $stock]);
+    $coupon = purchaseCoupon('undone', 'fixed', '10');
+    $user = paymentUser('100');
+
+    $cancel(Purchase::create($user->id, $product->id, $coupon->code), $user);
+
+    expect($product->fresh()->only(['stock', 'sale_count']))->toBe(['stock' => $stock, 'sale_count' => 0])
+        ->and($coupon->fresh()->use_count)->toBe(0);
+})->with([-1, 1, 5])->with([
+    'by the user' => [static fn (Invoice $invoice, User $user) => Purchase::cancel($invoice->order_id, $user->id)],
+    'by the admin after it was paid' => [static function (Invoice $invoice, User $user): void {
+        purchaseRunningPlan($user);
+        Purchase::payWithBalance($invoice);
+        Purchase::cancel($invoice->order_id);
+    }],
+    'after a day' => [static function (Invoice $invoice): void {
+        $invoice->update(['update_time' => time() - 86410]);
+        runOrderJobs();
+    }],
+]);
+
+it('leaves the stock as the admin has set it since the order', function (int $before, int $set) {
+    $product = purchaseProduct('100', ['stock' => $before]);
+    $invoice = Purchase::create(paymentUser('0')->id, $product->id, '');
+    $product->fresh()->update(['stock' => $set, 'update_time' => time() + 1]);
+
+    Purchase::cancel($invoice->order_id);
+
+    expect($product->fresh()->only(['stock', 'sale_count']))->toBe(['stock' => $set, 'sale_count' => 0]);
+})->with([[-1, 0], [5, 9], [5, -1]]);
+
+it('leaves the product alone when an order for a traffic reset is cancelled', function () {
+    $product = purchaseProduct('100', ['stock' => 5, 'sale_count' => 3]);
+    $invoice = paymentInvoice(paymentUser('0'), '10');
+    (new Order())->where('id', $invoice->order_id)->update(['product_id' => $product->id, 'product_type' => 'reset']);
+
+    Purchase::cancel($invoice->order_id);
+
+    expect($product->fresh()->only(['stock', 'sale_count']))->toBe(['stock' => 5, 'sale_count' => 3]);
+});
+
 it('takes a coupon in any spelling and records the one it is stored under', function () {
     $GLOBALS['user'] = paymentUser('0');
     $product = purchaseProduct();
@@ -150,6 +202,20 @@ it('takes a coupon in any spelling and records the one it is stored under', func
         ->and($second->hasHeader('HX-Redirect'))->toBeFalse()
         ->and($order->coupon)->toBe('summer2026')
         ->and($order->price)->toBe('90.00');
+});
+
+it('lets a user use a coupon for new users again after cancelling the order', function () {
+    $coupon = purchaseCoupon('welcome', 'fixed', '10', ['use_time' => '1', 'total_use_time' => '1', 'new_user' => '1']);
+    $product = purchaseProduct('100', ['limit' => '{"class_required":"","node_group_required":"","new_user_required":1}']);
+    $user = paymentUser('0');
+    $first = Purchase::create($user->id, $product->id, $coupon->code);
+    Purchase::cancel($first->order_id, $user->id);
+
+    $second = Purchase::create($user->id, $product->id, $coupon->code);
+
+    expect($second->price)->toBe('90.00')
+        ->and($coupon->fresh()->use_count)->toBe(1)
+        ->and(static fn () => Purchase::create($user->id, $product->id, $coupon->code))->toThrow(Refused::class);
 });
 
 it('refuses a second coupon that differs in case only', function () {
@@ -192,7 +258,7 @@ it('has nothing left to pay for a free product', function () {
     $invoice = Purchase::create(paymentUser('0')->id, purchaseProduct('0')->id, '');
 
     expect($invoice->status)->toBe('paid_gateway')
-        ->and((new Order())->find($invoice->order_id)->status)->toBe('pending_activation');
+        ->and((new Order())->find($invoice->order_id)->status)->toBe('activated');
 });
 
 it('refuses to start a payment for an invoice that is settled or has changed', function () {
@@ -293,6 +359,7 @@ it('lets a user cancel an order of his own that waits for payment, and no other'
 
 it('refunds everything that was paid, the part from the balance included', function () {
     $user = paymentUser('30');
+    purchaseRunningPlan($user);
     $invoice = paymentInvoice($user, '100');
     Purchase::payWithBalance($invoice);
     Purchase::gatewayPaid(purchaseAttempt($user, $invoice->fresh()));
@@ -322,7 +389,7 @@ it('marks an open invoice paid by the admin and no other', function () {
     Purchase::markPaid($open->id);
 
     expect($open->fresh()->status)->toBe('paid_admin')
-        ->and((new Order())->find($open->order_id)->status)->toBe('pending_activation')
+        ->and((new Order())->find($open->order_id)->status)->toBe('activated')
         ->and(static fn () => Purchase::markPaid($open->id))->toThrow(Refused::class)
         ->and(static fn () => Purchase::markPaid($cancelled->id))->toThrow(Refused::class)
         ->and($cancelled->fresh()->status)->toBe('cancelled');
@@ -349,6 +416,7 @@ it('activates an order whose invoice was paid by an older version', function () 
 
 it('runs one plan at a time and starts the next one when it ends', function () {
     $user = paymentUser('0');
+    $user->update(['class' => 1, 'class_expire' => Tools::toDateTime(time() + 86400)]);
     $running = purchaseOrder($user, 'activated', ['update_time' => time() - 86400 * 29]);
     $next = purchaseOrder($user, 'pending_activation');
     $last = purchaseOrder($user, 'pending_activation');
@@ -370,13 +438,43 @@ it('runs one plan at a time and starts the next one when it ends', function () {
 
 it('adds a paid top-up to the balance once', function () {
     $user = paymentUser('5');
-    $invoice = Purchase::createTopup($user->id, '10.50');
-    Purchase::gatewayPaid(purchaseAttempt($user, $invoice));
+    $attempt = purchaseAttempt($user, Purchase::createTopup($user->id, '10.50'));
+
+    Purchase::gatewayPaid($attempt);
+    expect($user->fresh()->money)->toBe(15.5);
+
+    Purchase::gatewayPaid($attempt);
 
     runOrderJobs();
     runOrderJobs();
 
     expect($user->fresh()->money)->toBe(15.5);
+});
+
+it('keeps a payment whose order cannot be activated', function () {
+    $user = paymentUser('0');
+    $invoice = Purchase::createTopup($user->id, '10.00');
+    (new Order())->where('id', $invoice->order_id)->update(['product_content' => '{"amount":"x"}']);
+    $attempt = purchaseAttempt($user, $invoice);
+
+    Purchase::gatewayPaid($attempt);
+
+    expect($attempt->fresh()->status)->toBe(1)
+        ->and($invoice->fresh()->status)->toBe('paid_gateway')
+        ->and((new Order())->find($invoice->order_id)->status)->toBe('pending_activation')
+        ->and(runOrderJobs(...))->toThrow(RuntimeException::class, '订单 #' . $invoice->order_id . ' 处理失败');
+});
+
+it('starts the plan that was paid for first', function () {
+    $user = paymentUser('100');
+    $first = purchaseOrder($user, 'pending_activation');
+    $later = Purchase::create($user->id, purchaseProduct()->id, '');
+
+    Purchase::payWithBalance($later);
+
+    expect($first->fresh()->status)->toBe('activated')
+        ->and((new Order())->find($later->order_id)->status)->toBe('pending_activation')
+        ->and($later->fresh()->status)->toBe('paid_balance');
 });
 
 it('keeps going when one order cannot be activated', function () {
@@ -395,5 +493,18 @@ it('deletes an order with its invoice', function () {
     Purchase::delete($invoice->order_id);
 
     expect($invoice->fresh())->toBeNull()
+        ->and((new Order())->find($invoice->order_id))->toBeNull();
+});
+
+it('cancels an order that is not paid in full before deleting it', function () {
+    $product = purchaseProduct('100', ['stock' => 1]);
+    $user = paymentUser('30');
+    $invoice = Purchase::create($user->id, $product->id, '');
+    Purchase::payWithBalance($invoice);
+
+    Purchase::delete($invoice->order_id);
+
+    expect($user->fresh()->money)->toBe(30.0)
+        ->and($product->fresh()->stock)->toBe(1)
         ->and((new Order())->find($invoice->order_id))->toBeNull();
 });

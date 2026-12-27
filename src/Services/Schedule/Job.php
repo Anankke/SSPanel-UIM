@@ -28,6 +28,7 @@ final readonly class Job
         private string $format,
         private Closure $slot,
         private Closure $run,
+        public bool $download = false,
     ) {
     }
 
@@ -52,6 +53,26 @@ final readonly class Job
                 $now->getTimestamp() - $now->getTimestamp() % 3600
             ),
             $run
+        );
+    }
+
+    /**
+     * Every six hours, and at once when it is new. It gets a process of its own, so that no other job waits for it, and
+     * the site is not broken while it fails.
+     *
+     * @param Closure(DateTimeImmutable): void $run
+     */
+    public static function download(string $name, Closure $run): self
+    {
+        return new self(
+            $name,
+            false,
+            self::UTC_FORMAT,
+            static fn (DateTimeImmutable $now): DateTimeImmutable => $now->setTimestamp(
+                $now->getTimestamp() - $now->getTimestamp() % 21600
+            ),
+            $run,
+            true
         );
     }
 

@@ -85,7 +85,10 @@ final readonly class Quote
         }
 
         $used = $limit->use_time > 0
-            ? Order::query()->where('user_id', $user->id)->where('coupon', $coupon->code)->count()
+            ? Order::query()->where('user_id', $user->id)
+                ->where('coupon', $coupon->code)
+                ->where('status', '!=', 'cancelled')
+                ->count()
             : 0;
         $total_use_time = $limit->total_use_time ?? -1;
 

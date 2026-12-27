@@ -19,6 +19,7 @@ use function str_replace;
 use function strtolower;
 use function strtr;
 use function trim;
+use const ARRAY_FILTER_USE_BOTH;
 
 /**
  * A site that runs Xboard, which keeps its settings in the database and all nodes in one table.
@@ -29,7 +30,7 @@ final class Xboard extends V2boardFamily
     private const EXPIRED = 2;
     private const DISABLED = 3;
     private const TO_THE_BALANCE = 1;
-    private const OTHER_TEMPLATES = ['clash' => '旧内核的 Clash', 'stash' => 'Stash', 'singbox' => 'sing-box'];
+    private const OTHER_TEMPLATES = ['clash' => '旧内核的 Clash', 'singbox' => 'sing-box'];
     // Its own ones are in the table too. The MD5 of all that it ever had, until d826a3b.
     private const SHIPPED_TEMPLATES = [
         '9e95c062c2ca7852a4e675b7a50beb18',
@@ -71,12 +72,20 @@ final class Xboard extends V2boardFamily
             return $template !== '' && ! in_array(md5($template), self::SHIPPED_TEMPLATES, true);
         });
         $clash = $own['clashmeta'] ?? $own['clash'] ?? null;
-        $others = array_filter($own, static fn (?string $template): bool => $template !== $clash);
+        $sing_box = SingBoxTemplate::read($own['singbox'] ?? '', self::nodesOf(...));
+        $others = array_filter(
+            $own,
+            static fn (?string $template, string $name): bool => $template !== $clash && ($name !== 'singbox' || $sing_box === null),
+            ARRAY_FILTER_USE_BOTH
+        );
 
         return new OldTemplates(
             $clash,
             $own['surge'] ?? null,
             $own['surfboard'] ?? null,
+            // Here Stash gets the one for Clash anyway.
+            ($own['stash'] ?? null) === $clash ? null : $own['stash'] ?? null,
+            $sing_box,
             array_values(array_intersect_key(self::OTHER_TEMPLATES, $others))
         );
     }
@@ -88,16 +97,6 @@ final class Xboard extends V2boardFamily
             '按时段变的节点倍率（新站一直用平时的那个）' => $this->db->table('v2_server')->where('rate_time_enable', true)->count(),
             '启用着的插件（不算支付）' => $this->db->table('v2_plugins')->where('is_enabled', true)->where('type', 'feature')->count(),
         ]);
-    }
-
-    public function warnings(): array
-    {
-        $by_machine = $this->db->table('v2_server')->whereNotNull('machine_id')->where('enabled', true)->count();
-
-        return $by_machine === 0 ? parent::warnings() : [
-            $by_machine . ' 个节点的后端是按机器连面板的（machine_id 加机器自己的令牌），新站只认按节点连的，这些后端要改成填 node_id 和 server_token',
-            ...parent::warnings(),
-        ];
     }
 
     protected function defaults(): array
@@ -145,6 +144,16 @@ final class Xboard extends V2boardFamily
                 default => '不重置',
             },
         ]);
+    }
+
+    /**
+     * @param array<string, mixed> $group
+     *
+     * @return list<string>|null
+     */
+    private static function nodesOf(array $group): ?array
+    {
+        return isset($group['fallback']) ? null : SingBoxTemplate::matching((string) ($group['include'] ?? ''), (string) ($group['exclude'] ?? ''));
     }
 
     /**

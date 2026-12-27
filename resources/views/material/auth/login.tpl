@@ -15,6 +15,7 @@
                         <div>注 册</div>
                     </a>
                 </div>
+                {include file='auth/https_notice.tpl'}
                 <div class="auth-row">
                     <div class="form-group-label auth-row row-login">
                         <label class="floating-label" for="email">邮箱</label>

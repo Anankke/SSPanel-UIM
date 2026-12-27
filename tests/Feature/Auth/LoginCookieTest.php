@@ -125,6 +125,95 @@ it('keeps a user who changes the address signed in for as long as before', funct
         ->and($status)->toBe(200);
 });
 
+describe('a login that is used', function () {
+    beforeEach(function () {
+        $this->site = new Site();
+        $this->site->install();
+        $this->pass = Hash::passwordHash('correct horse battery');
+        $this->id = $this->site->db->table('user')->insertGetId([
+            'email' => 'used@example.com',
+            'pass' => $this->pass,
+            'passwd' => 'u',
+            'uuid' => '0a1b2c3d-0000-4000-8000-000000000009',
+            'port' => 1,
+            'remark' => '',
+        ]);
+        $this->bind = fn (string $to): int => $this->site->db->table('config')->where('item', 'enable_login_bind_' . $to)->update(['value' => '1']);
+        $this->signedIn = fn (int $left, string $address = '127.0.0.1'): array => [
+            'uid' => (string) $this->id,
+            'email' => 'used@example.com',
+            'key' => Hash::cookieHash($this->pass, $this->id, time() + $left),
+            'ip' => Hash::ipHash($address, $this->id, time() + $left),
+            'device' => Hash::deviceHash('pest', $this->id, time() + $left),
+            'expire_in' => (string) (time() + $left),
+        ];
+        $this->open = fn (array $cookies, string $path = '/user/profile', string $device = 'pest'): ResponseInterface => $this->site->request('GET', $path, [
+            'headers' => ['Host' => 'test.example.com', 'User-Agent' => $device, 'Cookie' => http_build_query($cookies, '', '; ')],
+        ]);
+        $this->given = static function (ResponseInterface $answer): array {
+            $given = [];
+
+            foreach ($answer->getHeader('Set-Cookie') as $cookie) {
+                [$name, $value] = explode('=', strtok($cookie, ';'), 2);
+                $given[$name] = urldecode($value);
+            }
+
+            return $given;
+        };
+    });
+
+    afterEach(function () {
+        $this->site->remove();
+    });
+
+    it('goes on for another hour, for the same address and device', function (string $path) {
+        $this->site->db->table('user')->update(['is_admin' => 1]);
+        ($this->bind)('ip');
+        ($this->bind)('device');
+        $used = ($this->open)(($this->signedIn)(1200), $path);
+        $after = ($this->given)($used);
+
+        expect($used->getStatusCode())->toBe(200)
+            ->and((int) $after['expire_in'])->toEqualWithDelta(time() + 3600, 5)
+            ->and(($this->open)($after, $path)->getStatusCode())->toBe(200)
+            ->and(($this->given)(($this->open)($after, $path)))->toBe([])
+            ->and(($this->open)($after, $path, 'another')->getStatusCode())->toBe(302)
+            ->and(($this->given)(($this->open)(($this->signedIn)(3000), $path)))->toBe([])
+            ->and(($this->open)(($this->signedIn)(-5), $path)->getStatusCode())->toBe(302)
+            ->and(($this->given)(($this->open)(($this->signedIn)(1200), '/tos')))->toBe([]);
+    })->with(['/user/profile', '/admin']);
+
+    it('is not kept by a page that asks by itself', function () {
+        $asked = $this->site->request('GET', '/user/invoice/1/status', ['headers' => [
+            'Host' => 'test.example.com', 'User-Agent' => 'pest', 'X-Unattended' => '1',
+            'Cookie' => http_build_query(($this->signedIn)(1200), '', '; '),
+        ]]);
+
+        expect($asked->getStatusCode())->toBe(200)
+            ->and(($this->given)($asked))->toBe([]);
+    });
+
+    it('is not bound to a node that it comes through', function () {
+        ($this->bind)('ip');
+        $this->site->db->table('node')->insert(['name' => 'node', 'server' => 'node.example.com', 'dynamic_rate_config' => '{}', 'custom_config' => '{}', 'ipv4' => '127.0.0.1']);
+        $used = ($this->open)(($this->signedIn)(1200, '192.0.2.7'));
+
+        expect($used->getStatusCode())->toBe(200)
+            ->and(($this->given)($used))->toBe([]);
+    });
+
+    it('ends here on logout and everywhere when the password changes', function () {
+        $logout = ($this->given)(($this->open)(($this->signedIn)(1200), '/user/logout'));
+        $after = ($this->given)(($this->open)(($this->signedIn)(1200)));
+        $this->site->db->table('user')->update(['pass' => Hash::passwordHash('another')]);
+        $refused = ($this->open)($after);
+
+        expect($logout['key'])->toBe('deleted')
+            ->and($refused->getStatusCode())->toBe(302)
+            ->and(($this->given)($refused))->not->toHaveKey('key');
+    });
+});
+
 it('opens the page that was asked for before the login', function (string $path, ?string $kept) {
     $site = new Site();
     $cookie = static fn (ResponseInterface $response): ?string => preg_match('/^redir=([^;]+)/m', implode("\n", $response->getHeader('Set-Cookie')), $match) === 1

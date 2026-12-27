@@ -31,7 +31,12 @@
     <div class="form-group">
         <button class="btn btn-brand" type="button" id="test-email"
                 hx-post="/admin/setting/test/email" hx-swap="none" hx-disabled-elt="this"
-                hx-vals='js:{ recipient: document.getElementById("recipient").value }'>发送测试邮件</button>
+                hx-vals='js:{
+                    {foreach $update_field as $key}
+                        {$key}: document.getElementById("{$key}").value,
+                    {/foreach}
+                    recipient: document.getElementById("recipient").value,
+                }'>发送测试邮件</button>
     </div>
 </div>
 

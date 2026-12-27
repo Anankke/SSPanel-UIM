@@ -10,7 +10,7 @@ use function preg_replace_callback;
 use const BASE_PATH;
 
 /**
- * Stylesheets and scripts under public/ get an address that changes with their content, so browsers may keep them.
+ * Stylesheets, scripts and images under public/ get an address that changes with their content, so browsers may keep them.
  */
 final class AssetVersion
 {
@@ -22,7 +22,7 @@ final class AssetVersion
     public static function addTo(string $html): string
     {
         return preg_replace_callback(
-            '~(["\'])(/(?!/)[^"\'?#\s]+\.(?:css|m?js))\1~',
+            '~(["\'])(/(?!/)[^"\'?#\s]+\.(?:css|m?js|png|jpe?g|gif|svg|webp|avif|ico))\1~',
             static function (array $match): string {
                 [$address, $quote, $path] = $match;
                 $file = BASE_PATH . '/public' . $path;

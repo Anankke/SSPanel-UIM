@@ -228,25 +228,12 @@ final class CouponController extends BaseController
 
     public function disable(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $coupon_id = $args['id'];
-        $coupon = (new UserCoupon())->find($coupon_id);
+        return self::setDisabled($response, $args['id'], 1, '禁用成功');
+    }
 
-        if ($coupon === null) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '优惠码不存在',
-            ]);
-        }
-
-        $limit = json_decode($coupon->limit);
-        $limit->disabled = 1;
-        $coupon->limit = json_encode($limit);
-        $coupon->save();
-
-        return $response->withJson([
-            'ret' => 1,
-            'msg' => '禁用成功',
-        ]);
+    public function enable(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        return self::setDisabled($response, $args['id'], 0, '启用成功');
     }
 
     /**
@@ -264,7 +251,9 @@ final class CouponController extends BaseController
                 onclick="deleteCoupon(' . $coupon->id . ')">删除</button>' .
                 ($limit->disabled !== 1 ? '
                 <button class="btn btn-orange" id="disable-coupon-' .
-                    $coupon->id . '" onclick="disableCoupon(' . $coupon->id . ')">禁用</button>' : '');
+                    $coupon->id . '" onclick="disableCoupon(' . $coupon->id . ')">禁用</button>' : '
+                <button class="btn btn-green" id="enable-coupon-' .
+                    $coupon->id . '" onclick="enableCoupon(' . $coupon->id . ')">启用</button>');
 
             $coupon->type = $coupon->type();
             $coupon->value = $content->value;
@@ -280,6 +269,28 @@ final class CouponController extends BaseController
 
         return $response->withJson([
             'coupons' => $coupons,
+        ]);
+    }
+
+    private static function setDisabled(Response $response, string $coupon_id, int $disabled, string $msg): ResponseInterface
+    {
+        $coupon = (new UserCoupon())->find($coupon_id);
+
+        if ($coupon === null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '优惠码不存在',
+            ]);
+        }
+
+        $limit = json_decode($coupon->limit);
+        $limit->disabled = $disabled;
+        $coupon->limit = json_encode($limit);
+        $coupon->save();
+
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => $msg,
         ]);
     }
 }

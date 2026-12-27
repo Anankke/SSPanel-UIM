@@ -10,7 +10,6 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\UserCoupon;
-use App\Services\Cache;
 use App\Services\DB;
 use App\Services\Purchase\Content;
 use App\Services\Purchase\Purchase;
@@ -330,7 +329,7 @@ describe('payment', function () {
             }
         };
         ApiRequestor::setHttpClient($stripe);
-        (new Cache())->initRedis()->setex('exchange_rate:CNY_USD', 60, '0.140625');
+        exchangeRates(['USD' => 0.140625]);
         Config::set('payment_gateway', ['stripe']);
         Config::set('stripe_api_key', 'sk_test');
         Config::set('stripe_currency', 'USD');
@@ -343,7 +342,7 @@ describe('payment', function () {
             ])->getBody(), true);
         } finally {
             ApiRequestor::setHttpClient(null);
-            (new Cache())->initRedis()->del('exchange_rate:CNY_USD');
+            exchangeRates(null);
         }
 
         $attempt = DB::connection()->table('paylist')->orderBy('id', 'desc')->first();

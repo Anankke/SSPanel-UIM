@@ -18,7 +18,7 @@ use Illuminate\Database\Query\Builder;
  * @property numeric-string $price           订单金额
  * @property string $status          订单状态
  * @property int    $create_time     创建时间
- * @property int    $update_time     更新时间，已激活的订单是激活时间
+ * @property int    $update_time     更新时间，激活过的订单是激活时间
  * @property string $activate_mode   何时激活，after_current 或 now
  * @property int    $auto_renew      是否自动续费
  * @property int    $renew_notified  是否已通知续费余额不足

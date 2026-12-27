@@ -103,7 +103,7 @@ describe('admin user update', function () {
         $address = $this->targetUser->email;
         $this->targetUser->email = strtoupper($address);
         $this->targetUser->save();
-        $expires = time() + 60;
+        $expires = time() + 3600;
         $cookies = $_COOKIE;
         $env = $_ENV;
         siteSetting('enable_login_bind_ip', false);

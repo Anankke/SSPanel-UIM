@@ -8,7 +8,6 @@ use App\Models\Config;
 use Aws\Credentials\Credentials;
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
-use Exception;
 
 final class Cloudflare
 {
@@ -26,24 +25,14 @@ final class Cloudflare
         return new S3Client($options);
     }
 
-    public static function uploadR2($name, $file, array $metadata = []): bool
+    public static function uploadR2($name, $file, array $metadata = []): void
     {
-        $r2 = self::initR2();
-
-        try {
-            $r2->upload(
-                Config::obtain('r2_bucket_name'),
-                $name,
-                $file,
-                options: ['params' => ['Metadata' => $metadata]],
-            );
-
-            return true;
-        } catch (Exception $e) {
-            echo $e->getMessage() . PHP_EOL;
-
-            return false;
-        }
+        self::initR2()->upload(
+            Config::obtain('r2_bucket_name'),
+            $name,
+            $file,
+            options: ['params' => ['Metadata' => $metadata]],
+        );
     }
 
     public static function getR2Metadata(string $name): array

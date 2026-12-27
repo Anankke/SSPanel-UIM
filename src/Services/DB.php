@@ -6,6 +6,18 @@ namespace App\Services;
 
 use Illuminate\Database\Capsule\Manager;
 use PDO;
+use RuntimeException;
+use function chgrp;
+use function chown;
+use function dirname;
+use function file_exists;
+use function filegroup;
+use function fileowner;
+use function is_dir;
+use function is_writable;
+use function posix_geteuid;
+use function posix_getpwuid;
+use function touch;
 
 /**
  * Manager forwards these to the connection. PHPStan only sees them, and the rules of phpstan.neon only apply, when they are declared.
@@ -40,6 +52,29 @@ final class DB extends Manager
 
         View::$connection = $db->getDatabaseManager();
         $db->getDatabaseManager()->connection('default')->enableQueryLog();
+    }
+
+    /**
+     * For a new site on SQLite, whose database is a file.
+     */
+    public static function createSqliteFile(): void
+    {
+        $file = $_ENV['db_database'];
+        $directory = dirname($file);
+
+        if (self::getConfig()['driver'] !== 'sqlite' || file_exists($file)) {
+            return;
+        }
+
+        if (! is_dir($directory) || ! is_writable($directory) || ! touch($file)) {
+            throw new RuntimeException("建不了数据库文件 {$file}。目录 {$directory} 要先建好，并且用户 "
+                . posix_getpwuid(posix_geteuid())['name'] . '、网站用户和跑定时任务的用户都能写它');
+        }
+
+        if (posix_geteuid() === 0) {
+            chown($file, fileowner($directory));
+            chgrp($file, filegroup($directory));
+        }
     }
 
     public static function getConfig(): array

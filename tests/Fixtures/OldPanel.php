@@ -7,6 +7,7 @@ namespace Tests\Fixtures;
 use App\Services\Import\OldNode;
 use App\Services\Import\OldSite;
 use App\Services\Import\OldTemplates;
+use App\Services\Import\OldTrial;
 use App\Services\Import\OldUser;
 use App\Services\Import\V2boardNodes;
 use App\Services\Import\XboardNodes;
@@ -77,6 +78,7 @@ final class OldPanel implements OldSite
             'rate_time_enable' => 0, 'transfer_enable' => null, 'u' => 0, 'd' => 0, 'protocol_settings' => [],
         ];
         $this->insert('v2_server', $row);
+        $this->ensureTable('v2_server_machine', ['id', 'token', 'is_active']);
         $answers = self::answers($row, $row['group_ids'], $config, $proxy);
         $type = self::TYPES[$type] ?? $type;
         $this->answers[$type . ':' . $row['id']] = $answers;
@@ -133,6 +135,16 @@ final class OldPanel implements OldSite
     public function nodes(): array
     {
         return $this->nodeRows()->all();
+    }
+
+    public function trial(): ?OldTrial
+    {
+        return null;
+    }
+
+    public function addresses(): array
+    {
+        return [];
     }
 
     public function lostNodes(): array
@@ -331,7 +343,7 @@ final class OldPanel implements OldSite
         $missing = array_diff($columns, $schema->getColumnListing($table));
         $missing === [] || $schema->table($table, static function (Blueprint $blueprint) use ($missing): void {
             foreach ($missing as $column) {
-                in_array($column, ['id', 'parent_id', 'machine_id', 'rate_time_enable', 'enabled'], true)
+                in_array($column, ['id', 'parent_id', 'machine_id', 'rate_time_enable', 'enabled', 'is_active'], true)
                     ? $blueprint->integer($column)->nullable()
                     : $blueprint->text($column)->nullable();
             }

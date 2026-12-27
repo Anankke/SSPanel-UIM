@@ -11,10 +11,12 @@ use App\Models\User;
 use App\Services\Account\EmailCode;
 use App\Services\Auth;
 use App\Services\Cache;
+use App\Services\Extension;
 use App\Services\Filter;
 use App\Services\IM\ImType;
 use App\Services\Password;
 use App\Services\Refused;
+use App\Services\Subscribe;
 use App\Utils\Cookie;
 use App\Utils\Hash;
 use App\Utils\ResponseHelper;
@@ -43,21 +45,18 @@ final class InfoController extends BaseController
         $totpDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'totp')->get()->toArray());
         $fidoDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'fido')->get()->toArray());
         $im_services = $this->user->im_type === ImType::None->value ? array_column(ImType::configured(), 'name') : [];
-        $telegram_code = null;
-
-        if (in_array(ImType::Telegram->name, $im_services, true)) {
-            $telegram_code = Tools::genRandomChar(32);
-            (new Cache())->initRedis()->setex('telegram_bind:' . $telegram_code, 600, $this->user->id);
-        }
+        $telegram_code = in_array(ImType::Telegram->name, $im_services, true) ? $this->newTelegramCode() : null;
 
         return $response->write(
             $this->view()
                 ->assign('user', $this->user)
                 ->assign('can_trade_days', Config::obtain('enable_day_trade'))
+                ->assign('auto_day_trade_name', Extension::get()->autoDayTradeName())
                 ->assign('themes', $themes)
                 ->assign('im_types', ImType::map())
                 ->assign('im_services', $im_services)
                 ->assign('telegram_code', $telegram_code)
+                ->assign('subscription_link', Subscribe::getUniversalSubLink($this->user))
                 ->assign('methods', $methods)
                 ->assign('webauthnDevices', $webauthnDevices)
                 ->assign('totpDevices', $totpDevices)
@@ -143,6 +142,13 @@ final class InfoController extends BaseController
             'data' => [
                 'username' => $user->user_name,
             ],
+        ]);
+    }
+
+    public function telegramCode(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        return $response->withJson([
+            'code' => $this->user->im_type === ImType::None->value ? $this->newTelegramCode() : null,
         ]);
     }
 
@@ -235,7 +241,29 @@ final class InfoController extends BaseController
     {
         $this->user->removeLink();
 
-        return ResponseHelper::success($response, '重置成功');
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => '重置成功',
+            'data' => [
+                'subscription-link' => Subscribe::getUniversalSubLink($this->user),
+            ],
+        ]);
+    }
+
+    public function resetSubscription(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $user = $this->user;
+        $user->revokeSubscription();
+
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => '旧订阅已作废，请把新的订阅地址导入客户端',
+            'data' => [
+                'passwd' => $user->passwd,
+                'uuid' => $user->uuid,
+                'subscription-link' => Subscribe::getUniversalSubLink($user),
+            ],
+        ]);
     }
 
     public function updateDailyMail(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -288,11 +316,7 @@ final class InfoController extends BaseController
         $theme = $this->antiXss->xss_clean($request->getParam('theme'));
         $user = $this->user;
 
-        if ($theme === '') {
-            return ResponseHelper::error($response, '主题不能为空');
-        }
-
-        if (! in_array($theme, Tools::getDir(BASE_PATH . '/resources/views'), true)) {
+        if ($theme !== '' && ! in_array($theme, Tools::getDir(BASE_PATH . '/resources/views'), true)) {
             return ResponseHelper::error($response, '主题不存在');
         }
 
@@ -336,5 +360,13 @@ final class InfoController extends BaseController
         }
 
         return ResponseHelper::error($response, '自助账号删除未启用');
+    }
+
+    private function newTelegramCode(): string
+    {
+        $code = Tools::genRandomChar(32);
+        (new Cache())->initRedis()->setex('telegram_bind:' . $code, 600, $this->user->id);
+
+        return $code;
     }
 }

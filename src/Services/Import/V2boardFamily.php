@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use App\Services\Purchase\Period;
+use App\Utils\LegacyPassword;
 use Generator;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -12,19 +13,27 @@ use Illuminate\Support\Collection;
 use Parsedown;
 use stdClass;
 use function array_filter;
+use function array_key_exists;
 use function array_map;
+use function array_reduce;
 use function array_values;
+use function bcadd;
 use function bcdiv;
+use function bcmul;
 use function ceil;
 use function count;
+use function explode;
 use function html_entity_decode;
 use function htmlspecialchars;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_string;
 use function json_decode;
+use function json_encode;
 use function max;
 use function nl2br;
+use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function round;
@@ -33,6 +42,7 @@ use function strtolower;
 use function trim;
 use const ENT_HTML5;
 use const ENT_QUOTES;
+use const JSON_THROW_ON_ERROR;
 
 /**
  * What V2Board, its forks and Xboard have in common: tables that only ever added to those of V2Board.
@@ -44,6 +54,10 @@ abstract class V2boardFamily implements OldSite
     protected const DAY_OF_EXPIRY = 1;
     protected const FIRST_OF_YEAR = 3;
     protected const DATE_OF_EXPIRY = 4;
+
+    // What v2_order.status says.
+    protected const OPENED = 3;
+    protected const REPLACED = 4;
 
     // Xboard has other names for them, and keeps the old ones in orders that it did not know what to do with.
     private const PERIODS = [
@@ -61,14 +75,21 @@ abstract class V2boardFamily implements OldSite
         'three_yearly' => 1095,
     ];
 
-    // What v2_order.status says.
     private const OPENING = 1;
-    private const OPENED = 3;
-    private const PAID = [3, 4];
+    private const TOPUP = 'deposit';
+    private const PAID = [self::OPENING, self::OPENED, self::REPLACED];
+    // What v2_order.type says of one for the plan that the user has.
+    private const RENEWAL = 2;
+
+    // Those that it lets sign up until somebody changes the list.
+    private const MAIL_SUFFIXES = ['gmail.com', 'qq.com', '163.com', 'yahoo.com', 'sina.com', '126.com', 'outlook.com', 'yeah.net', 'foxmail.com'];
 
     private const WITHDRAW_METHODS = ['支付宝', 'USDT', 'Paypal'];
     // What v2_order.commission_status says until the inviter has got it.
-    private const UNPAID_COMMISSION = [0, 1];
+    private const COMMISSION_WAITS = 0;
+    private const COMMISSION_IS_DUE = 1;
+
+    private const FOREIGN_CALLS = '/\bonclick\s*+=\s*+["\']?+\s*+(?!(?:window\.)?(?:copy|jump)\s*\()/i';
 
     // More than anybody needs, where the old site has no limit.
     private const NO_LIMIT = '100000';
@@ -77,6 +98,13 @@ abstract class V2boardFamily implements OldSite
      * @var array<string, mixed>
      */
     protected readonly array $config;
+
+    private ?V2boardPayments $payments = null;
+
+    /**
+     * @var list<OldCommission>|null
+     */
+    private ?array $unpaid_commissions = null;
 
     /**
      * @param array<string, mixed> $config the settings of the old site
@@ -96,11 +124,27 @@ abstract class V2boardFamily implements OldSite
         return (string) ($this->config['server_token'] ?? '');
     }
 
+    public function addresses(): array
+    {
+        $panel = self::origin((string) ($this->config['app_url'] ?? ''));
+
+        return array_filter([
+            'webAPIUrl' => $panel,
+            // One of several is as good as another.
+            'subUrl' => self::origin(explode(',', (string) ($this->config['subscribe_url'] ?? ''))[0]) ?: $panel,
+        ]);
+    }
+
     public function obstacles(): array
     {
-        $opening = $this->db->table('v2_order')->where('status', self::OPENING)->count();
+        $lost = $this->db->table('v2_order')->where('status', self::OPENING)
+            ->where('period', '!=', self::TOPUP)
+            ->whereNotIn('plan_id', $this->db->table('v2_plan')->pluck('id')->all())
+            ->pluck('trade_no');
 
-        return $opening === 0 ? [] : ['旧站有 ' . $opening . ' 张订单付了款还在开通，等它们开通完再导'];
+        return $lost->isEmpty() ? [] : [
+            '旧站有 ' . $lost->count() . ' 张订单付了款，套餐却已经删了，开通不了。请先在旧站把钱退给用户，再把订单取消：' . $lost->implode('、'),
+        ];
     }
 
     /**
@@ -114,15 +158,21 @@ abstract class V2boardFamily implements OldSite
             ->groupBy('user_id')
             ->map(static fn (Collection $orders): int => (int) $orders->sum('balance_amount'));
 
+        $due = [];
+
+        foreach ($this->unpaidCommissions() as $unpaid) {
+            $due[$unpaid->inviter_id] = ($due[$unpaid->inviter_id] ?? 0) + (int) bcmul($unpaid->reward, '100');
+        }
+
         foreach ($this->db->table('v2_user')->lazyById(1000) as $row) {
-            $commission = (int) $row->commission_balance;
+            $commission = (int) $row->commission_balance + ($due[$row->id] ?? 0);
             $merged = $this->letsWithdraw() ? 0 : $commission;
             $expires_at = $row->expired_at === null ? null : (int) $row->expired_at;
 
             yield new OldUser(
                 id: (int) $row->id,
                 email: strtolower(trim($row->email)),
-                password_hash: ($row->password_algo ?? '') === '' ? $row->password : null,
+                password_hash: self::passwordHash($row),
                 uuid: strtolower($row->uuid),
                 subscribe_token: $row->token,
                 balance: self::yuan((int) $row->balance + $held->get($row->id, 0) + $merged),
@@ -205,22 +255,29 @@ abstract class V2boardFamily implements OldSite
         $gateways = $this->db->table('v2_payment')->pluck('name', 'id');
 
         foreach ($this->db->table('v2_order')->whereIn('status', self::PAID)->lazyById(1000) as $row) {
-            $by_old_plan = (int) ($row->surplus_amount ?? 0) - (int) ($row->refund_amount ?? $row->surplus_credit ?? 0);
+            $refund = (int) ($row->refund_amount ?? $row->surplus_credit ?? 0);
+            $by_old_plan = (int) ($row->surplus_amount ?? 0) - $refund;
+            $days = self::PERIODS[$row->period] ?? OldOrder::LASTING;
+            $goes_on = $row->period === self::TOPUP || ((int) $row->type === self::RENEWAL && $days !== OldOrder::LASTING);
 
             yield new OldOrder(
                 id: (int) $row->id,
                 kind: match ($row->period) {
                     'reset_price', 'reset_traffic' => 'reset',
-                    'deposit' => 'topup',
+                    self::TOPUP => 'topup',
                     default => 'plan',
                 },
                 user_id: (int) $row->user_id,
                 plan_id: (int) $row->plan_id,
-                days: self::PERIODS[$row->period] ?? OldOrder::LASTING,
+                days: $days,
                 trade_no: $row->trade_no,
                 price: self::yuan((int) $row->total_amount + (int) $row->balance_amount + $by_old_plan),
                 by_gateway: self::yuan((int) $row->total_amount),
                 by_old_plan: self::yuan($by_old_plan),
+                opening: (int) $row->status !== self::OPENING ? null : new OldOpening(
+                    $goes_on ? null : self::yuan($refund),
+                    $row->period === self::TOPUP ? $this->topupBonus((int) $row->total_amount) : '0.00'
+                ),
                 gateway: (string) $gateways->get($row->payment_id, ''),
                 coupon_id: $row->coupon_id === null ? null : (int) $row->coupon_id,
                 created_at: (int) $row->created_at,
@@ -346,24 +403,25 @@ abstract class V2boardFamily implements OldSite
                 (int) $row->created_at,
             );
         }
+
+        yield from $this->unpaidCommissions();
     }
 
     public function leftBehind(): array
     {
         return array_filter([
             ...$this->nodeRows()->leftBehind(),
-            '支付方式（配置要在新站重新填）' => $this->db->table('v2_payment')->count(),
+            '支付方式（新站没有这种网关，或者同一种已经带了另一个账号的，或者没有填全）' => $this->payments()->left(),
             '礼品卡（只能用一次、不限条件、送整元余额的才带）' => $this->otherGiftCards(),
             '没付款的订单（扣住的余额已还给用户）' => $this->db->table('v2_order')->where('status', 0)->count(),
             '有个人折扣的用户' => $this->db->table('v2_user')->where('discount', '>', 0)->count(),
             '有个人返利比例的用户' => $this->db->table('v2_user')->whereNotNull('commission_rate')->count(),
-            '还没到账的返利（旧站等三天才发，请先在旧站发完）' => $this->db->table('v2_order')->where('status', self::OPENED)
-                ->whereIn('commission_status', self::UNPAID_COMMISSION)
-                ->whereNotNull('invite_user_id')
-                ->where('commission_balance', '>', 0)
-                ->count(),
-            '带 onclick 按钮的知识库文章（新站没有旧主题的那几个函数，要自己改）' => $this->db->table('v2_knowledge')
-                ->where('body', 'like', '%onclick=%')
+            '等你确认的返利（旧站关了自动确认，请先在旧站确认或者驳回）' => $this->confirmsCommissions()
+                ? 0
+                : $this->commissionedOrders()->where('commission_status', self::COMMISSION_WAITS)->whereIn('status', [self::OPENING, ...$this->rewarded()])->count(),
+            '按钮用 onclick 调别的函数的知识库文章（新站只有旧主题的 copy 和 jump，要自己改）' => $this->db->table('v2_knowledge')
+                ->pluck('body')
+                ->filter(static fn (string $body): bool => preg_match(self::FOREIGN_CALLS, $body) === 1)
                 ->count(),
             '路由规则' => $this->db->table('v2_server_route')->count(),
             '多出来的邀请码（每人只留一个）' => $this->db->table('v2_invite_code')->where('status', 0)->count()
@@ -408,7 +466,18 @@ abstract class V2boardFamily implements OldSite
             'ticket_auto_close_days' => '1',
             'enable_login_bind_ip' => '0',
             'enable_login_bind_device' => '0',
+            ...$this->mail(),
+            ...$this->captcha(),
+            ...$this->mailFilter(),
+            ...$this->payments()->settings(),
         ];
+    }
+
+    public function trial(): ?OldTrial
+    {
+        $plan_id = (int) ($this->config['try_out_plan_id'] ?? 0);
+
+        return $plan_id > 0 ? new OldTrial($plan_id, (float) ($this->config['try_out_hour'] ?? 1)) : null;
     }
 
     public function warnings(): array
@@ -420,8 +489,30 @@ abstract class V2boardFamily implements OldSite
             $warnings[] = '旧站关了提现，' . $merged . ' 个用户的佣金已经并进余额';
         }
 
-        if (($this->config['try_out_plan_id'] ?? 0) > 0) {
-            $warnings[] = '旧站给新注册的人送试用套餐，新站请在后台「注册」设置里填新用户的等级、天数和流量';
+        $unpaid = $this->unpaidCommissions();
+
+        if ($unpaid !== []) {
+            $sum = array_reduce($unpaid, static fn (string $sum, OldCommission $commission): string => bcadd($sum, $commission->reward, 2), '0');
+            $warnings[] = '旧站等三天才发的返利还有 ' . count($unpaid) . ' 笔没到账，一共 ' . $sum . ' 元，已经直接发给邀请人';
+        }
+
+        if ($this->mail() === []) {
+            $warnings[] = '没有带过来：发信，旧站后台没有填发信服务器，请在新站后台「设置 → 邮件」里填';
+        }
+
+        if ((int) ($this->config['email_gmail_limit_enable'] ?? 0) === 1) {
+            $warnings[] = '没有带过来：旧站不收 @ 前面有点或者加号的邮箱，新站没有这个限制';
+        }
+
+        if ($this->hasCaptcha() && $this->captcha() === []) {
+            $warnings[] = '没有带过来：人机验证，旧站用的是 reCAPTCHA，新站没有这一种。现在注册不用验证，要的话在新站后台「设置 → 验证」里换一家';
+        }
+
+        $gateways = $this->payments()->names();
+
+        if ($gateways !== []) {
+            $warnings[] = '支付方式带过来了：' . implode('、', $gateways) . '，都还没有启用。请在后台「设置 → 财务」里核对以后再打开'
+                . (in_array('Stripe', $gateways, true) ? '；Stripe 先点一次「Set Webhook」，不然付了款不会到账' : '');
         }
 
         return $warnings;
@@ -457,6 +548,16 @@ abstract class V2boardFamily implements OldSite
         return (string) $plan->content;
     }
 
+    /**
+     * What v2_order.status says of the orders that it gives the inviter something for.
+     *
+     * @return list<int>
+     */
+    protected function rewarded(): array
+    {
+        return [self::OPENED];
+    }
+
     protected function resetMethod(stdClass $plan): int
     {
         return (int) ($plan->reset_traffic_method ?? $this->config['reset_traffic_method']);
@@ -480,6 +581,163 @@ abstract class V2boardFamily implements OldSite
         return is_array($value) ? $value : [];
     }
 
+    private function confirmsCommissions(): bool
+    {
+        return (int) ($this->config['commission_auto_check_enable'] ?? 1) === 1;
+    }
+
+    private function commissionedOrders(): Builder
+    {
+        return $this->db->table('v2_order')->whereNotNull('invite_user_id')->where('commission_balance', '>', 0);
+    }
+
+    /**
+     * What the old site would give for the orders so far, to whom its own job would.
+     *
+     * @return list<OldCommission>
+     */
+    private function unpaidCommissions(): array
+    {
+        return $this->unpaid_commissions ??= $this->findUnpaidCommissions();
+    }
+
+    /**
+     * @return list<OldCommission>
+     */
+    private function findUnpaidCommissions(): array
+    {
+        $orders = $this->commissionedOrders()->where(function (Builder $query): void {
+            $query->where('commission_status', self::COMMISSION_IS_DUE);
+
+            if ($this->confirmsCommissions()) {
+                $query->orWhere(function (Builder $query): void {
+                    $query->where('commission_status', self::COMMISSION_WAITS)->whereIn('status', [self::OPENING, ...$this->rewarded()]);
+                });
+            }
+        })->orderBy('id')->get(['user_id', 'invite_user_id', 'trade_no', 'total_amount', 'commission_balance']);
+        $inviters = $orders->isEmpty() ? [] : $this->db->table('v2_user')->pluck('invite_user_id', 'id')->all();
+        $commissions = [];
+
+        foreach ($orders as $order) {
+            $inviter_id = (int) $order->invite_user_id;
+
+            foreach ($this->commissionShares() as $share) {
+                // A level that gets nothing does not hand on to the inviter of the inviter.
+                if ($share === 0 || ! array_key_exists($inviter_id, $inviters)) {
+                    continue;
+                }
+
+                $commissions[] = new OldCommission(
+                    (int) $order->user_id,
+                    $inviter_id,
+                    $order->trade_no,
+                    self::yuan((int) $order->total_amount),
+                    self::yuan((int) round((int) $order->commission_balance * $share / 100)),
+                    $this->now
+                );
+                $inviter_id = (int) $inviters[$inviter_id];
+            }
+        }
+
+        return $commissions;
+    }
+
+    /**
+     * @return list<int> per cent for each level of inviters
+     */
+    private function commissionShares(): array
+    {
+        return (int) ($this->config['commission_distribution_enable'] ?? 0) !== 1 ? [100] : array_map(
+            fn (int $level): int => (int) ($this->config['commission_distribution_l' . $level] ?? 0),
+            [1, 2, 3]
+        );
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function topupBonus(int $paid): string
+    {
+        $bonus = 0;
+
+        foreach ((array) ($this->config['deposit_bounus'] ?? []) as $tier) {
+            [$from, $gives] = [...explode(':', (string) $tier), '0'];
+
+            if ($tier !== null && $paid >= (int) ((float) $from * 100)) {
+                $bonus = max($bonus, (int) ((float) $gives * 100));
+            }
+        }
+
+        return self::yuan($bonus);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function mail(): array
+    {
+        $host = trim((string) ($this->config['email_host'] ?? ''));
+        $port = (int) ($this->config['email_port'] ?? 0);
+        $encryption = strtolower((string) ($this->config['email_encryption'] ?? ''));
+        $username = (string) ($this->config['email_username'] ?? '');
+
+        return $host === '' ? [] : [
+            'email_driver' => 'smtp',
+            'smtp_host' => $host,
+            'smtp_port' => (string) $port,
+            'smtp_username' => $username,
+            'smtp_password' => (string) ($this->config['email_password'] ?? ''),
+            'smtp_sender' => (string) ($this->config['email_from_address'] ?? '') ?: $username,
+            'smtp_name' => (string) $this->config['app_name'],
+            // It means TLS from the first byte here, except on 587. Without it STARTTLS is still used where the server has it.
+            'smtp_ssl' => (string) (int) ($port === 465 || $encryption === 'ssl' || ($encryption === 'tls' && $port === 587)),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function mailFilter(): array
+    {
+        if ((int) ($this->config['email_whitelist_enable'] ?? 0) !== 1) {
+            return [];
+        }
+
+        $suffixes = $this->config['email_whitelist_suffix'] ?? self::MAIL_SUFFIXES;
+        $suffixes = is_array($suffixes) ? $suffixes : (self::decode((string) $suffixes) ?: explode(',', (string) $suffixes));
+        $suffixes = array_map(static fn (mixed $suffix): string => strtolower(trim((string) $suffix)), $suffixes);
+
+        return [
+            'mail_filter' => '1',
+            'mail_filter_list' => json_encode(array_values(array_filter($suffixes)), JSON_THROW_ON_ERROR),
+        ];
+    }
+
+    private function hasCaptcha(): bool
+    {
+        return (int) ($this->config['captcha_enable'] ?? $this->config['recaptcha_enable'] ?? 0) === 1;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function captcha(): array
+    {
+        return ($this->config['captcha_type'] ?? '') !== 'turnstile' ? [] : [
+            'captcha_provider' => 'turnstile',
+            'turnstile_sitekey' => (string) ($this->config['turnstile_site_key'] ?? ''),
+            'turnstile_secret' => (string) ($this->config['turnstile_secret_key'] ?? ''),
+            // It asks before it sends any code by mail, and that takes one in both cases.
+            'enable_reg_captcha' => (string) (int) $this->hasCaptcha(),
+            'enable_reset_password_captcha' => (string) (int) $this->hasCaptcha(),
+        ];
+    }
+
+    private function payments(): V2boardPayments
+    {
+        return $this->payments ??= new V2boardPayments($this->db->table('v2_payment')->get());
+    }
+
     private function sendsReminders(): bool
     {
         return (int) $this->config['remind_mail_enable'] === 1;
@@ -498,6 +756,27 @@ abstract class V2boardFamily implements OldSite
         $methods = $this->config['commission_withdraw_method'] ?? self::WITHDRAW_METHODS;
 
         return array_filter(is_array($methods) ? $methods : self::decode((string) $methods), is_string(...));
+    }
+
+    /**
+     * As .config.php wants it, whose addresses all begin with https://.
+     */
+    private static function origin(string $url): string
+    {
+        return preg_match('~^\s*(?:https?://)?([^/\s]+)~i', $url, $match) === 1 ? 'https://' . strtolower($match[1]) : '';
+    }
+
+    /**
+     * The name of any other algorithm does nothing there either.
+     */
+    private static function passwordHash(stdClass $user): string
+    {
+        return match ($user->password_algo) {
+            'md5', 'sha256' => LegacyPassword::imported($user->password_algo, $user->password, ''),
+            'md5salt' => LegacyPassword::imported('md5', $user->password, (string) $user->password_salt),
+            'sha256salt' => LegacyPassword::imported('sha256', $user->password, (string) $user->password_salt),
+            default => $user->password,
+        };
     }
 
     /**

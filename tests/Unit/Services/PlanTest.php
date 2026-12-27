@@ -139,6 +139,59 @@ it('adds the days of the same class to those left, waiting or not', function (st
         ->and(daysLeft($user))->toBe(42.0);
 })->with(['0', '1']);
 
+it('starts the next plan when the class of the running one was ended early', function (int $auto_renew) {
+    $user = planUser('100', 1, -1);
+    $running = planOrder($user, planProduct(), [
+        'update_time' => time() - 10 * 86400,
+        'next_reset_at' => time() + 20 * 86400,
+        'auto_renew' => $auto_renew,
+    ]);
+    $next = planOrder($user, planProduct(), ['status' => 'pending_activation']);
+    $last = planOrder($user, planProduct(), ['status' => 'pending_activation']);
+
+    runOrderJobs();
+    runOrderJobs();
+    $running->refresh();
+
+    expect($running->status)->toBe('expired')
+        ->and($running->auto_renew)->toBe(0)
+        ->and($running->next_reset_at)->toBe(0)
+        ->and($next->fresh()->status)->toBe('activated')
+        ->and($last->fresh()->status)->toBe('pending_activation')
+        ->and($user->fresh()->class)->toBe(1)
+        ->and($user->fresh()->money)->toBe(100.0)
+        ->and(daysLeft($user))->toBe(30.0);
+})->with([0, 1]);
+
+it('has the next plan wait for one whose class was not ended early', function (array $content, int $class, float $days) {
+    $user = planUser('100', $class);
+    $user->update(['class_expire' => Tools::toDateTime(time() + (int) ($days * 86400))]);
+    $running = planOrder($user, planProduct($content), ['update_time' => time() - 10 * 86400]);
+    $next = planOrder($user, planProduct($content), ['status' => 'pending_activation']);
+
+    runOrderJobs();
+
+    expect($running->fresh()->status)->toBe('activated')
+        ->and($next->fresh()->status)->toBe('pending_activation');
+})->with([
+    'still running' => [[], 1, 20.0],
+    'a class shorter than the plan' => [['class_time' => '9'], 1, -1.0],
+    'no class' => [['class' => '0', 'class_time' => '0'], 0, -20.0],
+    'a class that ended less than a day early' => [['class_time' => '10'], 1, -0.5],
+]);
+
+it('keeps renewing a plan whose days were traded away', function () {
+    $user = planUser('100', 1, -1);
+    $order = planOrder($user, planProduct(), ['update_time' => time() - 10 * 86400, 'auto_renew' => 1]);
+
+    runOrderJobs();
+
+    expect($order->fresh()->status)->toBe('activated')
+        ->and($order->fresh()->auto_renew)->toBe(1)
+        ->and((new Order())->where('user_id', $user->id)->count())->toBe(1)
+        ->and($user->fresh()->money)->toBe(100.0);
+});
+
 it('ends the plans of another class when a new one starts at once', function () {
     Config::set('activate_immediately', '1');
     $user = planUser('100', 1, 12);
@@ -274,7 +327,7 @@ it('gives up a renewal when the product is gone or cannot renew any more', funct
 it('sells a plan that cannot renew without the renewal that was asked for', function () {
     $order = planBuy(planUser(), planProduct(['auto_renew' => 0]), true);
 
-    expect($order->status)->toBe('pending_activation')
+    expect($order->status)->toBe('activated')
         ->and($order->auto_renew)->toBe(0)
         ->and($order->product_content)->not->toContain('auto_renew');
 });
@@ -488,4 +541,23 @@ describe('a product with several periods', function () {
         expect([$next->price, $next->content()->time])->toBe(['10.00', 30])
             ->and($user->fresh()->money)->toBe(90.0);
     });
+});
+
+it('stops the traffic periods of a plan that ran out once a newer one without them follows', function () {
+    $start = time() - 370 * 86400;
+    $user = planUser('0', 1, 25);
+    $old = planOrder($user, planProduct(['time' => '365', 'reset_days' => 30]), [
+        'update_time' => $start,
+        'next_reset_at' => time() + 86400,
+    ]);
+    planOrder($user, planProduct());
+
+    runOrderJobs();
+    expect($old->fresh()->status)->toBe('expired');
+
+    $old->fresh()->update(['next_reset_at' => time() - 10]);
+    runOrderJobs();
+
+    expect($user->fresh()->u)->toBe(Tools::gbToB(20))
+        ->and($old->fresh()->next_reset_at)->toBe(0);
 });

@@ -38,6 +38,32 @@ it('reads NAME_FILE before NAME and strips the trailing newline', function () {
     unlink($file);
 });
 
+it('takes the port and the database that belong to the driver', function (string $driver, string $port, string $database) {
+    $before = $_ENV;
+    putenv("SSPANEL_DB_DRIVER={$driver}");
+    require __DIR__ . '/../../../docker/config.php';
+    $settings = [$_ENV['db_driver'], $_ENV['db_port'], $_ENV['db_database']];
+    $_ENV = $before;
+    putenv('SSPANEL_DB_DRIVER');
+
+    expect($settings)->toBe([$driver, $port, $database]);
+})->with([
+    ['mariadb', '3306', 'sspanel'],
+    ['mysql', '3306', 'sspanel'],
+    ['pgsql', '5432', 'sspanel'],
+    ['sqlite', '3306', '/data/sspanel/sspanel.sqlite'],
+    ['sqlsrv', '1433', 'sspanel'],
+]);
+
+it('stays with MariaDB when no driver is set', function () {
+    $before = $_ENV;
+    require __DIR__ . '/../../../docker/config.php';
+    $settings = [$_ENV['db_driver'], $_ENV['db_host'], $_ENV['db_port'], $_ENV['db_database']];
+    $_ENV = $before;
+
+    expect($settings)->toBe(['mariadb', 'mariadb', '3306', 'sspanel']);
+});
+
 it('fails when NAME_FILE cannot be read', function () {
     putenv('SSPANEL_TEST_VALUE_FILE=/nonexistent/sspanel-secret');
 

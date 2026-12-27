@@ -30,7 +30,7 @@ afterEach(function () {
 
 it('sends every client download link of the user page to R2', function () {
     foreach (array_merge(...array_values(ClientConfig::getClients('', '', true)['clients'])) as $client) {
-        if ($client['isAppStore']) {
+        if ($client['isAppStore'] || $client['downloadUrl'] === '') {
             continue;
         }
 
@@ -47,6 +47,12 @@ it('hands Shadowrocket the subscription link in base64', function () {
 
     expect($clients['Shadowrocket']['importUrl'])
         ->toBe('shadowrocket://add/sub://aHR0cHM6Ly9zdWIudGVzdC9zdWIvdG9rZW4vY2xhc2g?remark=%E6%98%9F%20%E6%B8%AF');
+});
+
+it('recommends a client for every system that one can download', function () {
+    foreach (ClientConfig::getClients('', '', false)['clients'] as $clients) {
+        expect($clients[0]['downloadUrl'])->not->toBe('');
+    }
 });
 
 it('does not sign links for files missing from clients.json', function () {

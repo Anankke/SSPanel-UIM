@@ -72,3 +72,16 @@ it('reads addresses by their type and keeps the old ones when there is no answer
     'A only' => [[['type' => 'A', 'ip' => '192.0.2.1'], ['type' => 'A', 'ip' => '192.0.2.2']], ['192.0.2.1', '::1']],
     'no answer' => [[], ['198.51.100.7', '2001:db8::7']],
 ]);
+
+it('says IPv6 only of a node that has such an address', function (string $ipv4, string $ipv6, int $type) {
+    $node = new Node();
+    $node->ipv4 = $ipv4;
+    $node->ipv6 = $ipv6;
+
+    expect($node->connection_type)->toBe($type);
+})->with([
+    'IPv4' => ['192.0.2.1', '::1', 0],
+    'IPv6' => ['127.0.0.1', '2001:db8::1', 1],
+    'both' => ['192.0.2.1', '2001:db8::1', 2],
+    'none known' => ['127.0.0.1', '::1', 0],
+]);

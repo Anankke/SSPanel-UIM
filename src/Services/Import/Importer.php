@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use App\Models\Config;
+use App\Models\Docs;
 use App\Models\Node;
 use App\Models\Order;
 use App\Models\Product;
@@ -13,19 +14,22 @@ use App\Services\DB;
 use Illuminate\Database\Schema\Blueprint;
 use function array_column;
 use function array_filter;
+use function array_find;
 use function array_unique;
 use function array_values;
+use function ceil;
 use function count;
 use function implode;
 use function iterator_to_array;
+use function max;
 
 /**
  * Fills an empty site from another one, all of it or nothing.
  */
 final class Importer
 {
-    private const EMPTY_TABLES = [User::class, Product::class, Order::class, Node::class];
-    private const NUMBERED_TABLES = ['user', 'product', 'order', 'invoice', 'node'];
+    private const EMPTY_TABLES = [User::class, Product::class, Order::class, Node::class, Docs::class];
+    private const NUMBERED_TABLES = ['user', 'product', 'order', 'invoice', 'node', 'docs'];
 
     /**
      * @throws ImportRefused
@@ -71,7 +75,11 @@ final class Importer
             // Without it, whoever has a plan without end could never start another one.
             Config::set('activate_immediately', '1');
 
-            foreach ($site->settings() as $item => $value) {
+            $trial = $site->trial();
+            $trial_plan = array_find($plans, static fn (OldPlan $plan): bool => $plan->id === $trial?->plan_id);
+            $trial_settings = $trial === null || $trial_plan === null ? [] : self::startWith($trial_plan, $trial, $access);
+
+            foreach ([...$site->settings(), ...$trial_settings] as $item => $value) {
                 Config::set($item, $value);
             }
 
@@ -83,6 +91,7 @@ final class Importer
                 '套餐' => count($plans),
                 '节点' => count($nodes),
                 '付过款的订单' => $added['orders'],
+                '其中还没开通、由定时任务接着开通的' => $added['opening'],
                 '没有订单、补了一张的套餐' => $added['given'],
                 '返利记录' => $commissions,
                 '优惠券' => count($coupons),
@@ -91,7 +100,12 @@ final class Importer
                 '公告' => count($notices),
                 '知识库文章' => count($articles),
             ];
-            $report->notes = self::notes($site, $users, $coupons);
+            $report->notes = self::notes($site, $users, $plans, $coupons);
+
+            if ($trial_settings !== []) {
+                $report->notes[] = '新注册的人照旧送试用：套餐「' . $trial_plan->name . '」的等级和流量，' . $trial_settings['reg_class_time'] . ' 天。旧站是 '
+                    . $trial->hours . ' 小时，新站只能按整天算；要改在后台「设置 → 注册」';
+            }
 
             return $report;
         });
@@ -101,22 +115,31 @@ final class Importer
     }
 
     /**
+     * @return array<string, string>
+     */
+    private static function startWith(OldPlan $plan, OldTrial $trial, Access $access): array
+    {
+        ['class' => $class, 'group' => $group] = $access->ofGroup($plan->group_id);
+
+        return [
+            'reg_class' => (string) $class,
+            'reg_class_time' => (string) max(1, (int) ceil($trial->hours / 24)),
+            'reg_traffic' => (string) $plan->traffic_gb,
+            'reg_speed_limit' => (string) $plan->speed_limit,
+            'reg_ip_limit' => (string) $plan->device_limit,
+            'random_group' => (string) $group,
+        ];
+    }
+
+    /**
      * @throws ImportRefused
      */
     private static function check(OldSite $site): void
     {
-        if (DB::connection()->getDriverName() === 'sqlsrv') {
-            throw new ImportRefused('新站用 SQL Server 时不能导入：它不让指定编号');
-        }
-
         foreach (self::EMPTY_TABLES as $model) {
             if ($model::query()->exists()) {
                 throw new ImportRefused('新站的库里已经有数据，只能往空库里导：请清空重建，再跑 Migration new 和 Tool importSetting');
             }
-        }
-
-        if (Config::obtain('theme') === '') {
-            throw new ImportRefused('请先跑 php xcat Tool importSetting');
         }
 
         $obstacles = $site->obstacles();
@@ -159,19 +182,22 @@ final class Importer
 
     /**
      * @param list<OldUser> $users
+     * @param list<OldPlan> $plans
      * @param list<OldCoupon> $coupons
      *
      * @return list<string>
      */
-    private static function notes(OldSite $site, array $users, array $coupons): array
+    private static function notes(OldSite $site, array $users, array $plans, array $coupons): array
     {
         $notes = [];
-        $without_password = count(array_filter($users, static fn (OldUser $user): bool => $user->password_hash === null));
-        $staff = array_filter($users, static fn (OldUser $user): bool => $user->is_staff && ! $user->is_admin);
+        $empty = array_filter($plans, static fn (OldPlan $plan): bool => $plan->is_sold && $plan->traffic_gb === 0);
 
-        if ($without_password > 0) {
-            $notes[] = $without_password . ' 个用户的密码是更早的面板留下的写法，新站不认，他们要走「忘记密码」';
+        if ($empty !== []) {
+            $notes[] = '这些在卖的套餐流量是 0，旧站里就是一点也不给、不是不限，照样带过来了，买了用不了节点。要给流量，请在后台的商品里改：'
+                . implode('、', array_column($empty, 'name'));
         }
+
+        $staff = array_filter($users, static fn (OldUser $user): bool => $user->is_staff && ! $user->is_admin);
 
         if ($staff !== []) {
             $notes[] = '新站没有「员工」，这些人现在是普通用户：' . implode('、', array_column($staff, 'email'));

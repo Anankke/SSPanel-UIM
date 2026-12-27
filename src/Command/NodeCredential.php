@@ -14,6 +14,7 @@ use function array_shift;
 use function array_slice;
 use function fwrite;
 use function implode;
+use function in_array;
 use function is_string;
 use function json_encode;
 use function preg_match;
@@ -31,11 +32,11 @@ use const STDOUT;
 
 final class NodeCredential extends Command
 {
-    private const FLAG = 'include-revoked';
+    private const FLAGS = ['include-revoked', 'same-key'];
     private const OPTIONS = [
-        'issue' => ['node-id', 'deployment', 'purpose'],
+        'issue' => ['node-id', 'deployment', 'purpose', 'same-key'],
         'revoke' => ['credential-id', 'deployment', 'node-id', 'purpose'],
-        'list' => ['node-id', 'deployment', 'deployment-prefix', 'purpose', self::FLAG],
+        'list' => ['node-id', 'deployment', 'deployment-prefix', 'purpose', 'include-revoked'],
         'legacy-close' => ['node-id'],
         'legacy-list' => [],
     ];
@@ -43,6 +44,7 @@ final class NodeCredential extends Command
     public string $description = <<<EOL
 ├─=: php xcat NodeCredential [选项] - 节点专用密钥，结果是一行 JSON
 │ ├─ issue --node-id <id> --deployment <主机>/<实例> --purpose node|test_heartbeat - 签发，从 stdin 读密钥的 SHA-256
+│ ├─ issue --node-id <id> --deployment <主机>/<实例> --same-key - 让这份部署在用的密钥也管这个节点
 │ ├─ revoke --credential-id <id> [--deployment <部署>] - 撤销一个
 │ ├─ revoke --deployment <部署> [--node-id <id>] [--purpose <用途>] - 撤销一份部署的
 │ ├─ list [--node-id <id>] [--deployment <部署> | --deployment-prefix <主机>/] [--purpose <用途>] [--include-revoked]
@@ -115,6 +117,16 @@ EOL;
 
     private function issue(array $options, $stdin): array
     {
+        if (isset($options['same-key'])) {
+            self::need($options, 'issue --same-key', ['node-id', 'deployment']);
+
+            if (isset($options['purpose'])) {
+                throw self::usage('--same-key and --purpose exclude each other');
+            }
+
+            return Credential::issueSameKey(self::id($options['node-id'], 'node'), $options['deployment'], time());
+        }
+
         self::need($options, 'issue', ['node-id', 'deployment', 'purpose']);
 
         if (preg_match('/\A([0-9a-f]{64})\n?\z/', (string) stream_get_contents($stdin), $matches) !== 1) {
@@ -169,7 +181,7 @@ EOL;
             $options['deployment'] ?? null,
             $options['deployment-prefix'] ?? null,
             $options['purpose'] ?? null,
-            isset($options[self::FLAG])
+            isset($options['include-revoked'])
         );
 
         return ['result' => 'list', 'credentials' => $credentials];
@@ -206,7 +218,7 @@ EOL;
                 throw self::usage("--{$name} given twice");
             }
 
-            $value = $name === self::FLAG ? '' : array_shift($args);
+            $value = in_array($name, self::FLAGS, true) ? '' : array_shift($args);
 
             if (! is_string($value) || str_starts_with($value, '--')) {
                 throw self::usage("--{$name} needs a value");

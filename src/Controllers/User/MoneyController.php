@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\User;
 
 use App\Controllers\BaseController;
+use App\Models\Invoice;
 use App\Models\UserMoneyLog;
 use App\Services\GiftCardRefused;
 use App\Services\GiftCards;
@@ -33,11 +34,13 @@ final class MoneyController extends BaseController
         }
 
         $moneylog_count = $moneylogs->count();
+        $topup = (new Invoice())->where('user_id', $user->id)->where('type', 'topup')->orderBy('id', 'desc')->first();
 
         return $response->write(
             $this->view()
                 ->assign('moneylogs', $moneylogs)
                 ->assign('moneylog_count', $moneylog_count)
+                ->assign('awaited_topup', $topup?->isSettled() === false ? $topup->id : null)
                 ->fetch('user/money.tpl')
         );
     }

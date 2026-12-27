@@ -31,7 +31,7 @@
                                     <dd>{$order->update_time}</dd>
                                     {if $shows_renewal}
                                         <dt>自动续费</dt>
-                                        <dd>{if $order->auto_renew}已开启{else}未开启{/if}</dd>
+                                        <dd>{if $order->auto_renew}已开启，续费时没用完的流量作废{else}未开启{/if}</dd>
                                     {/if}
                                     {if $ends_at !== ''}
                                         <dt>到期时间</dt>

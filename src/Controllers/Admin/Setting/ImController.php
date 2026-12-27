@@ -6,7 +6,8 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
-use App\Services\Bot\Telegram\HttpClient;
+use App\Services\Bot\Telegram\Webhook;
+use App\Services\Cache;
 use App\Services\I18n;
 use App\Services\IM\Discord;
 use App\Services\IM\Slack;
@@ -17,10 +18,11 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
-use Telegram\Bot\Api;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function explode;
 use function filter_var;
+use function in_array;
+use function json_decode;
 use function trim;
 use const FILTER_VALIDATE_INT;
 
@@ -47,6 +49,7 @@ final class ImController extends BaseController
             $this->view()
                 ->assign('update_field', $this->update_field)
                 ->assign('settings', $this->settings)
+                ->assign('telegram_group', json_decode((string) (new Cache())->initRedis()->get('telegram_group'), true))
                 ->fetch('admin/setting/im.tpl')
         );
     }
@@ -72,8 +75,20 @@ final class ImController extends BaseController
             $group_ids[] = (int) $group_id;
         }
 
+        $telegram_token = trim((string) $request->getParam('telegram_token'));
+        $is_new_bot = $telegram_token !== Config::obtain('telegram_token');
+
         foreach ($this->update_field as $item) {
-            $value = $item === 'group_id_allowed_to_join' ? $group_ids : $request->getParam($item);
+            // Set by the panel, perhaps after the page was opened
+            if (in_array($item, ['telegram_bot', 'telegram_webhook_token'], true)) {
+                continue;
+            }
+
+            $value = match ($item) {
+                'group_id_allowed_to_join' => $group_ids,
+                'telegram_token' => $telegram_token,
+                default => $request->getParam($item),
+            };
 
             if (! Config::set($item, $value)) {
                 return $response->withJson([
@@ -83,9 +98,19 @@ final class ImController extends BaseController
             }
         }
 
+        $msg = '保存成功';
+
+        if ($is_new_bot && $telegram_token !== '') {
+            $error = Webhook::connect();
+            $msg .= $error === ''
+                ? '，Telegram 机器人已接到本站；别的程序再用 getUpdates 收它的消息会收不到'
+                : '，但 Telegram 机器人没有接好：' . $error;
+        }
+
         return $response->withJson([
             'ret' => 1,
-            'msg' => '保存成功',
+            'msg' => $msg,
+            'data' => self::telegramFields(),
         ]);
     }
 
@@ -94,14 +119,18 @@ final class ImController extends BaseController
         $type = $args['type'];
 
         if ($type === 'telegram') {
-            Config::set('telegram_webhook_token', Tools::genRandomChar(32));
+            $error = '';
+
+            if (Config::obtain('telegram_token') === '') {
+                Config::set('telegram_webhook_token', Tools::genRandomChar(32));
+            } else {
+                $error = Webhook::connect(new_secret: true);
+            }
 
             return $response->withJson([
-                'ret' => 1,
-                'msg' => 'Successfully reset webhook token',
-                'data' => [
-                    'telegram_webhook_token' => Config::obtain('telegram_webhook_token'),
-                ],
+                'ret' => $error === '' ? 1 : 0,
+                'msg' => $error === '' ? 'Webhook Token 已重置' : 'Webhook Token 没有重置：' . $error,
+                'data' => self::telegramFields(),
             ]);
         }
 
@@ -116,33 +145,23 @@ final class ImController extends BaseController
         $type = $args['type'];
 
         if ($type === 'telegram') {
-            $webhook_token = Config::obtain('telegram_webhook_token');
+            $telegram_token = trim((string) $request->getParam('bot_token'));
 
-            if (! is_string($webhook_token) || $webhook_token === '') {
+            if ($telegram_token === '') {
                 return $response->withJson([
                     'ret' => 0,
-                    'msg' => 'Please reset the Telegram webhook token first',
+                    'msg' => '请先填写 Bot Token',
                 ]);
             }
 
-            try {
-                $telegram = new Api($request->getParam('bot_token'), false, new HttpClient());
-                $telegram->removeWebhook();
-                $telegram->setWebhook([
-                    'url' => Tools::callbackUrl('/callback/telegram'),
-                    'secret_token' => $webhook_token,
-                ]);
+            Config::set('telegram_token', $telegram_token);
+            $error = Webhook::connect(true);
 
-                return $response->withJson([
-                    'ret' => 1,
-                    'msg' => 'Successfully set telegram bot @' . $telegram->getMe()->getUsername(),
-                ]);
-            } catch (TelegramSDKException) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => 'Failed to set telegram bot',
-                ]);
-            }
+            return $response->withJson([
+                'ret' => $error === '' ? 1 : 0,
+                'msg' => $error === '' ? '已接到本站：@' . Config::obtain('telegram_bot') : $error,
+                'data' => self::telegramFields(),
+            ]);
         }
 
         return $response->withJson([
@@ -209,5 +228,17 @@ final class ImController extends BaseController
             'ret' => 1,
             'msg' => $this::$success_msg,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function telegramFields(): array
+    {
+        return [
+            'telegram_token' => Config::obtain('telegram_token'),
+            'telegram_webhook_token' => Config::obtain('telegram_webhook_token'),
+            'telegram_bot' => Config::obtain('telegram_bot'),
+        ];
     }
 }

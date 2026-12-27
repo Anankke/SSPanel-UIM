@@ -7,9 +7,9 @@ namespace App\Services;
 use App\Models\Config;
 use App\Models\EmailQueue;
 use App\Models\ScheduledJob;
+use App\Services\Bot\Telegram\Webhook;
 use App\Utils\Tools;
 use Exception;
-use MaxMind\Db\Reader;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -23,7 +23,6 @@ use function implode;
 use function in_array;
 use function is_writable;
 use function max;
-use function min;
 use function parse_url;
 use function strtotime;
 use function time;
@@ -44,6 +43,13 @@ use const PHP_VERSION;
  */
 final class Health
 {
+    /** Not a job: a row that says when the site was installed or upgraded, the first round after that deletes it. */
+    private const FIRST_ROUND = 'first_round';
+    /** Not a job either: the last run that found another one at work, which deletes it when it is done. */
+    private const SKIPPED_ROUND = 'skipped_round';
+    /** Jobs without which the site works, they are not among its failures. */
+    private const DOWNLOADS = [ClientFiles::JOB, GeoIP2::JOB];
+    private const DOWNLOAD_TIME = 10800;
     private const CRON_STOPPED_AFTER = 900;
     private const CRON_BROKEN_AFTER = 1800;
     private const MAIL_DOWN_FAILURES = 3;
@@ -64,6 +70,8 @@ final class Health
             '目录写入' => self::storage(),
             'PHP 版本' => self::php(),
             'GeoIP 数据库' => self::geoip(),
+            'Telegram 机器人' => self::telegram(),
+            ...ClientFiles::inUse() ? ['客户端下载' => self::clientFiles()] : [],
         ];
     }
 
@@ -85,6 +93,11 @@ final class Health
     {
         $last = self::lastCronRun();
         $broken = self::brokenJobs();
+        $deployed = (int) (new ScheduledJob())->find(self::FIRST_ROUND)?->succeeded_at_s;
+
+        if ($deployed > $last && time() - $deployed <= self::CRON_STOPPED_AFTER) {
+            return self::result('ok', '刚安装或升级，在等第一轮，配好 crontab 后最多五分钟');
+        }
 
         if ($last === 0) {
             return self::result('error', '还没有运行过，请在 crontab 里每五分钟运行一次 php xcat Cron');
@@ -114,7 +127,7 @@ final class Health
 
         if ($last === 0) {
             // The first cron run after an installation or an upgrade enters the job as done, it runs from the next day on.
-            return self::result(time() - ($job->succeeded_at_s ?? 0) > 86400 ? 'warning' : 'ok', '还没有运行过');
+            return self::result($job !== null && time() - $job->succeeded_at_s > 86400 ? 'warning' : 'ok', '还没有运行过');
         }
 
         return self::result('ok', '上次运行于 ' . Tools::toDateTime($last));
@@ -179,17 +192,51 @@ final class Health
         }
 
         try {
-            $built = min(array_map(
-                static fn (string $name): int => (new Reader(BASE_PATH . "/storage/{$name}/{$name}.mmdb"))->metadata()->buildEpoch,
-                ['GeoLite2-City', 'GeoLite2-Country']
-            ));
+            $built = GeoIP2::builtAt();
         } catch (Exception) {
             return self::result('error', '文件缺失或损坏，请运行 php xcat Tool updateGeoIP2 重新下载');
         }
 
+        $problem = self::downloadProblem(GeoIP2::JOB);
+        $text = date('Y-m-d', $built) . ' 的数据';
+
+        if ($problem !== null) {
+            return self::result('warning', "{$text}。{$problem}。每六小时再试一次，也可以运行 php xcat Tool updateGeoIP2");
+        }
+
         return time() - $built > self::GEOIP_OLD_AFTER
-            ? self::result('warning', date('Y-m-d', $built) . ' 的数据，请运行 php xcat Tool updateGeoIP2 更新')
-            : self::result('ok', date('Y-m-d', $built) . ' 的数据');
+            ? self::result('warning', $text . (GeoIP2::updatesItself()
+                ? '，下一轮定时任务会更新，也可以运行 php xcat Tool updateGeoIP2'
+                : '，在「设置 → 站点」里填上 MaxMind 账号 ID 后自动更新，也可以运行 php xcat Tool updateGeoIP2'))
+            : self::result('ok', $text);
+    }
+
+    /**
+     * @return Check
+     */
+    public static function telegram(): array
+    {
+        if (Config::obtain('telegram_token') === '') {
+            return self::result('ok', '没有启用，在「设置 → IM」里填 Bot Token 后自动接好');
+        }
+
+        $problem = Webhook::problem();
+
+        return $problem === ''
+            ? self::result('ok', '已接到本站')
+            : self::result(Webhook::isUnknown() ? 'ok' : 'warning', $problem);
+    }
+
+    /**
+     * @return Check
+     */
+    public static function clientFiles(): array
+    {
+        $problem = self::downloadProblem(ClientFiles::JOB);
+
+        return $problem === null
+            ? self::result('ok', '缺了的文件由定时任务自动补')
+            : self::result('warning', $problem . '。已有的文件照常提供，每六小时再试一次，也可以运行 php xcat ClientDownload');
     }
 
     /**
@@ -222,6 +269,27 @@ final class Health
         }
 
         return self::result('ok', implode('；', $texts));
+    }
+
+    public static function deployed(): void
+    {
+        ScheduledJob::query()->updateOrCreate(
+            ['name' => self::FIRST_ROUND],
+            ['slot' => '', 'started_at_s' => 0, 'succeeded_at_s' => time(), 'error' => '']
+        );
+        // The upgrade may have brought another list of files.
+        ScheduledJob::query()->whereIn('name', self::DOWNLOADS)->update(['slot' => '']);
+    }
+
+    /**
+     * A round that takes long is not a cron that has stopped.
+     */
+    public static function cronStillOn(): void
+    {
+        ScheduledJob::query()->updateOrCreate(
+            ['name' => self::SKIPPED_ROUND],
+            ['slot' => '', 'started_at_s' => time(), 'succeeded_at_s' => time(), 'error' => '']
+        );
     }
 
     /**
@@ -294,7 +362,7 @@ final class Health
         $broken = [];
 
         /** @var ScheduledJob $job */
-        foreach (ScheduledJob::query()->whereColumn('succeeded_at_s', '<', 'started_at_s')->get() as $job) {
+        foreach (ScheduledJob::query()->whereNotIn('name', self::DOWNLOADS)->whereColumn('succeeded_at_s', '<', 'started_at_s')->get() as $job) {
             // A job that is still running has not succeeded, but left no error either.
             $since = $job->error === '' ? $job->started_at_s : $job->succeeded_at_s;
 
@@ -304,6 +372,18 @@ final class Health
         }
 
         return $broken;
+    }
+
+    private static function downloadProblem(string $job): ?string
+    {
+        $row = (new ScheduledJob())->find($job);
+
+        return match (true) {
+            $row === null => null,
+            $row->error !== '' => '上次下载失败：' . $row->error,
+            $row->succeeded_at_s < $row->started_at_s && time() - $row->started_at_s > self::DOWNLOAD_TIME => '上次下载中途断了',
+            default => null,
+        };
     }
 
     private static function jobFailure(ScheduledJob $job): string

@@ -3,6 +3,7 @@
     'use strict';
 
     const byId = (id) => document.getElementById(id);
+    let watched;
 
     function showFailure(status) {
         window.showResult(false, status === 0 ? '网络连接失败，请稍后再试' : '发生错误：' + status);
@@ -65,6 +66,10 @@
     }
 
     function explainKeyError(error, unfinished, failed) {
+        if (!window.isSecureContext) {
+            return '通行密钥只能在 https:// 开头的地址上用';
+        }
+
         if (!SimpleWebAuthnBrowser.browserSupportsWebAuthn()) {
             return '这个浏览器不支持通行密钥';
         }
@@ -104,6 +109,10 @@
             element.dispatchEvent(new Event('change', { bubbles: true }));
         } else {
             element.textContent = value;
+        }
+
+        for (const button of document.querySelectorAll('[data-copies="' + id + '"]')) {
+            button.dataset.clipboardText = value;
         }
     };
 
@@ -146,7 +155,7 @@
         }
     };
 
-    window.authenticate = async function (url) {
+    window.authenticate = async function (url, again = false) {
         const options = await fetchJson(url);
 
         if (options === null) {
@@ -178,6 +187,11 @@
             return;
         }
 
+        if (result.expired && !again) {
+            window.authenticate(url, true);
+            return;
+        }
+
         if (result.ret === 1 || !result.redir) {
             window.showResult(result.ret === 1, result.msg);
         }
@@ -187,7 +201,7 @@
         }
     };
 
-    window.registerDevice = async function (url) {
+    window.registerDevice = async function (url, expired) {
         const options = await fetchJson(url);
 
         if (options === null) {
@@ -203,11 +217,16 @@
             return;
         }
 
-        device.name = window.prompt('请输入设备名称:');
+        device.name = expired ? expired.name : window.prompt('请输入设备名称:');
 
         const result = await postJson(url, device);
 
         if (result === null) {
+            return;
+        }
+
+        if (result.expired && !expired) {
+            window.registerDevice(url, device);
             return;
         }
 
@@ -218,28 +237,90 @@
         }
     };
 
-    window.startTotp = async function (showDialog) {
+    async function drawTotp() {
         const result = await fetchJson('/user/totp');
+
+        if (result === null) {
+            return false;
+        }
+
+        if (result.ret !== 1) {
+            window.showResult(false, result.msg);
+            return false;
+        }
+
+        drawQrCode('qrcode', result.url, 256);
+        window.setValue('totpSecret', result.token);
+        window.setValue('totpCode', '');
+
+        return true;
+    }
+
+    window.startTotp = async function (showDialog) {
+        if (await drawTotp()) {
+            showDialog();
+        }
+    };
+
+    window.confirmTotp = async function (hideDialog) {
+        const result = await fetchJson('/user/totp', { method: 'POST', body: encode({ code: byId('totpCode').value }) });
 
         if (result === null) {
             return;
         }
 
-        if (result.ret !== 1) {
-            window.showResult(false, result.msg);
+        if (result.expired) {
+            if (await drawTotp()) {
+                window.showResult(false, '刚才的二维码过期了，已经换成新的，请重新扫描');
+            }
+
             return;
         }
 
-        drawQrCode('qrcode', result.url, 256);
-        window.setValue('totpSecret', result.token);
-        showDialog();
-    };
+        window.showResult(result.ret === 1, result.msg);
 
-    window.confirmTotp = function (hideDialog) {
-        window.request('POST', '/user/totp', { code: byId('totpCode').value }, function () {
+        if (result.ret === 1) {
             hideDialog();
             reloadSoon();
-        });
+        }
+    };
+
+    // A code lasts ten minutes, and the page may have been open for longer when it is looked at again.
+    window.renewTelegramCode = function () {
+        const url = '/user/edit/telegram_code';
+        let asked = Date.now();
+
+        async function renew() {
+            if (document.hidden || Date.now() - asked < 1000) {
+                return;
+            }
+
+            asked = Date.now();
+
+            try {
+                const response = await fetch(url, { headers: { 'X-Unattended': '1' } });
+
+                if (followRedirect(url, response.url)) {
+                    return;
+                }
+
+                const { code } = await response.json();
+
+                if (code === null) {
+                    window.location.reload();
+                    return;
+                }
+
+                byId('telegram-link').search = '?start=' + code;
+                byId('telegram-code').textContent = '/start ' + code;
+            } catch (error) {
+                // The code on the page may still do.
+            }
+        }
+
+        document.addEventListener('visibilitychange', renew);
+        window.addEventListener('focus', renew);
+        setInterval(renew, 300000);
     };
 
     window.payByQrCode = async function (button, gateway, invoiceId, encodeText = String) {
@@ -263,7 +344,63 @@
         button.remove();
         byId(gateway + '-scan').hidden = false;
         drawQrCode(gateway + '-qrcode', encodeText(result.qrcode), 200);
+        window.watchInvoice(invoiceId);
     };
+
+    // Asks only while the page is looked at, and less often the longer it takes.
+    window.watchInvoice = function (id) {
+        const url = '/user/invoice/' + id + '/status';
+        let wait;
+        let timer;
+
+        async function ask() {
+            try {
+                const response = await fetch(url, { headers: { 'X-Unattended': '1' } });
+
+                if (followRedirect(url, response.url)) {
+                    return;
+                }
+
+                if (!(await response.json()).waiting) {
+                    window.location.reload();
+                    return;
+                }
+            } catch (error) {
+                // The next one may get through.
+            }
+
+            askLater();
+        }
+
+        function askLater() {
+            clearTimeout(timer);
+
+            if (!document.hidden) {
+                timer = setTimeout(ask, wait);
+                wait = Math.min(wait * 1.1, 30000);
+            }
+        }
+
+        function look() {
+            clearTimeout(timer);
+
+            if (!document.hidden) {
+                wait = 3000;
+                ask();
+            }
+        }
+
+        if (watched !== id) {
+            watched = id;
+            document.addEventListener('visibilitychange', look);
+            look();
+        }
+    };
+
+    // Browsers drop the cookies of the session here, as they are Secure.
+    if (!window.isSecureContext) {
+        byId('https-notice')?.removeAttribute('hidden');
+    }
 
     htmx.on('htmx:afterRequest', function (event) {
         const xhr = event.detail.xhr;
@@ -297,4 +434,18 @@
 
         window.showResult(result.ret === 1, result.msg);
     });
+
+    // Buttons in the articles of V2Board and Xboard call these two.
+    window.copy = async function (text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            window.showResult(true, '已复制');
+        } catch (error) {
+            window.prompt('复制失败，请手动复制以下内容：', text);
+        }
+    };
+
+    window.jump = function (id) {
+        window.location.href = '/user/docs/' + id + '/view';
+    };
 })();

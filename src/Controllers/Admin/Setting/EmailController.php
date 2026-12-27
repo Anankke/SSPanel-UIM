@@ -12,6 +12,9 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
+use function array_filter;
+use function array_intersect_key;
+use function is_string;
 
 final class EmailController extends BaseController
 {
@@ -57,13 +60,21 @@ final class EmailController extends BaseController
 
     public function testEmail(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $to = $request->getParam('recipient');
+        $filled = array_filter(
+            array_intersect_key($request->getParams(), $this->settings),
+            is_string(...)
+        );
 
+        return $response->withJson(Config::using($filled, fn (): array => $this->sendTest($request->getParam('recipient'))));
+    }
+
+    private function sendTest(mixed $to): array
+    {
         if (Mail::isOff()) {
-            return $response->withJson([
+            return [
                 'ret' => 0,
-                'msg' => '没有选择邮件服务，请选好并保存后再测试',
-            ]);
+                'msg' => '没有选择邮件服务，请选好再测试',
+            ];
         }
 
         try {
@@ -71,18 +82,19 @@ final class EmailController extends BaseController
                 $to,
                 '测试邮件',
                 'test.tpl',
-                channel: 'admin'
+                channel: 'admin',
+                counted: Config::getClass('email') === $this->settings
             );
         } catch (MailException $e) {
-            return $response->withJson([
+            return [
                 'ret' => 0,
                 'msg' => '测试邮件发送失败 ' . $e->getMessage(),
-            ]);
+            ];
         }
 
-        return $response->withJson([
+        return [
             'ret' => 1,
             'msg' => '测试邮件发送成功',
-        ]);
+        ];
     }
 }

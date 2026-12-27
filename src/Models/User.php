@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\DB;
 use App\Services\IM;
 use App\Services\IM\ImType;
 use App\Services\IM\Telegram;
@@ -51,7 +52,7 @@ use const PHP_EOL;
  * @property int    $daily_mail_enable 每日报告开关
  * @property int    $class 等级
  * @property string $class_expire 等级过期时间
- * @property string $theme 网站主题
+ * @property string $theme 自己挑的网站主题，空的跟随站点
  * @property string $remark 备注
  * @property int    $node_group 节点分组
  * @property string $account_standing 是否封禁，以及由谁封禁：active、banned_manual 或 banned_detect
@@ -240,11 +241,11 @@ final class User extends Model
     }
 
     /**
-     * 没有下过订单的用户
+     * 没有下过订单的用户，取消了的不算
      */
     public function isNewUser(): bool
     {
-        return ! (new Order())->where('user_id', $this->id)->exists();
+        return ! (new Order())->where('user_id', $this->id)->where('status', '!=', 'cancelled')->exists();
     }
 
     /**
@@ -262,6 +263,18 @@ final class User extends Model
     public function removeLink(): void
     {
         (new Link())->where('userid', $this->id)->delete();
+    }
+
+    /**
+     * 作废已经给出去的订阅，连同里面的节点凭据
+     */
+    public function revokeSubscription(): void
+    {
+        DB::connection()->transaction(function (): void {
+            $this->renewConnection();
+            $this->save();
+            $this->removeLink();
+        });
     }
 
     /**
@@ -304,6 +317,20 @@ final class User extends Model
         $this->im_value = $value;
 
         return $this->save();
+    }
+
+    /**
+     * 从原来绑着它的账号换到这个账号。不经 unbindIM，那里会把人踢出群
+     */
+    public function takeIM(ImType $type, string $value): void
+    {
+        DB::connection()->transaction(function () use ($type, $value): void {
+            (new self())->where('im_type', $type->value)
+                ->where('im_value', $value)
+                ->where('id', '!=', $this->id)
+                ->update(['im_type' => ImType::None->value, 'im_value' => '']);
+            $this->bindIM($type, $value);
+        }, 3);
     }
 
     public function unbindIM(): bool
@@ -382,5 +409,10 @@ final class User extends Model
             return ['require' => false];
         }
         return ['require' => true, 'fido' => $hasFido, 'totp' => $hasTotp];
+    }
+
+    public function disableMfa(): void
+    {
+        (new MFADevice())->where('userid', $this->id)->whereIn('type', ['totp', 'fido'])->delete();
     }
 }

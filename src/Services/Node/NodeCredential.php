@@ -8,7 +8,9 @@ use App\Models\Node;
 use App\Services\DB;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use SensitiveParameter;
+use stdClass;
 use function count;
 use function hash;
 use function hash_equals;
@@ -18,7 +20,7 @@ use function str_starts_with;
 use function strlen;
 
 /**
- * 每份部署一把节点密钥，面板只存 SHA-256；撤销的不再启用，关掉的全站 muKey 通道不再打开
+ * 每份部署一把节点密钥，管几个节点就有几行，面板只存 SHA-256；整把撤销的不再启用，关掉的全站 muKey 通道不再打开
  */
 final class NodeCredential
 {
@@ -30,13 +32,16 @@ final class NodeCredential
     private const DEPLOYMENT_PREFIX_PATTERN = '~\A[A-Za-z0-9][A-Za-z0-9._-]*/\z~';
     private const DEPLOYMENT_MAX_LENGTH = 128;
 
-    public static function find(#[SensitiveParameter] string $key): ?object
+    /**
+     * @return Collection<int, stdClass> 这把密钥的每一行，撤销的也在
+     */
+    public static function find(#[SensitiveParameter] string $key): Collection
     {
         return self::findByVerifier(hash('sha256', $key));
     }
 
     /**
-     * 同一校验值对同一节点、部署、用途再签一次回 unchanged，其余重用都拒绝
+     * 同一校验值对同一节点、部署、用途再签一次回 unchanged；同一部署在用的 node 密钥可以再签给别的节点，也可以签回撤过的；其余重用都拒绝
      *
      * @return array{result: string, credential: array<string, mixed>}
      */
@@ -60,31 +65,55 @@ final class NodeCredential
         }
 
         $wanted = ['node_id' => $node_id, 'deployment' => $deployment, 'purpose' => $purpose];
-        $row = self::findByVerifier($verifier);
+        $rows = self::findByVerifier($verifier);
+        $row = $rows->firstWhere('node_id', $node_id);
 
         if ($row === null) {
+            if ($rows->isNotEmpty()) {
+                self::checkShared($rows, $deployment, $purpose);
+            }
+
             try {
                 DB::table('node_credential')->insert([...$wanted, 'verifier' => $verifier, 'issued_at' => $now]);
 
-                return ['result' => 'issued', 'credential' => self::present(self::findByVerifier($verifier))];
+                return ['result' => 'issued', 'credential' => self::present(self::findByVerifier($verifier)->firstWhere('node_id', $node_id))];
             } catch (UniqueConstraintViolationException) {
-                $row = self::findByVerifier($verifier);
+                $row = self::findByVerifier($verifier)->firstWhere('node_id', $node_id);
             }
         }
 
         if ($row->revoked_at !== null) {
-            throw new NodeCredentialException(
-                'verifier_revoked',
-                3,
-                'the verifier belongs to a revoked credential; issue a new key'
-            );
+            self::checkShared($rows, $deployment, $purpose);
+            DB::table('node_credential')->where('id', $row->id)->update(['issued_at' => $now, 'revoked_at' => null]);
+
+            return ['result' => 'issued', 'credential' => self::present(self::findByVerifier($verifier)->firstWhere('node_id', $node_id))];
         }
 
-        if ([(int) $row->node_id, $row->deployment, $row->purpose] !== [$node_id, $deployment, $purpose]) {
+        if ([$row->deployment, $row->purpose] !== [$deployment, $purpose]) {
             throw new NodeCredentialException('verifier_conflict', 3, 'the verifier is already in use');
         }
 
         return ['result' => 'unchanged', 'credential' => self::present($row)];
+    }
+
+    /**
+     * 把一份部署已经在用的密钥再签给一个节点
+     *
+     * @return array{result: string, credential: array<string, mixed>}
+     */
+    public static function issueSameKey(int $node_id, string $deployment, int $now): array
+    {
+        $verifiers = self::query(null, $deployment, self::PURPOSE_NODE)->whereNull('revoked_at')->distinct()->pluck('verifier');
+
+        if (count($verifiers) !== 1) {
+            throw new NodeCredentialException(
+                count($verifiers) === 0 ? 'credential_not_found' : 'verifier_ambiguous',
+                4,
+                'the deployment has ' . count($verifiers) . ' node keys in use, not one'
+            );
+        }
+
+        return self::issue($node_id, $deployment, self::PURPOSE_NODE, $verifiers[0], $now);
     }
 
     /**
@@ -165,9 +194,32 @@ final class NodeCredential
             ->all();
     }
 
-    private static function findByVerifier(#[SensitiveParameter] string $verifier): ?object
+    /**
+     * @return Collection<int, stdClass>
+     */
+    private static function findByVerifier(#[SensitiveParameter] string $verifier): Collection
     {
-        return DB::table('node_credential')->where('verifier', $verifier)->first();
+        return DB::table('node_credential')->where('verifier', $verifier)->orderBy('id')->get();
+    }
+
+    /**
+     * @param Collection<int, stdClass> $rows
+     */
+    private static function checkShared(Collection $rows, string $deployment, string $purpose): void
+    {
+        if ($rows->whereNull('revoked_at')->isEmpty()) {
+            throw new NodeCredentialException(
+                'verifier_revoked',
+                3,
+                'the verifier belongs to a revoked credential; issue a new key'
+            );
+        }
+
+        if ($purpose !== self::PURPOSE_NODE || $rows->contains(
+            static fn (stdClass $row): bool => [$row->deployment, $row->purpose] !== [$deployment, $purpose]
+        )) {
+            throw new NodeCredentialException('verifier_conflict', 3, 'the verifier is already in use');
+        }
     }
 
     private static function query(?int $node_id, ?string $deployment, ?string $purpose): Builder

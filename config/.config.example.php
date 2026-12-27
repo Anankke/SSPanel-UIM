@@ -3,7 +3,7 @@
 // 这里只放连接数据库之前就要用的设置、密钥和地址，其余的在后台「设置」里
 
 //基本设置---------------------------------------------------------------------------------------------------------------
-$_ENV['key'] = 'ChangeMe';     // Cookie加密密钥，请务必修改此key为随机字符串
+$_ENV['key'] = 'ChangeMe';     // Cookie加密密钥，留着 ChangeMe，php xcat Migration new 会换成随机字符串
 $_ENV['pwdMethod'] = 'bcrypt'; // 密码加密 可选 bcrypt, argon2i, argon2id
 $_ENV['salt'] = '';            // bcrypt/argon2i/argon2id 会忽略此项
 
@@ -16,14 +16,14 @@ $_ENV['mailUrl'] = $_ENV['baseUrl'];      // 发给用户的邮件和通知里�
 
 // WebAPI
 $_ENV['webAPIUrl'] = $_ENV['baseUrl']; // WebAPI地址，如需和站点地址相同，请不要修改
-$_ENV['muKey'] = 'ChangeMe';           // WebAPI密钥，用于节点服务端与面板通信，请务必修改此key为随机字符串
+$_ENV['muKey'] = 'ChangeMe';           // WebAPI密钥，用于节点服务端与面板通信，留着 ChangeMe，php xcat Migration new 会换成随机字符串
 
 //数据库设置--------------------------------------------------------------------------------------------------------------
 // db_host|db_socket 二选一，若设置 db_socket 则 db_host 会被忽略，不用请留空
 // db_host 例: localhost（可解析的主机名）, 127.0.0.1（IP 地址）
 // db_socket 例：/var/run/mysqld/mysqld.sock（需使用绝对地址）
 // db_driver 可选 mariadb、mysql、pgsql（PostgreSQL）、sqlite、sqlsrv（SQL Server）
-// 用 sqlite 时只填 db_database，写数据库文件的绝对路径；先用 touch 建好空文件，网站用户和跑定时任务的用户都要能写它和它所在的目录
+// 用 sqlite 时只填 db_database，写数据库文件的绝对路径，文件由 php xcat Migration new 建；它所在的目录要先建好，网站用户和跑定时任务的用户都要能写
 $_ENV['db_driver'] = 'mariadb';
 $_ENV['db_host'] = '';
 $_ENV['db_socket'] = '';

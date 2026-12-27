@@ -9,6 +9,7 @@ use App\Models\Config;
 use App\Models\Node;
 use App\Models\User;
 use App\Services\I18n;
+use App\Services\Node\NodeConfig;
 use App\Services\Node\NodeSpec;
 use App\Services\Notification;
 use App\Services\Subscribe\AnyTls;
@@ -145,7 +146,7 @@ final class NodeController extends BaseController
             'min_rate_time' => $request->getParam('min_rate_time') ?? 3,
         ]);
 
-        $custom_config = $request->getParam('custom_config') ?? '{}';
+        $custom_config = NodeConfig::complete((int) $request->getParam('sort'), $request->getParam('custom_config') ?? '{}');
         $error = self::numberProblem($request)
             ?? $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config)
             ?? $this->setAddresses($node, $request)
@@ -259,7 +260,7 @@ final class NodeController extends BaseController
             'min_rate_time' => $request->getParam('min_rate_time') ?? 0,
         ]);
 
-        $custom_config = $request->getParam('custom_config') ?? '{}';
+        $custom_config = NodeConfig::complete((int) $request->getParam('sort'), $request->getParam('custom_config') ?? '{}');
         $error = self::numberProblem($request)
             ?? $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config)
             ?? $this->setAddresses($node, $request)
@@ -379,6 +380,10 @@ final class NodeController extends BaseController
         $old_node = (new Node())->findOrFail($args['id']);
         $new_node = $old_node->replicate([
             'node_bandwidth',
+            'node_heartbeat',
+            'online',
+            'online_user',
+            'gfw_block',
             'legacy_mu_last_used_at',
         ]);
 
@@ -472,10 +477,19 @@ final class NodeController extends BaseController
 
     private static function numberProblem(ServerRequest $request): ?string
     {
-        return Tools::numberProblem([
+        $is_dynamic = $request->getParam('is_dynamic_rate') === 'true';
+        $problem = Tools::numberProblem([
             'display_order' => $request->getParam('display_order') ?: 0,
             'node_bandwidth_limit' => $request->getParam('node_bandwidth_limit') ?: 0,
-        ] + $request->getParams(), self::NUMBERS + ($request->getParam('is_dynamic_rate') === 'true' ? self::DYNAMIC_RATE_NUMBERS : []));
+        ] + $request->getParams(), self::NUMBERS + ($is_dynamic ? self::DYNAMIC_RATE_NUMBERS : []));
+
+        if ($problem !== null || ! $is_dynamic) {
+            return $problem;
+        }
+
+        return (int) $request->getParam('max_rate_time') < (int) $request->getParam('min_rate_time')
+            ? '最大倍率时间不能早于最小倍率时间'
+            : null;
     }
 
     private static function landings(int $except = 0): Builder
@@ -604,13 +618,14 @@ final class NodeController extends BaseController
             if (array_key_exists('enable', $hop)) {
                 return $label . ' 不支持 enable，请使用 enabled';
             }
-            if (! is_bool($hop['enabled'] ?? null)) {
+            $enabled = $hop['enabled'] ?? (($hop['ports'] ?? '') === '' ? false : null);
+            if (! is_bool($enabled)) {
                 return $label . '.enabled 必须是 JSON 布尔值 true 或 false';
             }
             if (isset($hop['autoConfigureFirewall']) && ! is_bool($hop['autoConfigureFirewall'])) {
                 return $label . '.autoConfigureFirewall 必须是 JSON 布尔值';
             }
-            if ($hop['enabled']) {
+            if ($enabled) {
                 if (! is_string($hop['ports'] ?? null)) {
                     return $label . '.ports 必须是字符串';
                 }
@@ -628,10 +643,28 @@ final class NodeController extends BaseController
     {
         $config = is_string($raw) ? json_decode($raw, true) : null;
         $method = $config['method'] ?? '';
+        $spec = new NodeSpec($config, 1);
 
-        return is_string($method) && (new NodeSpec($config, 1))->ssUserKey((object) ['uuid' => '', 'passwd' => '']) !== null
+        if (! is_string($method) || $spec->ssUserKey((object) ['uuid' => '', 'passwd' => '']) === null) {
+            return '单端口 Shadowsocks 不支持这种 method';
+        }
+
+        $length = $spec->ssServerKeyLength();
+        $server_key = $config['server_key'] ?? '';
+
+        if ($length === 0 || $server_key === '') {
+            return null;
+        }
+
+        $decoded = is_string($server_key) ? (string) base64_decode($server_key, true) : '';
+
+        if (base64_encode($decoded) !== $server_key) {
+            return 'server_key 不是 Base64。留空的话，保存时会自动生成';
+        }
+
+        return strlen($decoded) === $length
             ? null
-            : '单端口 Shadowsocks 不支持这种 method';
+            : 'server_key 解码后是 ' . strlen($decoded) . ' 字节，' . $spec->ssMethod() . ' 要 ' . $length . ' 字节。留空的话，保存时会自动生成';
     }
 
     private function validateAnyTls(mixed $raw): ?string

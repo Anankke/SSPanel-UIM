@@ -59,6 +59,7 @@ final class Backup
         'mysql' => 'database.sql',
         'pgsql' => 'database.pgsql',
         'sqlite' => 'database.sqlite',
+        'sqlsrv' => 'database.sqlsrv',
     ];
     private const CONFIG = '.config.php';
     private const TEMPLATES = ['appprofile.php', 'surge.conf', 'surfboard.conf'];
@@ -144,8 +145,7 @@ final class Backup
 
     private function database(): string
     {
-        return self::DATABASES[DB::getConfig()['driver']]
-            ?? throw new RuntimeException('还不能备份 SQL Server，请用它自己的备份；升级时给 update.sh 加上 --no-backup');
+        return self::DATABASES[DB::getConfig()['driver']];
     }
 
     private function dump(string $path): void
@@ -155,6 +155,7 @@ final class Backup
         match ($this->database()) {
             'database.sqlite' => $this->copySqlite($database, $path),
             'database.pgsql' => $this->dumpPostgres($database, $path),
+            'database.sqlsrv' => (new SqlServerBackup())->dump($path),
             default => $this->runClient(
                 $this->tool(...self::ofServer('mariadb-dump', 'mysqldump')),
                 ['--single-transaction', '--no-tablespaces', $database],
@@ -173,6 +174,10 @@ final class Backup
 
         if ($this->database() === 'database.sqlite') {
             return fn (string $dump) => $this->copySqlite($dump, $database);
+        }
+
+        if ($this->database() === 'database.sqlsrv') {
+            return static fn (string $dump) => (new SqlServerBackup())->load($dump);
         }
 
         if ($this->database() === 'database.pgsql') {

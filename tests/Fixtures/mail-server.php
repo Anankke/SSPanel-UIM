@@ -95,6 +95,7 @@ function serveHttp($connection, array $script): bool
 
     $request = readHttp($connection);
     record('request ' . strtok($request, "?\r\n"));
+    record('content ' . base64_encode($request));
 
     if (isset($script['bad']) && preg_match('/bad\d+(@|%40)/', $request) === 1) {
         $script = $script['bad'];

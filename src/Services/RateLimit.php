@@ -9,6 +9,8 @@ use RateLimit\Exception\LimitExceeded;
 use RateLimit\Rate;
 use RateLimit\RedisRateLimiter;
 use Redis;
+use function max;
+use function time;
 
 final class RateLimit
 {
@@ -26,8 +28,6 @@ final class RateLimit
     public function checkRateLimit(string $limit_type, string $value): bool
     {
         $limiter = match ($limit_type) {
-            'sub_ip' => $this->getSubIpLimiter(),
-            'sub_token' => $this->getSubTokenLimiter(),
             'webapi_ip' => $this->getWebApiIpLimiter(),
             'email_request_ip' => $this->getEmailIpLimiter(),
             'email_request_address' => $this->getEmailAddressLimiter(),
@@ -50,6 +50,22 @@ final class RateLimit
         }
 
         return true;
+    }
+
+    /**
+     * Counts one more update of a subscription and says how many seconds it has to wait, 0 when it need not.
+     */
+    public function secondsToNextUpdate(string $ip, string $token): int
+    {
+        foreach ([[$this->getSubIpLimiter(), $ip], [$this->getSubTokenLimiter(), $token]] as [$limiter, $value]) {
+            $status = $limiter->limitSilently($value);
+
+            if ($status->limitExceeded()) {
+                return max(1, $status->getResetAt()->getTimestamp() - time());
+            }
+        }
+
+        return 0;
     }
 
     public function forgetLoginAttempts(string $value): void

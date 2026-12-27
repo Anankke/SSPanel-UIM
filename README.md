@@ -99,8 +99,8 @@ SSPanel-UIM is a PHP-based multi-purpose proxy service management system designe
 
 - 集成支付宝当面付、PayPal、Stripe、Cryptomus 等多种支付网关
 - Integrate Alipay F2F, PayPal, Stripe, Cryptomus and other payment gateways
-- 灵活的计费模式：包年包月、按量付费、按接入类型计费
-- Flexible billing modes: annual/monthly, pay-as-you-go, access type billing
+- 灵活的计费模式：包年包月的套餐、单独的时间包和流量包、余额充值
+- Flexible billing modes: monthly to yearly plans, separate time and traffic packs, balance top-ups
 
 ### 通知系统 | Notification System
 

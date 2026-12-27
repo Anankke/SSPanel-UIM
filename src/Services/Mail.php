@@ -85,20 +85,27 @@ final class Mail
     }
 
     /**
-     * Failures go to the system log under $channel, or nowhere with null.
+     * Failures go to the system log under $channel, or nowhere with null. What was sent with settings that
+     * are not saved is not $counted, as it says nothing about the mail of the site.
      *
      * @throws MailException
      */
-    public static function send($to, $subject, $template, $array = [], ?string $channel = 'user'): void
+    public static function send($to, $subject, $template, $array = [], ?string $channel = 'user', bool $counted = true): void
     {
         try {
             $body = self::genHtml($template, $array);
 
             self::getClient()->send($to, $subject, $body);
-            Health::mailSent();
+
+            if ($counted) {
+                Health::mailSent();
+            }
         } catch (Throwable $e) {
             $reason = self::redact($e->getMessage());
-            Health::mailFailed();
+
+            if ($counted) {
+                Health::mailFailed();
+            }
 
             if ($channel !== null) {
                 self::log($channel, "邮件发送失败 ({$template}) {$to}: {$reason}");

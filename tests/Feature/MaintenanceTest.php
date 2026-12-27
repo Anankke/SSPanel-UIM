@@ -32,7 +32,7 @@ it('closes the site to everyone but update.sh', function () {
 
 it('runs no command that writes, except those that help out', function () {
     expect($this->site->xcat('Cron'))->toBe([0, '网站正在升级，没有运行。升级中途断了的话，请再运行一次 ./update.sh：能接着升就接着升，不能就退回升级之前，然后再升一次；也可以用 ./update.sh rollback 退回'])
-        ->and($this->site->db->table('scheduled_job')->count())->toBe(0)
+        ->and($this->site->db->table('scheduled_job')->pluck('name')->all())->toBe(['first_round'])
         ->and($this->site->xcat('Tool', 'resetTodayBandwidth')[0])->toBe(1)
         ->and($this->site->xcat('Migration', 'latest')[0])->toBe(0);
 

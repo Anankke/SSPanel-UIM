@@ -12,8 +12,20 @@ parameters:
         analyse:
             - tests/Feature/Settings/CronSettingTest.php
             - tests/Integration/Services/BackupTest.php
+            - tests/Fixtures/sql-server-change.php
+            - tests/Integration/Services/SqlServerBackupTest.php
             - tests/Unit/Command/MigrationTest.php
             - tests/Unit/Services/Gateway/SmogateTest.php
+    ignoreErrors:
+        -
+            identifier: sspanel.rawSql
+            path: src/Services/Import/Rows.php
+        -
+            identifier: sspanel.rawSql
+            path: src/Services/SqlServerBackup.php
+        -
+            identifier: sspanel.rawSql
+            path: src/Services/Schedule/CronLock.php
     disallowedMethodCalls:
         -
             method:

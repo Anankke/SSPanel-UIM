@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Services\DB;
 use App\Services\LegacyDatabase;
+use App\Services\LegacyUpgrade;
 use App\Services\Migrations;
 use Closure;
 use Illuminate\Cache\DatabaseLock;
@@ -18,11 +19,18 @@ use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function bin2hex;
 use function count;
 use function ctype_digit;
 use function date;
+use function file_get_contents;
+use function file_put_contents;
+use function implode;
 use function in_array;
 use function is_int;
+use function is_writable;
+use function preg_replace;
+use function random_bytes;
 use function realpath;
 use function register_shutdown_function;
 use function str_replace;
@@ -45,8 +53,8 @@ final class Migration extends Command
 ├─=: php xcat Migration [版本]
 │ ├─ <version> - 迁移至指定版本（只能前进），版本是 db/migrations 里文件名开头的数字
 │ ├─ latest    - 迁移至最新版本，再运行 local/migrations 里站点自己的迁移；26.2 起的旧数据库会先接入
-│ ├─ new       - 导入全新数据库（仅限空库，库非空时退出码 2）
-│ ├─ 退出码：0 完成；1 某个迁移失败，之前的都已完成；2 参数或库状态无法识别，库未改动；3 另一个迁移进程正在运行，库未改动
+│ ├─ new       - 导入全新数据库（仅限空库，库非空时退出码 2），.config.php 里还是 ChangeMe 的 key、muKey 先换成随机值
+│ ├─ 退出码：0 完成；1 某个迁移失败，之前的都已完成；2 参数、库状态或 .config.php 不对，库未改动；3 另一个迁移进程正在运行，库未改动
 END;
 
     private Migrations $migrations;
@@ -56,7 +64,19 @@ END;
         $this->migrations = new Migrations();
         $target = $this->parseTarget();
 
+        if (is_int($target) && LegacyDatabase::version() !== null) {
+            // People type the number of the release they come from.
+            $target = 'latest';
+        }
+
+        LegacyUpgrade::resume();
         $this->check($target);
+        LegacyUpgrade::begin();
+
+        if ($target === 'new') {
+            $this->setKeys();
+        }
+
         $release = $this->lock();
         // Again, for what another migration did in between.
         $this->check($target);
@@ -85,6 +105,8 @@ END;
 
         echo 'Migration completed. ' . count($files) . ' file(s) processed.' . PHP_EOL
             . 'Current database version: ' . $this->migrations->version() . PHP_EOL;
+
+        LegacyUpgrade::finish();
     }
 
     private function stop(string $message, int $code): never
@@ -175,6 +197,37 @@ END;
     }
 
     /**
+     * Only for a database that is still empty: another key logs everybody out, another muKey locks the nodes out.
+     */
+    private function setKeys(): void
+    {
+        $names = array_filter(['key', 'muKey'], static fn (string $name): bool => ($_ENV[$name] ?? '') === 'ChangeMe');
+
+        if ($names === []) {
+            return;
+        }
+
+        $file = BASE_PATH . '/config/.config.php';
+        $config = (string) file_get_contents($file);
+        $found = true;
+
+        foreach ($names as $name) {
+            $value = "\${1}'" . bin2hex(random_bytes(32)) . "'";
+            $config = (string) preg_replace('/^(\s*\$_ENV\[\'' . $name . '\'\]\s*=\s*)([\'"])ChangeMe\2/m', $value, $config, -1, $count);
+            $found = $found && $count > 0;
+        }
+
+        if (! $found || ! is_writable($file) || file_put_contents($file, $config) === false) {
+            $this->stop(
+                'config/.config.php still says ChangeMe for ' . implode(' and ', $names) . ', and random values could not be put there. Let this user write the file, or put a random string of your own in each, then run "php xcat Migration new" again. The database is as it was.',
+                self::EXIT_USAGE
+            );
+        }
+
+        echo 'config/.config.php now has a random ' . implode(' and ', $names) . '.' . PHP_EOL;
+    }
+
+    /**
      * @return Closure(): void releases the lock, which also happens when this process ends in another way
      */
     private function lock(): Closure
@@ -184,6 +237,11 @@ END;
 
         if (! $lock->acquire()) {
             $expiration = (int) DB::table(self::LOCK_TABLE)->where('key', 'migration')->value('expiration');
+
+            if (! LegacyUpgrade::calledByUpdateScript()) {
+                // The other one may be at work on the tables that the backup would replace.
+                LegacyUpgrade::leave();
+            }
 
             $this->stop(
                 'Another migration is running. If it was killed, its lock ends at ' . date('Y-m-d H:i:s', $expiration)

@@ -281,7 +281,7 @@
                                             <label class="form-label col-3 col-form-label">Bot Account Username</label>
                                             <div class="col">
                                                 <input id="telegram_bot" type="text" class="form-control"
-                                                       value="{$settings['telegram_bot']}">
+                                                       value="{$settings['telegram_bot']}" disabled>
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
@@ -290,6 +290,14 @@
                                                 <input id="telegram_chatid" type="text" class="form-control"
                                                        value="{$settings['telegram_chatid']}">
                                             </div>
+                                            {if $telegram_group !== null}
+                                                <div class="col-auto">
+                                                    <button class="btn btn-primary" type="button" data-id="{$telegram_group.id}"
+                                                            onclick="setValue('telegram_chatid', this.dataset.id)">
+                                                        填入「{$telegram_group.title}」
+                                                    </button>
+                                                </div>
+                                            {/if}
                                         </div>
                                         <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">
@@ -581,6 +589,7 @@
                         if (data.ret === 1) {
                             $('#success-message').text(data.msg);
                             successDialog.show();
+                            Object.entries(data.data).forEach(([id, value]) => setValue(id, value));
                         } else {
                             $('#fail-message').text(data.msg);
                             failDialog.show();

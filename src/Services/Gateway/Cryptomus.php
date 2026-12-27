@@ -7,16 +7,21 @@ namespace App\Services\Gateway;
 use App\Models\Config;
 use App\Models\Invoice;
 use App\Services\Auth;
+use App\Services\Exchange;
 use App\Services\Gateway\Cryptomus\Payment as CryptomusPayment;
 use App\Services\Purchase\Purchase;
 use App\Services\View;
 use Exception;
+use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
 use function json_decode;
 use function mb_trim;
+use function preg_match;
 use function trim;
 
 final class Cryptomus extends Base
@@ -34,7 +39,25 @@ final class Cryptomus extends Base
         $this->cryptomus['cryptomus_uuid'] = Config::obtain('cryptomus_uuid');
         $this->cryptomus['cryptomus_subtract'] = Config::obtain('cryptomus_subtract');
         $this->cryptomus['cryptomus_lifetime'] = Config::obtain('cryptomus_lifetime');
-        $this->cryptomus['cryptomus_currency'] = Config::obtain('cryptomus_currency');
+        $this->cryptomus['cryptomus_currency'] = Exchange::currency(Config::obtain('cryptomus_currency'));
+    }
+
+    /**
+     * 法币和加密货币都行，所以问它自己；问不到时说不准，当作收
+     */
+    public static function takes(string $currency, ClientInterface $client = new Client(['timeout' => 5])): bool
+    {
+        if (preg_match('/^[A-Z0-9]+$/', $currency) !== 1) {
+            return false;
+        }
+
+        try {
+            $response = $client->request('GET', 'https://api.cryptomus.com/v1/exchange-rate/' . $currency . '/list');
+        } catch (GuzzleException) {
+            return true;
+        }
+
+        return (json_decode($response->getBody()->getContents(), true)['result'] ?? null) !== [];
     }
 
     public static function _name(): string

@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Command;
 
-use App\Services\AppProfile;
 use App\Services\LegacyConfigFile;
-use RuntimeException;
+use App\Services\LegacyUpgrade;
 use function array_diff;
 use function copy;
 use function file_get_contents;
@@ -29,6 +28,8 @@ END;
 
     public function boot(): void
     {
+        LegacyUpgrade::begin();
+
         // 迁移配置
         global $_ENV;
         $copy_result = copy(BASE_PATH . '/config/.config.php', BASE_PATH . '/config/.config.php.bak');
@@ -90,35 +91,9 @@ END;
             exit(1);
         }
 
-        $this->updateAppProfile();
+        (new Tool($this->argv))->updateAppProfile();
+        LegacyUpgrade::leave();
 
         echo '迁移完成。' . PHP_EOL;
-    }
-
-    private function updateAppProfile(): void
-    {
-        $profile = new AppProfile();
-
-        try {
-            $parts = $profile->shrink();
-        } catch (RuntimeException $e) {
-            echo '订阅模板：' . $e->getMessage() . PHP_EOL;
-            return;
-        }
-
-        $where = '和默认模板的差别在后台「系统状态」的「订阅模板」里看。';
-
-        if ($parts !== null) {
-            echo '订阅模板：' . implode('、', $parts['followed']) . ' 没有改过，以后跟着默认模板更新。' . PHP_EOL
-                . 'config/appprofile.php 只留下了改过的部分，原文件在 config/appprofile.php.bak。' . PHP_EOL
-                . ($parts['kept'] === [] ? '' : '改过的是 ' . implode('、', $parts['kept']) . '，仍用你的，' . $where . PHP_EOL);
-            return;
-        }
-
-        $missed = $profile->missedUpdates();
-
-        if ($missed !== []) {
-            echo '订阅模板：' . implode('、', $missed) . ' 的默认模板这次有更新，你用的是自己的，没有跟着变，' . $where . PHP_EOL;
-        }
     }
 }

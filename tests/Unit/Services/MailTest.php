@@ -99,6 +99,64 @@ it('keeps credentials and the mail itself out of the error and the log', functio
     expect(mailTestOutcome('no connection', $driver)['message'])->not->toContain('html%3E');
 })->with('mail drivers');
 
+it('sends Resend a mail the way its API documents', function () {
+    mailTestLab(function (MailLab $lab) {
+        $port = $lab->serve(MailLab::ACCEPTED['resend'] + ['type' => 'http', 'status' => 200]);
+        $outcome = $lab->run([MailLab::job('resend', $port)])[0];
+        $content = array_values(preg_grep('/^content /', $lab->events($port)));
+
+        expect($outcome['thrown'])->toBeNull()
+            ->and($content)->toHaveCount(1);
+
+        [$head, $body] = explode("\r\n\r\n", base64_decode(substr($content[0], strlen('content '))), 2);
+        $mail = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+
+        expect($head)->toStartWith('POST /emails HTTP/')
+            ->toMatch('/^Host: api\.resend\.com\r?$/mi')
+            ->toMatch('/^Authorization: Bearer lab-resend-key\r?$/mi')
+            ->toMatch('/^Content-Type: application\/json\r?$/mi')
+            ->toMatch('/^User-Agent: \S+/mi')
+            ->and(array_keys($mail))->toEqualCanonicalizing(['from', 'to', 'subject', 'html'])
+            ->and($mail['from'])->toBe('panel@example.com')
+            ->and($mail['to'])->toBe(['user@example.com'])
+            ->and($mail['subject'])->toBe('Lab')
+            ->and($mail['html'])->toContain('邮件发送测试');
+    });
+});
+
+it('sends through the default stream of Postmark when the site has none', function (string $stream, string $sent) {
+    mailTestLab(function (MailLab $lab) use ($stream, $sent) {
+        $port = $lab->serve(MailLab::ACCEPTED['postmark'] + ['type' => 'http', 'status' => 200]);
+        $outcome = $lab->run([MailLab::job('postmark', $port, ['config' => ['postmark_stream' => $stream]])])[0];
+        $content = array_values(preg_grep('/^content /', $lab->events($port)));
+        $body = explode("\r\n\r\n", base64_decode(substr($content[0], strlen('content '))), 2)[1];
+
+        expect($outcome['thrown'])->toBeNull()
+            ->and(json_decode($body, true, 512, JSON_THROW_ON_ERROR)['MessageStream'])->toBe($sent);
+    });
+})->with([
+    'none' => ['', 'outbound'],
+    'its own' => ['receipts', 'receipts'],
+]);
+
+it('gives the reason Resend refuses a mail for', function (int $status, string $name, string $message) {
+    mailTestLab(function (MailLab $lab) use ($status, $name, $message) {
+        $body = json_encode(['statusCode' => $status, 'name' => $name, 'message' => $message], JSON_THROW_ON_ERROR);
+        $port = $lab->serve(['type' => 'http', 'status' => $status, 'body' => $body]);
+        $outcome = $lab->run([MailLab::job('resend', $port)])[0];
+
+        expect($outcome['thrown'])->toBe(MailException::class)
+            ->and($outcome['previous'])->toBe(Resend\Exceptions\ErrorException::class)
+            ->and($outcome['message'])->toBe($message)
+            ->and($outcome['log'])->toHaveCount(1)
+            ->and($outcome['log'][0]['message'])->toEndWith(': ' . $message);
+    });
+})->with([
+    [401, 'validation_error', 'API key is invalid'],
+    [422, 'missing_required_field', 'The request body is missing one or more required fields.'],
+    [429, 'monthly_quota_exceeded', 'You have exceeded your monthly email sending quota.'],
+]);
+
 it('names a refused login as the reason', function () {
     mailTestLab(function (MailLab $lab) {
         $port = $lab->serve(['type' => 'smtp', 'replies' => ['PASSWORD' => '535 no']]);

@@ -74,7 +74,9 @@ final class PlanValue
     public static function onlyExtends(User $user, Order $next): bool
     {
         return Config::obtain('purchase_resets_traffic') === self::DAYS_ONLY && $next->product_type === 'tabp' && $next->activate_mode === 'now'
-            && $user->class > 0 && $user->class === $next->content()->class && self::daysLeft($user) > 0 && ! self::isEndedBy($user, $next);
+            && $user->class > 0 && $user->class === $next->content()->class && self::daysLeft($user) > 0 && ! self::isEndedBy($user, $next)
+            // A class that no order gave has no traffic of a plan to go on with.
+            && self::current($user) !== null;
     }
 
     /**

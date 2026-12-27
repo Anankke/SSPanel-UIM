@@ -566,18 +566,18 @@ describe('nodes', function () {
 
 describe('tickets', function () {
     it('opens, answers and closes a ticket', function () {
-        expect(($this->answer)('POST', '/user/ticket/save', ['subject' => 's', 'level' => 1, 'message' => 'first'])['data'])->toBeTrue();
+        expect(($this->answer)('POST', '/user/ticket/save', ['subject' => 's', 'level' => 1, 'message' => '延迟 < 200 ms'])['data'])->toBeTrue();
 
         $ticket = ($this->answer)('GET', '/user/ticket/fetch')['data'][0];
 
         expect($ticket)->toMatchArray(['subject' => 's', 'status' => 0, 'reply_status' => 0])
-            ->and(($this->answer)('POST', '/user/ticket/reply', ['id' => $ticket['id'], 'message' => 'second'])['data'])->toBeTrue()
+            ->and(($this->answer)('POST', '/user/ticket/reply', ['id' => $ticket['id'], 'message' => '<你的端口>'])['data'])->toBeTrue()
             ->and(($this->answer)('POST', '/user/ticket/close', ['id' => (string) $ticket['id']])['data'])->toBeTrue();
 
         $detail = ($this->answer)('GET', '/user/ticket/fetch?id=' . $ticket['id'])['data'];
 
         expect($detail['status'])->toBe(1)
-            ->and(array_column($detail['message'], 'message'))->toBe(['first', 'second'])
+            ->and(array_column($detail['message'], 'message'))->toBe(['延迟 < 200 ms', '<你的端口>'])
             ->and(array_column($detail['messages'], 'is_me'))->toBe([true, true]);
     });
 

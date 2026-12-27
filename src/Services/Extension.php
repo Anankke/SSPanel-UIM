@@ -103,6 +103,22 @@ class Extension
     }
 
     /**
+     * What the pages and mails call giving up days of the class for traffic.
+     */
+    public function dayTradeName(): string
+    {
+        return '换流量';
+    }
+
+    /**
+     * The same, done by the panel when the traffic runs low.
+     */
+    public function autoDayTradeName(): string
+    {
+        return '自动换流量';
+    }
+
+    /**
      * Subscription formats beyond the core ones.
      *
      * @return array<string, class-string<Base>> by name

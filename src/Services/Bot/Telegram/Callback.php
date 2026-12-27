@@ -100,6 +100,9 @@ final class Callback
         if (str_starts_with($this->callback_data, 'user.')) {
             // 用户相关
             $this->userCallback();
+        } elseif (str_starts_with($this->callback_data, 'bind.')) {
+            $this->answerCallbackQuery([]);
+            $this->replyWithMessage(['text' => Binding::answer($this->callback_data, (string) $this->trigger_user['id'])]);
         }
     }
 

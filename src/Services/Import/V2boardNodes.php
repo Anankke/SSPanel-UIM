@@ -136,6 +136,7 @@ final readonly class V2boardNodes
             also_asked_as: $row->also_asked_as ?? [],
             traffic_limit: $row->traffic_limit ?? 0,
             traffic_used: $row->traffic_used ?? 0,
+            own_key: $row->own_key ?? null,
         );
     }
 

@@ -24,6 +24,6 @@
             {foreach $payment_gateways|default:[] as $gateway}
             {$gateway}: document.getElementById('{$gateway}_enable').checked,
             {/foreach}
-        });
+        }, (result) => Object.entries(result.data ?? {}).forEach(([id, value]) => setValue(id, value)));
     });
 </script>

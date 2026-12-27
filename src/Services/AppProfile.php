@@ -5,40 +5,49 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Config;
+use ParseError;
 use PhpToken;
 use RuntimeException;
 use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\StrictUnifiedDiffOutputBuilder;
 use Throwable;
+use function array_column;
 use function array_diff_key;
 use function array_filter;
 use function array_flip;
+use function array_intersect;
 use function array_intersect_key;
 use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_values;
 use function copy;
+use function dirname;
 use function escapeshellarg;
 use function exec;
 use function file_get_contents;
 use function file_put_contents;
+use function glob;
 use function in_array;
 use function is_file;
 use function json_encode;
 use function preg_match;
+use function realpath;
 use function restore_error_handler;
 use function set_error_handler;
 use function shell_exec;
+use function sprintf;
 use function str_contains;
 use function tempnam;
 use function trim;
 use function unlink;
+use function var_export;
 use const BASE_PATH;
 use const JSON_PRETTY_PRINT;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 use const PHP_EOL;
+use const TOKEN_PARSE;
 
 /**
  * The subscription templates: the defaults of config/appprofile.example.php, and what a site changes in config/appprofile.php.
@@ -60,6 +69,8 @@ final class AppProfile
     ];
     private const DEFAULTS = 'config/appprofile.example.php';
     private const OWN = '/config/appprofile.php';
+    /** The Docker image has no git: its build puts all versions of the defaults here. */
+    private const HISTORY = '/config/appprofile.history';
     private const HEADER = <<<'PHP'
 <?php
 
@@ -69,7 +80,7 @@ declare(strict_types=1);
 // $_ENV['Clash_Config']['port'] = 7890;
 // array_unshift($_ENV['Clash_Group_Config']['rules'], 'DOMAIN-SUFFIX,example.com,🎯 Direct');
 
-require __DIR__ . '/appprofile.example.php';
+require %s;
 
 PHP;
 
@@ -90,8 +101,18 @@ PHP;
     }
 
     /**
-     * Sites used to have a full copy of the defaults, which no upgrade reached. This takes out of such a copy what the
-     * site never changed: the parts that are the same in any version in its git history.
+     * Whether this site has a template that has no default.
+     */
+    public static function has(string $variable): bool
+    {
+        self::get('Clash_Config');
+
+        return isset($_ENV[$variable]);
+    }
+
+    /**
+     * A copy of the defaults, or of some parts of them, is not reached by any upgrade. This takes out of the site's own file
+     * what it never changed: the parts that are the same as in any version there was.
      *
      * @return array{followed: list<string>, kept: list<string>}|null null if nothing was taken out
      *
@@ -99,17 +120,33 @@ PHP;
      */
     public function shrink(): ?array
     {
-        $path = $this->root . self::OWN;
+        $path = $this->path();
         $source = $this->own();
 
-        if ($source === '' || str_contains($source, 'appprofile.example.php')) {
+        if ($source === '') {
             return null;
         }
 
+        try {
+            PhpToken::tokenize($source, TOKEN_PARSE);
+        } catch (ParseError $e) {
+            throw new RuntimeException("config/appprofile.php 第 {$e->getLine()} 行有语法错误，没有改动它：{$e->getMessage()}");
+        }
+
         $statements = $this->statements($source);
+        $on_defaults = str_contains($source, 'appprofile.example.php');
+        $assigned = array_column($statements, 'variable');
+        $parts = $on_defaults
+            ? array_filter(self::PARTS, static fn (array $variables): bool => array_intersect($variables, $assigned) !== [])
+            : self::PARTS;
+
+        if ($parts === []) {
+            return null;
+        }
+
         $site = $this->evaluate($statements)
             ?? throw new RuntimeException('config/appprofile.php 运行出错，没有改动它');
-        $kept = self::PARTS;
+        $kept = $parts;
         $shipped = [];
 
         foreach ($this->shippedVersions() as $version) {
@@ -120,20 +157,20 @@ PHP;
             foreach ($kept as $name => $variables) {
                 $own = array_intersect_key($site, array_flip($variables));
 
-                if ($own === [] || $own === array_intersect_key($values, array_flip($variables))) {
+                if ($own === array_intersect_key($values, $own)) {
                     unset($kept[$name]);
                 }
             }
         }
 
-        $followed = array_diff_key(self::PARTS, $kept);
+        $followed = array_diff_key($parts, $kept);
 
         if ($followed === []) {
             return null;
         }
 
         $variables = array_merge([], ...array_values($kept));
-        $shrunk = self::HEADER
+        $shrunk = ($on_defaults ? '<?php' . PHP_EOL : $this->header())
             . $this->withoutShipped($statements, array_merge(...array_values($followed)), $variables, $shipped);
         $own = array_intersect_key($site, array_flip($variables));
 
@@ -149,13 +186,13 @@ PHP;
     }
 
     /**
-     * What config/appprofile.php has to be for the site to have these Clash templates instead of what it has now.
+     * What config/appprofile.php has to be for the site to have these templates instead of what it has now.
      *
      * @param string $statements assign all variables of them
      */
-    public function withClash(string $statements): string
+    public function with(string $statements): string
     {
-        $variables = [...self::PARTS['Clash'], ...self::PARTS['Clash 分组与规则']];
+        $variables = array_column($this->statements('<?php ' . $statements), 'variable');
         $own = '';
 
         foreach ($this->statements($this->own()) as $statement) {
@@ -164,7 +201,7 @@ PHP;
             }
         }
 
-        return ($own === '' ? self::HEADER : '<?php' . PHP_EOL . $own . PHP_EOL) . PHP_EOL . $statements;
+        return ($own === '' ? $this->header() : '<?php' . PHP_EOL . $own . PHP_EOL) . PHP_EOL . $statements;
     }
 
     /**
@@ -220,10 +257,25 @@ PHP;
         }));
     }
 
+    /**
+     * In the Docker image config/appprofile.php is a link into the data volume, and nothing else in config/ can be written.
+     */
+    public function path(): string
+    {
+        return realpath($this->root . self::OWN) ?: $this->root . self::OWN;
+    }
+
     private function load(): void
     {
         $_ENV = [...$_ENV, ...$this->parameters()];
         require is_file($this->root . self::OWN) ? $this->root . self::OWN : $this->root . '/' . self::DEFAULTS;
+    }
+
+    private function header(): string
+    {
+        return sprintf(self::HEADER, dirname($this->path()) === realpath($this->root . '/config')
+            ? "__DIR__ . '/appprofile.example.php'"
+            : var_export(realpath($this->root . '/' . self::DEFAULTS), true));
     }
 
     /**
@@ -262,6 +314,12 @@ PHP;
      */
     private function shippedVersions(): array
     {
+        $versions = glob($this->root . self::HISTORY . '/*.php');
+
+        if ($versions !== false && $versions !== []) {
+            return array_map(static fn (string $file): string => (string) file_get_contents($file), $versions);
+        }
+
         exec('git -C ' . escapeshellarg($this->root) . ' log --format=%H -- ' . self::DEFAULTS . ' 2>/dev/null', $commits);
 
         return array_map($this->shippedAt(...), $commits);
@@ -323,7 +381,7 @@ PHP;
             }
         }
 
-        $file = tempnam($this->root . '/config', 'appprofile');
+        $file = tempnam(dirname($this->path()), 'appprofile');
         file_put_contents($file, $code . 'return $set ?? [];');
         $env = $_ENV;
         $_ENV = [...$_ENV, ...$this->parameters()];

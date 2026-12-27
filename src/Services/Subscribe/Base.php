@@ -9,6 +9,10 @@ use App\Models\User;
 use App\Services\Node\NodeSpec;
 use App\Services\Subscribe;
 use Illuminate\Support\Collection;
+use function array_unique;
+use function array_values;
+use function preg_grep;
+use function preg_match;
 
 abstract class Base
 {
@@ -63,6 +67,31 @@ abstract class Base
             ],
             default => null,
         };
+    }
+
+    /**
+     * @param array<string> $members of a group, with {nodes} for all nodes or {nodes:/regex/} for those with such a name
+     * @param array<string> $names
+     *
+     * @return list<string>|null null if it says neither
+     */
+    protected static function placeNodes(array $members, array $names): ?array
+    {
+        $placed = [];
+        $is_placed = false;
+
+        foreach ($members as $member) {
+            $pattern = preg_match('/^\{nodes(?::(.+))?\}$/su', $member, $match) === 1 ? $match[1] ?? '' : null;
+            $is_placed = $is_placed || $pattern !== null;
+            $found = match ($pattern) {
+                null => [$member],
+                '' => $names,
+                default => preg_grep($pattern, $names) ?: [],
+            };
+            $placed = [...$placed, ...$found];
+        }
+
+        return $is_placed ? array_values(array_unique($placed)) : null;
     }
 
     protected function anyTlsClient(Node $node, User $user): ?array

@@ -15,19 +15,28 @@ use App\Services\Subscribe;
 /**
  * @return array{first: string, proxies: array<string, string>, groups: array<string, list<string>>, rules: list<string>}
  */
-function readSurgeProfile(string $profile, bool $is_new = true): array
+function readSurgeProfile(string $profile, int $core = 6012000): array
 {
+    $is_met = static function (string $requirement) use ($core): bool {
+        foreach (explode(' AND ', trim($requirement, '"')) as $condition) {
+            preg_match('/^CORE_VERSION(>=|<)(\d+)$/', $condition, $match);
+
+            if (! ($match[1] === '<' ? $core < (int) $match[2] : $core >= (int) $match[2])) {
+                return false;
+            }
+        }
+
+        return true;
+    };
     $section = '';
     $read = ['first' => strtok($profile, "\n"), 'proxies' => [], 'groups' => [], 'rules' => []];
 
     foreach (explode("\n", $profile) as $line) {
-        $for_new = '#!REQUIREMENT CORE_VERSION>=6012000 ';
-        $for_old = ' //!REQUIREMENT CORE_VERSION<6012000';
-
-        if (str_starts_with($line, $for_new) && $is_new) {
-            $line = substr($line, strlen($for_new));
-        } elseif (str_ends_with($line, $for_old)) {
-            $line = $is_new ? '' : substr($line, 0, -strlen($for_old));
+        // Those before 22 take both for a comment.
+        if ($core >= 22 && preg_match('/^#!REQUIREMENT ("[^"]+"|\S+) (.+)$/', $line, $match) === 1) {
+            $line = $is_met($match[1]) ? $match[2] : '';
+        } elseif ($core >= 22 && preg_match('~^(.+) //!REQUIREMENT (\S+)$~', $line, $match) === 1) {
+            $line = $is_met($match[2]) ? $match[1] : '';
         }
 
         // A comment starts at the beginning of a line or after a space.
@@ -70,7 +79,7 @@ beforeEach(function () {
         'd' => 2 * 1024 ** 3,
         'transfer_enable' => 10 * 1024 ** 3,
     ]);
-    $this->profile = fn (string $format, bool $is_new = true): array => readSurgeProfile(Subscribe::getContent($this->user, $format), $is_new);
+    $this->profile = fn (string $format, int $core = 6012000): array => readSurgeProfile(Subscribe::getContent($this->user, $format), $core);
     $this->links = fn (): array => explode("\r\n", (string) base64_decode(Subscribe::getContent($this->user, 'quantumultx'), true));
 });
 
@@ -239,18 +248,23 @@ it('names nodes in the groups as it defines them', function (string $format) {
         ->and($profile['rules'][0])->toBe('DOMAIN,' . parse_url($_ENV['subUrl'], PHP_URL_HOST) . ',DIRECT');
 })->with(['surge', 'surfboard']);
 
-it('keeps what an older Surge does not know out of its sight', function () {
-    nodeApiNode(14, [], ['name' => 'known']);
-    nodeApiNode(2, [], ['name' => 'new']);
+it('keeps what an older Surge does not know out of its sight', function (int $core, array $names) {
+    nodeApiNode(14, [], ['name' => '1 Trojan']);
+    nodeApiNode(15, ['hysteria2' => ['version' => 2]], ['name' => '2 Hysteria 2']);
+    nodeApiNode(16, [], ['name' => '3 AnyTLS']);
+    nodeApiNode(2, [], ['name' => '4 TUIC']);
 
-    $new = ($this->profile)('surge');
-    $old = ($this->profile)('surge', false);
+    $profile = ($this->profile)('surge', $core);
 
-    expect(array_keys($new['proxies']))->toBe(['known', 'new'])
-        ->and($new['groups']['♻️ 自动选择'])->toBe(['known', 'new'])
-        ->and(array_keys($old['proxies']))->toBe(['known'])
-        ->and($old['groups']['♻️ 自动选择'])->toBe(['known']);
-});
+    expect(array_keys($profile['proxies']))->toBe($names)
+        ->and($profile['groups']['♻️ 自动选择'])->toBe($names)
+        ->and(array_slice($profile['groups']['🔰 手动选择'], 1, -1))->toBe($names);
+})->with([
+    'iOS 6.0' => [6012000, ['1 Trojan', '2 Hysteria 2', '3 AnyTLS', '4 TUIC']],
+    'iOS 5.21' => [6008000, ['1 Trojan', '2 Hysteria 2', '3 AnyTLS']],
+    'iOS 5.11' => [22, ['1 Trojan', '2 Hysteria 2']],
+    'iOS 5.7' => [0, ['1 Trojan']],
+]);
 
 it('gives a profile that loads when there is no node for it', function () {
     nodeApiNode(17, [], ['name' => 'Mieru']);

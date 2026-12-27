@@ -73,3 +73,24 @@ it('gives every copy of a node a name of its own', function () {
         $this->name . ' (副本) (副本)',
     ]);
 });
+
+it('does not take a copy for the server that the node reports from', function () {
+    ($this->send)('post', '/admin/node', $this->name);
+    $node = Node::query()->findOrFail((new Node())->max('id'));
+    $node->node_heartbeat = time();
+    $node->online = 0;
+    $node->online_user = 7;
+    $node->gfw_block = 1;
+    $node->save();
+
+    $this->post('/admin/node/' . $node->id . '/copy');
+    $copy = Node::query()->findOrFail((new Node())->max('id'));
+
+    expect($copy->id)->not->toBe($node->id)
+        ->and($copy->only(['node_heartbeat', 'online', 'online_user', 'gfw_block']))->toBe([
+            'node_heartbeat' => 0,
+            'online' => 1,
+            'online_user' => 0,
+            'gfw_block' => 0,
+        ]);
+});

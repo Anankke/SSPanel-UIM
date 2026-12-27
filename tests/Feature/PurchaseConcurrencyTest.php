@@ -57,6 +57,19 @@ function raceProduct(int $stock): Product
     return $product;
 }
 
+/**
+ * What the user buys after this has to wait, so that it can still be cancelled.
+ */
+function raceRunningPlan(User $user): void
+{
+    $user->update(['class_expire' => Tools::toDateTime(time() + 30 * 86400)]);
+    $order = (new Order())->find(paymentInvoice($user, '10', 'paid_admin')->order_id);
+    $order->product_content = '{"time":"30","class":"1","class_time":"30"}';
+    $order->status = 'activated';
+    $order->update_time = time();
+    $order->save();
+}
+
 function raceMoney(User $user): float
 {
     $money = (new User())->find($user->id)->money;
@@ -76,7 +89,7 @@ it('settles a payment once', function () {
 
     expect(raceMoney($user))->toBe(30.0)
         ->and((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway')
-        ->and((new Order())->find($invoice->order_id)->status)->toBe('pending_activation');
+        ->and((new Order())->find($invoice->order_id)->status)->toBe('activated');
 });
 
 it('takes the price of an invoice once and keeps the rest as balance', function () {
@@ -93,7 +106,7 @@ it('takes the price of an invoice once and keeps the rest as balance', function 
 
     expect(raceMoney($user))->toBe(25.0 + 10 * RACERS / 2 - 10)
         ->and((new Invoice())->find($invoice->id)->isPaid())->toBeTrue()
-        ->and((new Order())->find($invoice->order_id)->status)->toBe('pending_activation');
+        ->and((new Order())->find($invoice->order_id)->status)->toBe('activated');
 });
 
 it('charges the balance once for one invoice', function () {
@@ -106,6 +119,7 @@ it('charges the balance once for one invoice', function () {
 
 it('gives back all that was paid for a cancelled order', function () {
     $user = paymentUser('10');
+    raceRunningPlan($user);
     $invoice = paymentInvoice($user, '10');
     $moves = [];
 
@@ -123,6 +137,7 @@ it('gives back all that was paid for a cancelled order', function () {
 
 it('gives back the part from the balance of a cancelled order', function () {
     $user = paymentUser('4');
+    raceRunningPlan($user);
     $invoice = Purchase::payWithBalance(paymentInvoice($user, '10'));
     $moves = [];
 
@@ -199,6 +214,18 @@ it('counts the invite rewards of a user', function () {
     expect((new Payback())->where('userid', $user->id)->count())->toBe(2)
         ->and(raceMoney($inviter))->toBe(2.0)
         ->and((new Invoice())->where('user_id', $user->id)->where('status', 'paid_gateway')->count())->toBe(RACERS);
+});
+
+it('adds a top-up to the balance once', function () {
+    $user = paymentUser('0');
+    $invoice = Purchase::createTopup($user->id, '10.00');
+    $notify = ['notify', $user->id, raceAttempt($user, $invoice, '10')];
+    $cron = ['cron', $user->id, $invoice->order_id];
+
+    race(array_merge(...array_fill(0, RACERS / 2, [$notify, $cron])));
+
+    expect(raceMoney($user))->toBe(10.0)
+        ->and((new Order())->find($invoice->order_id)->status)->toBe('activated');
 });
 
 it('activates an order once', function () {

@@ -6,6 +6,8 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
+use App\Services\Exchange;
+use App\Services\Gateway\Cryptomus;
 use App\Services\Gateway\PayPal as PayPalGateway;
 use App\Services\Gateway\Stripe as StripeGateway;
 use App\Services\Payment;
@@ -18,9 +20,12 @@ use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
 use Stripe\WebhookEndpoint;
 use Throwable;
+use function array_filter;
 use function in_array;
+use function iterator_to_array;
 use function mb_trim;
 use function str_contains;
+use function usleep;
 
 final class BillingController extends BaseController
 {
@@ -76,6 +81,25 @@ final class BillingController extends BaseController
             }
         }
 
+        $currencies = [
+            'stripe_currency' => Exchange::currency((string) $request->getParam('stripe_currency')),
+            'cryptomus_currency' => Exchange::currency((string) $request->getParam('cryptomus_currency')),
+        ];
+        $unknown = match (true) {
+            in_array('stripe', $active_gateway, true)
+                && ! (new Exchange())->knows($currencies['stripe_currency']) => 'Stripe 的网关货币「' . $currencies['stripe_currency'] . '」',
+            in_array('cryptomus', $active_gateway, true)
+                && ! Cryptomus::takes($currencies['cryptomus_currency']) => 'Cryptomus 的 Currency「' . $currencies['cryptomus_currency'] . '」',
+            default => null,
+        };
+
+        if ($unknown !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $unknown . '不存在，请填货币代码，例如 USD。本次设置未保存',
+            ]);
+        }
+
         if (! Config::set('payment_gateway', $active_gateway)) {
             return $response->withJson([
                 'ret' => 0,
@@ -88,7 +112,7 @@ final class BillingController extends BaseController
                 continue;
             }
 
-            if (! Config::set($item, $request->getParam($item))) {
+            if (! Config::set($item, $currencies[$item] ?? $request->getParam($item))) {
                 return $response->withJson([
                     'ret' => 0,
                     'msg' => '保存 ' . $item . ' 时出错',
@@ -104,13 +128,16 @@ final class BillingController extends BaseController
 
     public function setStripeWebhook(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $stripe_api_key = $request->getParam('stripe_api_key');
-
-        Stripe::setApiKey($stripe_api_key);
+        Stripe::setApiKey($request->getParam('stripe_api_key'));
+        $url = StripeGateway::getCallbackUrl();
 
         try {
+            $replaced = array_filter(
+                iterator_to_array(WebhookEndpoint::all(['limit' => 100])->autoPagingIterator(), false),
+                static fn (WebhookEndpoint $endpoint): bool => $endpoint->url === $url
+            );
             $endpoint = WebhookEndpoint::create([
-                'url' => StripeGateway::getCallbackUrl(),
+                'url' => $url,
                 'enabled_events' => [
                     'payment_intent.succeeded',
                 ],
@@ -122,20 +149,28 @@ final class BillingController extends BaseController
             ]);
         }
 
-        $data = ['stripe_endpoint_secret' => $endpoint->secret];
+        $stored = self::store('stripe_endpoint_secret', $endpoint->secret);
 
-        if (! Config::set('stripe_endpoint_secret', $endpoint->secret)) {
+        // Stripe 只在创建时给出 secret，旧的查不回来，所以只留刚建的这一个
+        foreach ($stored ? $replaced : [$endpoint] as $unused) {
+            try {
+                $unused->delete();
+            } catch (ApiErrorException) {
+                continue;
+            }
+        }
+
+        if (! $stored) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => 'Stripe Webhook 已创建，但 Endpoint Secret 没有存下来，请点击「保存」重试',
-                'data' => $data,
+                'msg' => '数据库存不进 Endpoint Secret，刚建的 Stripe Webhook 已经撤掉，原来的设置没有变',
             ]);
         }
 
         return $response->withJson([
             'ret' => 1,
             'msg' => '设置 Stripe Webhook 成功',
-            'data' => $data,
+            'data' => ['stripe_endpoint_secret' => $endpoint->secret],
         ]);
     }
 
@@ -191,5 +226,18 @@ final class BillingController extends BaseController
     public function returnActiveGateways(): ?array
     {
         return Config::obtain('payment_gateway');
+    }
+
+    private static function store(string $item, string $value): bool
+    {
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            if (Config::set($item, $value) && Config::obtain($item) === $value) {
+                return true;
+            }
+
+            usleep(200000);
+        }
+
+        return false;
     }
 }

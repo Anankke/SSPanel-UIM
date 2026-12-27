@@ -43,6 +43,18 @@ final class PlanTime
     }
 
     /**
+     * Whether the class of the user is over although this order gave him more of it: an administrator changed its end,
+     * or he traded the days. The day of slack covers daylight saving time.
+     */
+    public static function endedEarly(Order $order, User $user): bool
+    {
+        $end = strtotime($user->class_expire);
+        $class_time = $order->content()->class_time;
+
+        return $class_time > 0 && $end <= time() && $end + 86400 < $order->update_time + $class_time * 86400;
+    }
+
+    /**
      * The order whose traffic period the user is in: of several, the newest one counts.
      */
     public static function periodOf(User $user): ?Order

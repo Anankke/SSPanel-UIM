@@ -24,11 +24,11 @@ afterEach(function () {
 });
 
 /**
- * @return list<string> the stylesheets and scripts of the panel that are named without their version
+ * @return list<string> the stylesheets, scripts and images of the panel that are named without their version
  */
 function unversionedAssets(string $html): array
 {
-    preg_match_all('~/[\w./-]+\.(?:css|m?js)\b(?!\?v=)~', $html, $matches);
+    preg_match_all('~/[\w./-]+\.(?:css|m?js|png|jpe?g|gif|svg|webp|avif|ico)\b(?!\?v=)~', $html, $matches);
 
     return array_values(array_filter($matches[0], static fn (string $path): bool => is_file(BASE_PATH . '/public' . $path)));
 }
@@ -47,7 +47,7 @@ function filesWithExtension(string $extension, string ...$directories): Generato
     }
 }
 
-it('changes the address of a stylesheet or script with its content only', function (string $extension) {
+it('changes the address of a stylesheet, script or image with its content only', function (string $extension) {
     $path = '/assets/version-test.' . $extension;
     $address = function (string $content, int $time) use ($path): string {
         file_put_contents($this->public . $path, $content);
@@ -67,7 +67,7 @@ it('changes the address of a stylesheet or script with its content only', functi
     expect($first)->toMatch('~^<x src="' . $path . '\?v=[0-9a-f]{8}">$~')
         ->and($touched)->toBe($first)
         ->and($changed)->toMatch('~^<x src="' . $path . '\?v=[0-9a-f]{8}">$~')->not->toBe($first);
-})->with(['css', 'js']);
+})->with(['css', 'js', 'svg']);
 
 it('leaves every other address as it is', function (string $html) {
     expect(AssetVersion::addTo($html))->toBe($html);
@@ -76,10 +76,10 @@ it('leaves every other address as it is', function (string $html) {
     '<script src="https://cdn.example.com/assets/js/panel.js"></script>',
     '<script src="/assets/js/panel.js?v=1"></script>',
     '<script src="/assets/js/no-such-file.js"></script>',
-    '<img src="/images/alipay.svg"><a href="/user">/assets/js/panel.js</a>',
+    '<img src="/images/no-such-file.svg"><a href="/user">/assets/js/panel.js</a>',
 ]);
 
-it('names the stylesheets and scripts of a page by their version', function (string $theme) {
+it('names the stylesheets, scripts and images of a page by their version', function (string $theme) {
     siteSetting('theme', $theme);
     $GLOBALS['user'] = null;
 
@@ -89,7 +89,7 @@ it('names the stylesheets and scripts of a page by their version', function (str
         ->and(unversionedAssets($page))->toBe([]);
 })->with(static fn (): array => array_map('basename', glob(dirname(__DIR__, 2) . '/resources/views/*', GLOB_ONLYDIR)));
 
-it('finds no template that names a stylesheet or script in a way that gets no version', function () {
+it('finds no template that names a stylesheet, script or image in a way that gets no version', function () {
     $missed = [];
 
     foreach (filesWithExtension('tpl', ...glob(BASE_PATH . '/resources/views*'), ...glob(BASE_PATH . '/local/views*')) as $template) {

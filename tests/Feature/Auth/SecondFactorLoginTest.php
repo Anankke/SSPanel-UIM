@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Command\Tool;
 use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Cache;
@@ -468,6 +469,15 @@ describe('second factor turned off by an administrator', function () {
             ->and(secondFactorIsLoggedIn($after, $this->alice))->toBeTrue();
     });
 
+    it('is off for the address given to xcat', function () use ($types) {
+        ob_start();
+        (new Tool(['xcat', 'Tool', 'disableMfa', ' ' . strtoupper($this->alice->email)]))->boot();
+        ob_end_clean();
+
+        expect($types($this->alice))->toBe(['passkey'])
+            ->and($types($this->bob))->toBe(['fido', 'passkey', 'totp']);
+    });
+
     it('stays on when somebody else asks', function () use ($types) {
         [$user, $jar] = [secondFactorUser(), []];
         secondFactorPassword($jar, $user);
@@ -562,7 +572,7 @@ describe('passkey login', function () {
             ->and(secondFactorRequest($bobJar, 'POST', '/auth/webauthn', $bobKey->sign($bobOptions, SECOND_FACTOR_ORIGIN))['json']['ret'])->toBe(1)
             ->and(secondFactorIsLoggedIn($aliceJar, $alice))->toBeTrue()
             ->and(secondFactorIsLoggedIn($bobJar, $bob))->toBeTrue()
-            ->and(secondFactorRequest($before, 'POST', '/auth/webauthn', $answer)['json'])->toBe(['ret' => 0, 'msg' => '验证请求已过期，请重试']);
+            ->and(secondFactorRequest($before, 'POST', '/auth/webauthn', $answer)['json'])->toBe(['ret' => 0, 'msg' => '验证请求已过期，请重试', 'expired' => true]);
     });
 
     it('works after the UUID of the user has changed', function () {
@@ -579,7 +589,7 @@ describe('passkey login', function () {
         $response = secondFactorRequest($jar, 'POST', '/auth/webauthn', (new SoftwareSecurityKey())->sign(['rpId' => 'test.example.com', 'challenge' => 'AAAA'], SECOND_FACTOR_ORIGIN));
 
         expect($response['status'])->toBe(200)
-            ->and($response['json'])->toBe(['ret' => 0, 'msg' => '验证请求已过期，请重试']);
+            ->and($response['json'])->toBe(['ret' => 0, 'msg' => '验证请求已过期，请重试', 'expired' => true]);
     })->with([[[]], [['webauthn_login' => '*']]]);
 });
 
@@ -667,6 +677,6 @@ describe('registering a second factor', function () {
         $response = secondFactorRequest($jar, 'POST', $path, (new SoftwareSecurityKey())->register($options, SECOND_FACTOR_ORIGIN, 'late'));
 
         expect($response['status'])->toBe(200)
-            ->and($response['json'])->toBe(['ret' => 0, 'msg' => '注册请求已过期，请刷新页面重试']);
+            ->and($response['json'])->toBe(['ret' => 0, 'msg' => '注册请求已过期，请重试', 'expired' => true]);
     })->with(['/user/totp', '/user/fido', '/user/webauthn']);
 });
