@@ -169,7 +169,7 @@ final class Vless
     private static function publicKey(string $privateKey): string
     {
         if (! function_exists('sodium_crypto_scalarmult_base')) {
-            throw new RuntimeException('REALITY subscriptions require the PHP sodium extension.');
+            throw new RuntimeException('PHP 没有装 sodium 扩展，算不出 REALITY 的公钥，请装上再保存');
         }
 
         $key = base64_decode(strtr($privateKey, '-_', '+/'), true);

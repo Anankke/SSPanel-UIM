@@ -22,7 +22,7 @@ final class V2RayJson extends Base
      */
     public function getContent($user): string
     {
-        $config = AppProfile::get('V2RayJson_Config');
+        $config = LegacyV2RayJson::correct(AppProfile::get('V2RayJson_Config'));
 
         foreach ($this->nodes($user) as $node) {
             $outbound = $this->outbound($node, $user);

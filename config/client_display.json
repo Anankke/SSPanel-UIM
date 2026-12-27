@@ -114,17 +114,6 @@
       }
     },
     {
-      "name": "SFI",
-      "description": "sing-box 官方 iOS 客户端",
-      "format": "singbox",
-      "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
-      "platforms": {
-        "iOS": {
-          "storeUrl": "https://apps.apple.com/app/sing-box/id6451272673"
-        }
-      }
-    },
-    {
       "name": "CMFA",
       "description": "支持分应用代理的 Android 客户端",
       "format": "clash",
@@ -167,6 +156,15 @@
         "iOS": {
           "storeUrl": "https://apps.apple.com/app/shadowrocket/id932747118"
         }
+      }
+    },
+    {
+      "name": "SFI",
+      "description": "sing-box 官方 iOS 客户端，App Store 已下架，装过的还能导入",
+      "format": "singbox",
+      "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
+      "platforms": {
+        "iOS": {}
       }
     }
   ],

@@ -19,6 +19,7 @@ use App\Services\Subscribe\SingBox;
 use App\Services\Subscribe\SIP002;
 use App\Services\Subscribe\SIP008;
 use App\Services\Subscribe\SS;
+use App\Services\Subscribe\Stash;
 use App\Services\Subscribe\Surfboard;
 use App\Services\Subscribe\Surge;
 use App\Services\Subscribe\Trojan;
@@ -41,6 +42,7 @@ use function mb_substr;
 use function preg_match;
 use function rawurlencode;
 use function strtotime;
+use const JSON_UNESCAPED_UNICODE;
 
 final class Subscribe
 {
@@ -60,6 +62,7 @@ final class Subscribe
         'surfboard' => Surfboard::class,
         'quantumultx' => QuantumultX::class,
     ];
+    private const CACHE_CONTROL = 'private, no-store';
 
     public static function getUniversalSubLink($user): string
     {
@@ -118,7 +121,8 @@ final class Subscribe
             preg_match('/\bsurge\b/i', $client) => 'surge',
             preg_match('/quantumult(%20|[ -])x/i', $client) => 'quantumultx',
             preg_match('/sing-?box|hiddify|\bsf[aimt]\b/i', $client) => 'singbox',
-            preg_match('/clash|meta|mihomo|verge|stash|nyanpasu/i', $client) => 'clash',
+            preg_match('/stash/i', $client) => isset(self::formats()['stash']) ? 'stash' : 'clash',
+            preg_match('/clash|meta|mihomo|verge|nyanpasu/i', $client) => 'clash',
             default => 'links',
         };
     }
@@ -137,26 +141,29 @@ final class Subscribe
         string $token,
         string $format
     ): ResponseInterface {
-        $err_msg = '订阅链接无效';
-
         if (! isset(self::formats()[$format])) {
-            return ResponseHelper::error($response, $err_msg);
+            return self::refuse($response);
         }
 
         $antiXss = new AntiXSS();
         $token = $antiXss->xss_clean($token);
 
-        if (Config::obtain('enable_rate_limit') &&
-            (! (new RateLimit())->checkRateLimit('sub_ip', $request->getServerParam('REMOTE_ADDR')) ||
-            ! (new RateLimit())->checkRateLimit('sub_token', $token))
-        ) {
-            return ResponseHelper::error($response, $err_msg);
+        $wait = Config::obtain('enable_rate_limit')
+            ? (new RateLimit())->secondsToNextUpdate($request->getServerParam('REMOTE_ADDR'), $token)
+            : 0;
+
+        if ($wait > 0) {
+            // sing-box shows its user this text as it is.
+            return $response->withStatus(429)
+                ->withHeader('Retry-After', (string) $wait)
+                ->withHeader('Cache-Control', self::CACHE_CONTROL)
+                ->withJson(['ret' => 0, 'msg' => '订阅更新得太频繁，请 ' . $wait . ' 秒后再试'], null, JSON_UNESCAPED_UNICODE);
         }
 
         $link = (new Link())->where('token', $token)->first();
 
         if ($link === null || ! $link->isValid()) {
-            return ResponseHelper::error($response, $err_msg);
+            return self::refuse($response);
         }
 
         $user = $link->user();
@@ -170,14 +177,14 @@ final class Subscribe
             );
         }
 
-        if (in_array($format, ['clash', 'surge', 'surfboard'], true)) {
+        if (in_array($format, ['clash', 'stash', 'surge', 'surfboard'], true)) {
             $response = $response->withHeader(
                 'Content-Disposition',
-                "attachment; filename*=UTF-8''" . rawurlencode((string) Config::obtain('appName')) . ($format === 'clash' ? '' : '.conf')
+                "attachment; filename*=UTF-8''" . rawurlencode((string) Config::obtain('appName')) . (in_array($format, ['clash', 'stash'], true) ? '' : '.conf')
             );
         }
 
-        if ($format === 'clash') {
+        if (in_array($format, ['clash', 'stash'], true)) {
             $response = $response->withHeader('Profile-Update-Interval', (string) Config::obtain('subscribe_update_interval'))
                 ->withHeader('Profile-Web-Page-Url', $_ENV['baseUrl']);
         }
@@ -189,10 +196,15 @@ final class Subscribe
             . '; total=' . $user->transfer_enable
             . '; expire=' . strtotime($user->class_expire)
         )->withHeader('Content-Type', match ($format) {
-            'clash' => 'application/yaml',
+            'clash', 'stash' => 'application/yaml',
             'json', 'sip008', 'singbox', 'v2rayjson' => 'application/json',
             default => 'text/plain',
-        })->write($content);
+        })->withHeader('Cache-Control', self::CACHE_CONTROL)->write($content);
+    }
+
+    public static function refuse(Response $response): ResponseInterface
+    {
+        return ResponseHelper::error($response->withHeader('Cache-Control', self::CACHE_CONTROL), '订阅链接无效');
     }
 
     /**
@@ -200,6 +212,6 @@ final class Subscribe
      */
     private static function formats(): array
     {
-        return self::FORMATS + Extension::get()->subscribeFormats();
+        return self::FORMATS + (AppProfile::has('Stash_Config') ? ['stash' => Stash::class] : []) + Extension::get()->subscribeFormats();
     }
 }

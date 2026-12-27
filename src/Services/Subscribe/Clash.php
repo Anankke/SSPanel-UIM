@@ -10,13 +10,9 @@ use App\Services\Node\NodeSpec;
 use function array_column;
 use function array_filter;
 use function array_merge;
-use function array_unique;
-use function array_values;
 use function hash_hmac;
 use function in_array;
 use function is_array;
-use function preg_grep;
-use function preg_match;
 use function substr;
 use function yaml_emit;
 use const YAML_UTF8_ENCODING;
@@ -25,10 +21,21 @@ final class Clash extends Base
 {
     public function getContent($user): string
     {
-        $clash_config = AppProfile::get('Clash_Config');
-        $clash_group_indexes = AppProfile::get('Clash_Group_Indexes');
-        $clash_group_config = AppProfile::get('Clash_Group_Config');
-        $nodes = $this->proxies($user);
+        return $this->fill('Clash', $user);
+    }
+
+    /**
+     * @param string $template what the names of its variables in the profile begin with
+     */
+    public function fill(string $template, User $user): string
+    {
+        $clash_config = AppProfile::get($template . '_Config');
+        $clash_group_indexes = AppProfile::get($template . '_Group_Indexes');
+        $clash_group_config = AppProfile::get($template . '_Group_Config');
+        $nodes = array_values(array_filter(
+            $this->proxies($user),
+            static fn (array $proxy): bool => Client::readsInClash($proxy['type'])
+        ));
 
         if (isset($clash_config['external-controller']) && ($clash_config['secret'] ?? '') === '') {
             $clash_config['secret'] = substr(hash_hmac('sha256', 'clash-controller', $user->uuid), 0, 32);
@@ -45,7 +52,8 @@ final class Clash extends Base
             }
 
             if ($placed !== null) {
-                $clash_group_config['proxy-groups'][$index]['proxies'] = $placed;
+                // Clash refuses a profile with an empty group.
+                $clash_group_config['proxy-groups'][$index]['proxies'] = $placed === [] ? ['REJECT'] : $placed;
             }
         }
 
@@ -404,35 +412,5 @@ final class Clash extends Base
     private static function grpcOptions(NodeSpec $spec): array
     {
         return $spec->clashOptions('grpc') + ['grpc-service-name' => $spec->serviceName()];
-    }
-
-    /**
-     * @param array<string> $proxies of a group, with {nodes} for all nodes or {nodes:/regex/} for those with such a name
-     * @param array<string> $names
-     *
-     * @return list<string>|null null if it says neither
-     */
-    private static function placeNodes(array $proxies, array $names): ?array
-    {
-        $placed = [];
-        $is_placed = false;
-
-        foreach ($proxies as $proxy) {
-            $pattern = preg_match('/^\{nodes(?::(.+))?\}$/su', $proxy, $match) === 1 ? $match[1] ?? '' : null;
-            $is_placed = $is_placed || $pattern !== null;
-            $found = match ($pattern) {
-                null => [$proxy],
-                '' => $names,
-                default => preg_grep($pattern, $names) ?: [],
-            };
-            $placed = [...$placed, ...$found];
-        }
-
-        if (! $is_placed) {
-            return null;
-        }
-
-        // Clash refuses a profile with an empty group.
-        return $placed === [] ? ['REJECT'] : array_values(array_unique($placed));
     }
 }

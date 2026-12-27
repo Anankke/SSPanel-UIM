@@ -44,6 +44,7 @@ it('answers a subscription with its content type and the usage of the user', fun
     expect($response->getStatusCode())->toBe(200)
         ->and($response->getHeaderLine('Content-Type'))->toBe($type)
         ->and($response->getHeaderLine('Subscription-Userinfo'))->toBe($this->details)
+        ->and($response->getHeaderLine('Cache-Control'))->toBe('private, no-store')
         ->and($response->hasHeader('Content-Disposition'))->toBe(in_array($format, ['clash', 'surge', 'surfboard'], true))
         ->and($response->hasHeader('Profile-Update-Interval'))->toBe($format === 'clash')
         ->and($response->hasHeader('Profile-Web-Page-Url'))->toBe($format === 'clash');
@@ -90,6 +91,22 @@ it('finds the format for a link without one', function (string $client, string $
     ['Mozilla/5.0', 'quantumultx', '?flag=quantumult-x'],
 ]);
 
+it('gives Stash the template that the site has for it', function () {
+    $_ENV['Stash_Config'] = ['mode' => 'rule'];
+    $_ENV['Stash_Group_Indexes'] = [];
+    $_ENV['Stash_Group_Config'] = ['proxy-groups' => [['name' => 'all', 'type' => 'select', 'proxies' => ['{nodes:/no such node/}']]]];
+
+    try {
+        $profile = yaml_parse((string) $this->get('/sub/' . $this->token, ['User-Agent' => 'Stash/2.7.1 Clash/1.9.0'])->getBody());
+    } finally {
+        unset($_ENV['Stash_Config'], $_ENV['Stash_Group_Indexes'], $_ENV['Stash_Group_Config']);
+    }
+
+    expect($profile['mode'])->toBe('rule')
+        ->and($profile['proxy-groups'][0]['proxies'])->toBe(['REJECT'])
+        ->and($this->get('/sub/' . $this->token . '/stash')->getBody()->getContents())->not->toContain('mode: rule');
+});
+
 it('sends Surge back to where the profile came from', function () {
     $profile = (string) $this->get('/sub/' . $this->token, ['User-Agent' => 'Surge iOS/3400'])->getBody();
     preg_match('/^#!MANAGED-CONFIG (\S+)/', $profile, $match);
@@ -113,10 +130,12 @@ it('tells Clash how often to update', function () {
 });
 
 it('refuses an unknown format, an unknown token, another host and a banned user', function () {
-    $refused = fn (string $path, array $headers = []): bool => json_decode(
-        (string) $this->get($path, $headers)->getBody(),
-        true
-    ) === $this->refused;
+    $refused = function (string $path, array $headers = []): bool {
+        $response = $this->get($path, $headers);
+
+        return json_decode((string) $response->getBody(), true) === $this->refused
+            && $response->getHeaderLine('Cache-Control') === 'private, no-store';
+    };
 
     expect($refused('/sub/' . $this->token . '/unknown'))->toBeTrue()
         ->and($refused('/sub/unknown/clash'))->toBeTrue()
@@ -133,6 +152,30 @@ it('refuses an unknown format, an unknown token, another host and a banned user'
     expect($refused('/sub/' . $this->token . '/clash'))->toBeTrue()
         ->and((new SubscribeLog())->where('user_id', $this->user->id)->count())->toBe(0);
 });
+
+it('tells a client that updates too often how long to wait', function (string $limit) {
+    Config::set('enable_rate_limit', 1);
+    Config::set('rate_limit_sub_ip', 9);
+    Config::set('rate_limit_sub', 9);
+    Config::set($limit, 2);
+    $_SERVER['REMOTE_ADDR'] = '2001:db8::' . bin2hex(random_bytes(2));
+    $path = '/sub/' . $this->token . '/clash';
+    $statuses = [];
+
+    foreach ([1, 2, 3] as $_) {
+        $request = $this->createRequest('GET', $path, ['REMOTE_ADDR' => $_SERVER['REMOTE_ADDR']]);
+        $response = $this->app->handle($request);
+        $statuses[] = $response->getStatusCode();
+    }
+
+    $wait = $response->getHeaderLine('Retry-After');
+
+    expect($statuses)->toBe([200, 200, 429])
+        ->and((int) $wait)->toBeGreaterThan(0)->toBeLessThanOrEqual(60)
+        ->and((string) $response->getBody())->toBe('{"ret":0,"msg":"订阅更新得太频繁，请 ' . $wait . ' 秒后再试"}')
+        ->and($response->getHeaderLine('Cache-Control'))->toBe('private, no-store')
+        ->and((new SubscribeLog())->where('user_id', $this->user->id)->count())->toBe(2);
+})->with(['rate_limit_sub_ip', 'rate_limit_sub']);
 
 it('logs as much of the client name as the log has room for', function (string $character) {
     $response = $this->get('/sub/' . $this->token . '/json', ['User-Agent' => str_repeat($character, 2000)]);
