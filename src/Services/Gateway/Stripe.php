@@ -72,7 +72,7 @@ final class Stripe extends Base
             ]);
         }
 
-        $stripe_currency = Config::obtain('stripe_currency');
+        $stripe_currency = Exchange::currency(Config::obtain('stripe_currency'));
 
         try {
             $exchange_amount = $this->exchange->exchange((float) $price, 'CNY', $stripe_currency);
@@ -119,7 +119,7 @@ final class Stripe extends Base
                 'line_items' => [
                     [
                         'price_data' => [
-                            'currency' => Config::obtain('stripe_currency'),
+                            'currency' => $stripe_currency,
                             'product_data' => [
                                 'name' => 'Invoice #' . $invoice_id,
                             ],

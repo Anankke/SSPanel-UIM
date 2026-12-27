@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use App\Models\Config;
 use App\Models\Paylist;
-use App\Services\Cache;
 use App\Services\DB;
 use App\Services\Exchange;
+use App\Services\Gateway\Cryptomus;
 use App\Services\Gateway\PayPal;
 use App\Services\Gateway\Stripe;
 use GuzzleHttp\Client;
@@ -55,21 +55,16 @@ beforeEach(function () {
 
 afterEach(function () {
     putenv('HTTPS_PROXY');
+    exchangeRates(null);
     ApiRequestor::setHttpClient(null);
     DB::connection()->rollBack();
 });
 
 it('charges Stripe amounts in the unit of the currency', function (string $currency, string $rate, int $unitAmount) {
     Config::set('stripe_currency', $currency);
-    $redis = (new Cache())->initRedis();
-    $redis->setex('exchange_rate:CNY_' . $currency, 60, $rate);
+    exchangeRates([Exchange::currency($currency) => $rate]);
     $user = paymentUser('0');
-
-    try {
-        $response = paymentCheckout(new Stripe(), $user, paymentInvoice($user, '100'));
-    } finally {
-        $redis->del('exchange_rate:CNY_' . $currency);
-    }
+    $response = paymentCheckout(new Stripe(), $user, paymentInvoice($user, '100'));
 
     expect($response->getHeaderLine('HX-Redirect'))->toBe('https://checkout.stripe.com/c/pay/cs_test')
         ->and($this->stripeApi->unitAmounts)->toBe([$unitAmount]);
@@ -80,12 +75,12 @@ it('charges Stripe amounts in the unit of the currency', function (string $curre
     'USD keeps cents' => ['USD', '0.140625', 1406],
     'USD keeps the last cent of 19.99' => ['USD', '0.1999', 1999],
     'EUR keeps the last cent of 2.01' => ['EUR', '0.0201', 201],
+    'JPY in lower case drops the fraction too' => [' jpy', '21.0575', 2105],
 ]);
 
 it('asks PayPal for amounts the currency can have', function (string $currency, string $rate, string $value) {
     Config::set('paypal_currency', $currency);
-    $redis = (new Cache())->initRedis();
-    $redis->setex('exchange_rate:CNY_' . $currency, 60, $rate);
+    exchangeRates([$currency => $rate]);
     $sent = [];
     $paypal = HandlerStack::create(new MockHandler([
         new Response(200, [], '{"access_token":"token","token_type":"Bearer"}'),
@@ -94,12 +89,7 @@ it('asks PayPal for amounts the currency can have', function (string $currency, 
     $paypal->push(Middleware::history($sent));
     $user = paymentUser('0');
     $invoice = paymentInvoice($user, '100');
-
-    try {
-        $response = paymentCheckout(new PayPal(new Exchange(), new Client(['handler' => $paypal])), $user, $invoice);
-    } finally {
-        $redis->del('exchange_rate:CNY_' . $currency);
-    }
+    $response = paymentCheckout(new PayPal(new Exchange(), new Client(['handler' => $paypal])), $user, $invoice);
 
     expect((float) (new Paylist())->where('invoice_id', $invoice->id)->value('asked_amount'))->toBe((float) $value)
         ->and(assertJsonResponse($response)['id'] ?? null)->toBe('5O190127TN364715T')
@@ -113,18 +103,31 @@ it('asks PayPal for amounts the currency can have', function (string $currency, 
     ['EUR', '0.13', '13.00'],
 ]);
 
+it('says which currencies Cryptomus takes', function () {
+    $answers = new Client(['handler' => HandlerStack::create(new MockHandler([
+        new Response(200, [], '{"state":0,"result":[{"from":"USDT","to":"TRX","course":"3.1"}]}'),
+        new Response(200, [], '{"state":0,"result":[]}'),
+        new Response(503),
+    ]))]);
+
+    expect(Cryptomus::takes('USDT', $answers))->toBeTrue()
+        ->and(Cryptomus::takes('XYZ', $answers))->toBeFalse()
+        ->and(Cryptomus::takes('US D', $answers))->toBeFalse()
+        ->and(Cryptomus::takes('XYZ', $answers))->toBeTrue();
+});
+
 it('refuses to start a payment in a currency missing from the rate table', function (
     string $gateway,
     string $setting,
     string $currency
 ) {
     Config::set($setting, $currency);
-    $rates = new MockHandler([new Response(200, [], '{"base":"USD","rates":{"CNY":7.1,"USD":1}}')]);
+    exchangeRates(['USD' => 0.14]);
     $user = paymentUser('0');
     $invoice = paymentInvoice($user, '100');
 
     $response = paymentCheckout(
-        new $gateway(new Exchange(new Client(['handler' => HandlerStack::create($rates)]))),
+        new $gateway(new Exchange()),
         $user,
         $invoice
     );
@@ -137,6 +140,7 @@ it('refuses to start a payment in a currency missing from the rate table', funct
     expect($result['ret'])->toBe(0)
         ->and($result['msg'])->toContain('「' . $currency . '」')->toContain('大写');
 })->with([
-    'Stripe' => [Stripe::class, 'stripe_currency'],
-    'PayPal' => [PayPal::class, 'paypal_currency'],
-])->with(['usd', 'XXX']);
+    'Stripe' => [Stripe::class, 'stripe_currency', 'XXX'],
+    'PayPal' => [PayPal::class, 'paypal_currency', 'XXX'],
+    'PayPal in lower case' => [PayPal::class, 'paypal_currency', 'usd'],
+]);
