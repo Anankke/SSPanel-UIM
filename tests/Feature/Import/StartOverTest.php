@@ -10,6 +10,7 @@ const OLD_ACCOUNT = ['password' => 'x', 'balance' => 100, 'commission_balance' =
     'is_staff' => 0, 'created_at' => 1700000000];
 
 beforeEach(function () {
+    $this->site = null;
     $clients = ['mariadb' => 'mariadb-dump', 'mysql' => 'mysqldump', 'pgsql' => 'pg_dump'];
     $client = $clients[DB::getConfig()['driver']] ?? null;
 
@@ -42,6 +43,10 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    if ($this->site === null) {
+        return;
+    }
+
     foreach ([...array_diff(($this->backups)(), $this->kept), ...glob($this->file)] as $file) {
         unlink($file);
     }
