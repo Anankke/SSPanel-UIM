@@ -66,6 +66,20 @@ it('tells which number of a form is wrong', function (string $path, array $field
     ['/admin/user/create', ['balance' => '10 yuan'], '账户余额要填数字'],
 ]);
 
+it('takes the time of the highest rate from that of the lowest on', function (string $max_rate_time, string $min_rate_time, string $message) {
+    $rates = ['max_rate' => '2', 'max_rate_time' => $max_rate_time, 'min_rate' => '1', 'min_rate_time' => $min_rate_time];
+    $id = ($this->send)('/admin/node', $rates)['node_id'];
+    $rates['is_dynamic_rate'] = 'true';
+    $changed = $this->put('/admin/node/' . $id, $rates + NUMBER_FIELD_FORMS['/admin/node']);
+
+    expect(($this->send)('/admin/node', ['name' => 'dynamic'] + $rates)['msg'])->toBe($message ?: '添加成功')
+        ->and(json_decode((string) $changed->getBody(), true)['msg'])->toBe($message ?: '修改成功');
+})->with([
+    ['22', '3', ''],
+    ['3', '3', ''],
+    ['3', '22', '最大倍率时间不能早于最小倍率时间'],
+]);
+
 it('keeps the node as it was when a number is wrong', function () {
     $id = ($this->send)('/admin/node', ['node_speedlimit' => '300'])['node_id'];
     $answer = $this->put('/admin/node/' . $id, ['node_speedlimit' => 'fast'] + NUMBER_FIELD_FORMS['/admin/node']);

@@ -41,6 +41,28 @@ it('tells back ends on /mod_mu the transport that is written for Clash only', fu
         ->and((new NodeSpec([]))->modMuConfig())->toBe([]);
 });
 
+it('writes switches and ports as strings for back ends on /mod_mu, however they are in the config', function (mixed $on, mixed $off, mixed $port) {
+    $config = [
+        'offset_port_node' => $port, 'offset_port_user' => $port, 'enable_vless' => $on, 'allow_insecure' => $off, 'alter_id' => $off,
+        'enable_reality' => true, 'reality-opts' => ['proxy_protocol_ver' => 1], 'hysteria2' => ['version' => 2],
+    ];
+
+    expect((new NodeSpec($config, 11))->modMuConfig())->toBe([
+        'offset_port_node' => '8443', 'offset_port_user' => '8443', 'enable_vless' => '1', 'allow_insecure' => '0', 'alter_id' => '0',
+        'enable_reality' => true, 'reality-opts' => ['proxy_protocol_ver' => 1], 'hysteria2' => ['version' => 2],
+    ]);
+})->with([
+    'booleans and a number' => [true, false, 8443],
+    'numbers' => [1, 0, 8443],
+    'strings' => ['1', '0', '8443'],
+]);
+
+it('gives VMess an alter ID of 0 on /mod_mu', function () {
+    expect((new NodeSpec([], 11))->modMuConfig())->toBe(['alter_id' => '0'])
+        ->and((new NodeSpec(['alter_id' => 2], 11))->modMuConfig())->toBe(['alter_id' => '2'])
+        ->and((new NodeSpec([], 14))->modMuConfig())->toBe([]);
+});
+
 it('names the protocols the node APIs can carry', function (int $sort, array $config, ?string $protocol) {
     expect((new NodeSpec($config, $sort))->protocol())->toBe($protocol);
 })->with([
@@ -90,6 +112,14 @@ it('serves the REALITY name and short id that subscriptions hand out', function 
 
     expect($reality['server_name'])->toBe($name)->and($reality['short_id'])->toBe('01');
 })->with([[null, 'a.example.com'], ['b.example.com', 'b.example.com'], ['other.example.com', 'a.example.com']]);
+
+it('takes the key of a Shadowsocks 2022 user from the uuid where the node says so', function (string $method, int $length) {
+    $spec = new NodeSpec(['method' => $method, 'server_key' => 'a2V5', 'user_key' => 'uuid'], 1);
+    $uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    $user = (object) ['passwd' => 'password', 'uuid' => $uuid];
+
+    expect([$spec->credential($user), $spec->ssUserKey($user)])->toBe([$uuid, base64_encode(substr($uuid, 0, $length))]);
+})->with([['2022-blake3-aes-128-gcm', 16], ['2022-blake3-aes-256-gcm', 32]]);
 
 it('gives Shadowsocks 2022 users a credential whose first bytes are their key', function (string $method, int $length) {
     $spec = new NodeSpec(['method' => $method, 'server_key' => 'a2V5'], 1);

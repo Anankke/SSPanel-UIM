@@ -8,18 +8,23 @@ use App\Services\Subscribe\Vless;
 use App\Utils\Tools;
 use function array_filter;
 use function array_values;
+use function base64_decode;
 use function count;
 use function hash;
 use function in_array;
 use function is_array;
+use function is_bool;
+use function is_int;
 use function json_decode;
 use function ltrim;
 use function preg_match;
+use function strlen;
 use function strtolower;
 
 final readonly class NodeSpec
 {
     private const AEAD_METHODS = ['aes-128-gcm', 'aes-256-gcm', 'chacha20-ietf-poly1305'];
+    private const MOD_MU_STRINGS = ['offset_port_node', 'offset_port_user', 'enable_vless', 'enable_xtls', 'allow_insecure', 'tls', 'alter_id'];
     private const NETWORK_ALIASES = ['' => 'tcp', 'raw' => 'tcp', 'websocket' => 'ws', 'splithttp' => 'xhttp'];
 
     public array $config;
@@ -35,14 +40,29 @@ final readonly class NodeSpec
     }
 
     /**
-     * /mod_mu 原样给节点的 custom_config。说这个接口的后端只读 path 和 servicename，所以没写时从 ws-opts、grpc-opts 补
+     * /mod_mu 给节点的 custom_config。说这个接口的后端只读 path 和 servicename，所以没写时从 ws-opts、grpc-opts 补；
+     * MOD_MU_STRINGS 里的，XrayR 0.9.4 只收字符串，碰到布尔或数字整份不认；VMess 没写 alter_id，soga 当成 2
      */
     public function modMuConfig(): mixed
     {
-        return is_array($this->raw) ? $this->raw + array_filter([
+        if (! is_array($this->raw)) {
+            return $this->raw;
+        }
+
+        $config = $this->raw + array_filter([
             'path' => $this->clashOptions('ws')['path'] ?? '',
             'servicename' => $this->clashOptions('grpc')['grpc-service-name'] ?? '',
-        ]) : $this->raw;
+        ]) + ($this->sort === 11 ? ['alter_id' => '0'] : []);
+
+        foreach (self::MOD_MU_STRINGS as $key) {
+            $value = $config[$key] ?? null;
+
+            if (is_bool($value) || is_int($value)) {
+                $config[$key] = (string) (int) $value;
+            }
+        }
+
+        return $config;
     }
 
     /**
@@ -238,7 +258,7 @@ final readonly class NodeSpec
      */
     public function credential(object $user): string
     {
-        return $this->sort === 1 && ! $this->isAead() ? hash('sha3-256', $user->passwd) : $user->uuid;
+        return $this->sort === 1 && ! $this->isAead() && ! $this->takesUuidAsKey() ? hash('sha3-256', $user->passwd) : $user->uuid;
     }
 
     /**
@@ -295,6 +315,16 @@ final readonly class NodeSpec
     }
 
     /**
+     * server_key 解码后该有几个字节，用不着它的加密方式为 0
+     */
+    public function ssServerKeyLength(): int
+    {
+        $key = Tools::genSs2022UserPk('', $this->ssMethod());
+
+        return $key === false ? 0 : strlen(base64_decode($key));
+    }
+
+    /**
      * 节点认的用户密钥，加密方式不认识时为 null
      */
     public function ssUserKey(object $user): ?string
@@ -305,7 +335,11 @@ final readonly class NodeSpec
 
         $key = Tools::genSs2022UserPk($user->passwd, $this->ssMethod());
 
-        return $key === false ? null : $key;
+        if ($key === false) {
+            return null;
+        }
+
+        return $this->takesUuidAsKey() ? base64_encode(substr($user->uuid, 0, strlen(base64_decode($key)))) : $key;
     }
 
     /**
@@ -317,5 +351,13 @@ final readonly class NodeSpec
         $server_key = $this->ssServerKey();
 
         return $user_key === null || $server_key === '' ? $user_key : $server_key . ':' . $user_key;
+    }
+
+    /**
+     * Shadowsocks 2022 的用户密钥是不是照 V2Board 从 uuid 取，搬来的节点是，用户手里的配置才接着能用
+     */
+    private function takesUuidAsKey(): bool
+    {
+        return ($this->config['user_key'] ?? '') === 'uuid';
     }
 }
