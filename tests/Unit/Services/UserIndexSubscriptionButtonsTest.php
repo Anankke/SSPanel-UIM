@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Smarty\Smarty;
 
 it(
-    'offers client-specific subscription copy buttons only when the client cards are hidden',
+    'always offers client-specific subscription copy buttons',
     function (bool $displayClients) {
         $source = file_get_contents(BASE_PATH.'/resources/views/tabler/user/index.tpl');
         expect($source)->toBeString();
@@ -39,14 +39,11 @@ it(
             rmdir($compileDir);
         }
 
-        foreach (['clash', 'singbox', 'surge', 'surfboard', 'quantumultx'] as $subtype) {
-            $button = 'data-clipboard-text="https://sub.example.invalid/sub/token/'.$subtype.'"';
+        expect($rendered)->toContain('<h5 class="mb-2">高级订阅格式</h5>');
+        expect($rendered)->toContain('如果您需要特定格式的订阅链接：');
 
-            if ($displayClients === true) {
-                expect($rendered)->not->toContain($button);
-            } else {
-                expect($rendered)->toContain($button);
-            }
+        foreach (['clash', 'singbox', 'surge', 'surfboard', 'quantumultx'] as $subtype) {
+            expect($rendered)->toContain('data-clipboard-text="https://sub.example.invalid/sub/token/'.$subtype.'"');
         }
     }
 )->with(['display_clients on' => [true], 'display_clients off' => [false]]);
