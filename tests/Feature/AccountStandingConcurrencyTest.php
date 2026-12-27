@@ -56,6 +56,19 @@ it('loses no detection that arrives during an audit', function () {
     expect($user->refresh()->all_detect_number)->toBe(7);
 });
 
+it('bans once when nodes report hits during an audit', function () {
+    $user = paymentUser('0');
+
+    race([
+        ...array_fill(0, 12, ['detect', $user->id, 1]),
+        ...array_fill(0, 4, ['audit', 0, 0]),
+    ]);
+
+    expect($user->refresh()->account_standing)->toBe('banned_detect')
+        ->and(DetectBanLog::query()->where('user_id', $user->id)->pluck('detect_number')->all())->toBe([$user->all_detect_number])
+        ->and(DetectLog::query()->where('user_id', $user->id)->where('status', 0)->exists())->toBeFalse();
+});
+
 it('bans once when several audits overlap', function () {
     $user = paymentUser('0');
     raceDetections($user, 40);

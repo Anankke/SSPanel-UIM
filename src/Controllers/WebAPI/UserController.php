@@ -6,6 +6,7 @@ namespace App\Controllers\WebAPI;
 
 use App\Controllers\BaseController;
 use App\Services\Node\AliveIp;
+use App\Services\Node\AuditHit;
 use App\Services\Node\NodeCredential;
 use App\Services\Node\NodeService;
 use App\Services\Node\NodeSpec;
@@ -64,6 +65,8 @@ final class UserController extends BaseController
                 }
 
                 $user->passwd = $user_key;
+            } elseif ($node->sort === 2) {
+                $user->passwd = $spec->tuicPassword($user);
             }
 
             $users[] = array_intersect_key((array) $user, $fields);
@@ -170,9 +173,13 @@ final class UserController extends BaseController
             return ResponseHelper::error($response, 'Node not found.');
         }
 
+        $hits = [];
+
         foreach ($data as $log) {
-            NodeService::recordAuditHit($node, (int) $log?->user_id, (int) $log?->list_id);
+            $hits[] = new AuditHit((int) $log?->user_id, (int) $log?->list_id);
         }
+
+        NodeService::recordAuditHits($node, $hits);
 
         return ResponseHelper::success($response, 'ok');
     }
