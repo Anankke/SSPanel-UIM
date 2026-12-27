@@ -6,6 +6,7 @@ namespace App\Services\Bot\Telegram;
 
 use App\Models\Config;
 use App\Models\User;
+use App\Services\Cache;
 use App\Services\I18n;
 use App\Services\IM\ImType;
 use GuzzleHttp\Exception\GuzzleException;
@@ -14,6 +15,7 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use function array_merge;
 use function implode;
 use function in_array;
+use function json_encode;
 use function str_replace;
 use const PHP_EOL;
 
@@ -93,6 +95,11 @@ final class Message
             if (! Config::obtain('allow_to_join_new_groups')
                 &&
                 ! in_array($this->chat_id, (array) Config::obtain('group_id_allowed_to_join'))) {
+                self::tellGroupId(
+                    $this->bot,
+                    $this->message,
+                    '机器人已经退出，因为「允许加入的群组 ID」里没有它；加上并保存以后，再拉一次机器人。'
+                );
                 // 退群
                 $this->bot->leaveChat(
                     [
@@ -100,6 +107,7 @@ final class Message
                     ]
                 );
             } else {
+                self::tellGroupId($this->bot, $this->message);
                 $this->replyWithMessage(
                     [
                         'text' => '雷猴啊。',
@@ -155,6 +163,31 @@ final class Message
                     ]
                 );
             }
+        }
+    }
+
+    /**
+     * 把群组 ID 私聊告诉管理员，设置页也能一键填入
+     *
+     * @throws TelegramSDKException
+     */
+    public static function tellGroupId(Api $bot, \Telegram\Bot\Objects\Message $message, string $note = ''): void
+    {
+        $sender = $message->from?->id;
+
+        if ($sender === null || ! self::getUser($sender)?->is_admin) {
+            return;
+        }
+
+        $group = ['id' => $message->chat->id, 'title' => (string) $message->chat->title];
+        (new Cache())->initRedis()->setex('telegram_group', 86400, json_encode($group));
+        $text = "群组「{$group['title']}」的 ID 是 {$group['id']}，在后台「设置 → IM」的 Telegram Bot 页可以一键填入。" . $note;
+
+        try {
+            $bot->sendMessage(['chat_id' => $sender, 'text' => $text]);
+        } catch (TelegramSDKException) {
+            // 没有私聊过机器人的人，机器人不能先开口
+            $bot->sendMessage(['chat_id' => $group['id'], 'text' => $text]);
         }
     }
 

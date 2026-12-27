@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-// Sends /start messages to the bot: argv is the type of the chat, the messages as JSON, each [Telegram ID of the sender, text], and settings as JSON.
-// In a text, {code} is a fresh code of the user, {expired} one whose time is over and {nobody} one of a deleted user. Telegram 7 is bound to someone else,
+// Sends /start messages to the bot: argv is the type of the chat, the messages as JSON, each [Telegram ID of the sender, text], settings as JSON,
+// and the kind of statement that the database refuses, or ''.
+// A text that is the label of a button on the last message presses it. In a text, {code} is a fresh code of the user, {expired} one whose time is over and {nobody} one of a deleted user. Telegram 7 is bound to someone else,
 // and 8 is the ID someone has in Discord.
 // Prints what the user and the others are bound to before and after, what the bot sent and whether the fresh code is still there.
 
 use App\Models\User;
+use App\Services\Bot\Telegram\Callback;
 use App\Services\Bot\Telegram\Commands\StartCommand;
 use App\Services\Cache;
 use App\Services\DB;
@@ -19,6 +21,7 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
 use Telegram\Bot\Api;
 use Telegram\Bot\HttpClients\GuzzleHttpClient;
+use Telegram\Bot\Objects\CallbackQuery;
 use Telegram\Bot\Objects\Update;
 
 require_once __DIR__ . '/../bootstrap.php';
@@ -60,29 +63,58 @@ $stack->push(Middleware::history($history));
 $bot = new Api('123456:test-token', false, new GuzzleHttpClient(new Client(['handler' => $stack])));
 $bot->addCommand(new StartCommand());
 
+$refusing = $argv[4] !== '';
+DB::connection()->beforeExecuting(static function (string $query) use ($argv, &$refusing): void {
+    if ($refusing && str_starts_with($query, $argv[4])) {
+        throw new RuntimeException('refused');
+    }
+});
+
+$sent = static function () use (&$history): array {
+    $messages = [];
+
+    foreach ($history as $call) {
+        if (in_array(basename($call['request']->getUri()->getPath()), ['sendMessage', 'editMessageText'], true)) {
+            parse_str((string) $call['request']->getBody(), $messages[]);
+        }
+    }
+
+    return $messages;
+};
+
+$labels = [];
+
 foreach (json_decode($argv[2], true) as [$sender, $text]) {
     $text = strtr($text, $codes);
-    $bot->processCommand(new Update(['update_id' => 1, 'message' => [
+    $buttons = array_column(array_merge(...json_decode(array_last($sent())['reply_markup'] ?? '{}', true)['inline_keyboard'] ?? []), 'callback_data', 'text');
+    $labels = $buttons ?: $labels;
+    $pressed = $labels[$text] ?? null;
+    $update = new Update(['update_id' => 1, 'message' => [
         'message_id' => 1, 'date' => time(), 'text' => $text,
         'chat' => ['id' => $argv[1] === 'private' ? $sender : -100, 'type' => $argv[1]],
         'from' => ['id' => $sender, 'is_bot' => false, 'first_name' => 'A'],
         'entities' => [['type' => 'bot_command', 'offset' => 0, 'length' => strcspn($text, ' ')]],
-    ]]));
-}
+    ]]);
 
-$sent = [];
-
-foreach ($history as $call) {
-    if (basename($call['request']->getUri()->getPath()) === 'sendMessage') {
-        parse_str((string) $call['request']->getBody(), $sent[]);
+    try {
+        $pressed === null ? $bot->processCommand($update) : new Callback($bot, new CallbackQuery([
+            'id' => '1',
+            'from' => ['id' => $sender, 'first_name' => 'A'],
+            'message' => ['message_id' => 1, 'date' => time(), 'chat' => ['id' => $sender]],
+            'data' => $pressed,
+        ]));
+    } catch (RuntimeException $e) {
+        $refusing || throw $e;
     }
 }
+
+$refusing = false;
 
 echo json_encode([
     'email' => $user->email,
     'before' => $before,
     'after' => $bound(),
-    'sent' => $sent,
+    'sent' => $sent(),
     'left' => $redis->exists('telegram_bind:' . $codes['{code}']) === 1,
 ]);
 $redis->del(array_map(static fn (string $code): string => 'telegram_bind:' . $code, array_values($codes)));

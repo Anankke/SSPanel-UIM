@@ -33,8 +33,14 @@
         <button class="btn btn-brand" type="button"
                 hx-post="/admin/setting/im/reset_webhook_token/telegram" hx-swap="none" hx-disabled-elt="this">Reset Webhook Token</button>
     </div>
-    {include file='admin/setting/input.tpl' id='telegram_bot' label='Bot Account Username'}
+    {include file='admin/setting/input.tpl' id='telegram_bot' label='Bot Account Username' disabled=true}
     {include file='admin/setting/input.tpl' id='telegram_chatid' label='Group ID'}
+    {if $telegram_group !== null}
+        <div class="form-group">
+            <button class="btn btn-brand" type="button" data-id="{$telegram_group.id}"
+                    onclick="setValue('telegram_chatid', this.dataset.id)">填入「{$telegram_group.title}」</button>
+        </div>
+    {/if}
     {include file='admin/setting/select.tpl' id='enable_telegram_group_notify' label='Enable Telegram group notify'}
     {include file='admin/setting/select.tpl' id='telegram_unbind_kick_member' label='解绑 Telegram 账户后自动踢出群组'}
     {include file='admin/setting/select.tpl' id='telegram_group_bound_user' label='仅允许已绑定 Telegram 账户的用户加入群组'}

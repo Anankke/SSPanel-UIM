@@ -6,6 +6,7 @@ use App\Command\Tool;
 use App\Controllers\Admin\Setting\ImController;
 use App\Models\Config;
 use App\Models\User;
+use App\Services\Cache;
 use App\Services\DB;
 use App\Services\View;
 use GuzzleHttp\Psr7\HttpFactory;
@@ -100,6 +101,23 @@ it('refuses an allowed Telegram group that is not an integer and names it', func
         ->and($result['msg'])->not->toContain('-1009876543210')
         ->and(Config::obtain('group_id_allowed_to_join'))->toBe([-1001234567890]);
 });
+
+it('offers the ID of the group the bot was last asked in', function (string $theme) {
+    $GLOBALS['user']->theme = $theme;
+    $redis = (new Cache())->initRedis();
+    $page = function (): string {
+        $request = (new DecoratedServerRequestFactory(new HttpFactory()))->createServerRequest('GET', '/admin/setting/im');
+
+        return (string) (new ImController())->index($request, imSettingResponse(), [])->getBody();
+    };
+
+    $redis->del('telegram_group');
+    expect($page())->not->toContain('填入「');
+
+    $redis->set('telegram_group', '{"id":-1001234567890,"title":"Panel <b>"}');
+    expect($page())->toContain('填入「Panel &lt;b&gt;」')->toContain('data-id="-1001234567890"');
+    $redis->del('telegram_group');
+})->with(['tabler', 'material']);
 
 it('reads the active payment gateways as they were saved', function (array $gateways) {
     Config::set('payment_gateway', $gateways);

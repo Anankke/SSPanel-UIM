@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Bot\Telegram\Commands;
 
 use App\Models\Config;
+use App\Services\Bot\Telegram\Message;
 use Telegram\Bot\Actions;
 use Telegram\Bot\Commands\Command;
 use function implode;
@@ -47,8 +48,13 @@ final class PingCommand extends Command
                     'parse_mode' => 'Markdown',
                 ]
             );
-        } elseif (in_array($message->chat->type, ['group', 'supergroup']) &&
-            ! Config::obtain('telegram_group_quiet')) {
+        } elseif (in_array($message->chat->type, ['group', 'supergroup'])) {
+            Message::tellGroupId($this->telegram, $message);
+
+            if (Config::obtain('telegram_group_quiet')) {
+                return;
+            }
+
             // 发送 '输入中' 会话状态
             $this->replyWithChatAction(['action' => Actions::TYPING]);
 
