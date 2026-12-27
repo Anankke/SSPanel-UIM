@@ -12,7 +12,6 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Slim\Factory\AppFactory;
 use function in_array;
-use function str_contains;
 use function time;
 
 final class User implements MiddlewareInterface
@@ -23,8 +22,8 @@ final class User implements MiddlewareInterface
         $path = $request->getUri()->getPath();
 
         if (! $user->isLogin) {
-            if (str_contains($path, '/user/order/create')) {
-                Cookie::set(['redir' => $path . '?' . $request->getUri()->getQuery()], time() + 3600);
+            if ($request->getMethod() === 'GET' && $path !== '/user/logout') {
+                Cookie::set(['redir' => $request->getRequestTarget()], time() + 3600);
             }
 
             return AppFactory::determineResponseFactory()->createResponse(302)->withHeader('Location', '/auth/login');
@@ -32,7 +31,7 @@ final class User implements MiddlewareInterface
 
         $bannedUserEnabledPages = ['/user/banned', '/user/logout'];
 
-        if ($user->is_banned && ! in_array($path, $bannedUserEnabledPages)) {
+        if ($user->isBanned() && ! in_array($path, $bannedUserEnabledPages)) {
             return AppFactory::determineResponseFactory()->createResponse(302)->withHeader('Location', '/user/banned');
         }
 

@@ -36,8 +36,8 @@ final class ClientConfig
                     'description' => $data['desc'] ?? $client['description'],
                     'format' => $client['format'],
                     'importUrl' => str_replace(
-                        ['{sub}', '{name}'],
-                        [$sub, rawurlencode($name)],
+                        ['{sub}', '{base64}', '{name}'],
+                        [$sub, rtrim(strtr(base64_encode($sub . '/' . $client['format']), '+/', '-_'), '='), rawurlencode($name)],
                         $data['importUrl'] ?? $client['importUrl']
                     ),
                     'downloadUrl' => $data['storeUrl'] ??
@@ -48,5 +48,25 @@ final class ClientConfig
         }
 
         return ['clients' => $result, 'icons' => self::$config['icons']];
+    }
+
+    public static function getSaveName(array $download): string
+    {
+        return $download['saveName'] !== '' ? $download['saveName'] : $download['sourceName'];
+    }
+
+    public static function isDownloadable(string $fileName): bool
+    {
+        $clients = json_decode(file_get_contents(BASE_PATH . '/config/clients.json'), true);
+
+        foreach ($clients['clients'] as $client) {
+            foreach ($client['downloads'] as $download) {
+                if (self::getSaveName($download) === $fileName) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

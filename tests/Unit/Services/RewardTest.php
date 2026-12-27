@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Config;
 use App\Models\User;
 use App\Services\DB;
+use App\Services\Extension;
 use App\Services\Reward;
 use App\Utils\Tools;
 use Ramsey\Uuid\Uuid;
@@ -68,7 +69,7 @@ describe('Reward::issueCheckinReward', function () {
         $user = rewardTestUser();
         $before = (int) User::find($user->id)->transfer_enable;
 
-        expect(Reward::issueCheckinReward($user->id))->toBe(5);
+        expect(Reward::issueCheckinReward($user))->toBe(5);
 
         $after = User::find($user->id);
 
@@ -78,10 +79,10 @@ describe('Reward::issueCheckinReward', function () {
 
     it('reports already checked in for a second call on the same day', function () {
         $user = rewardTestUser();
-        Reward::issueCheckinReward($user->id);
+        Reward::issueCheckinReward($user);
         $afterFirst = (int) User::find($user->id)->transfer_enable;
 
-        expect(Reward::issueCheckinReward($user->id))->toBeFalse()
+        expect(Reward::issueCheckinReward($user))->toBeFalse()
             ->and(User::find($user->id)->transfer_enable)->toBe($afterFirst);
     });
 
@@ -89,7 +90,7 @@ describe('Reward::issueCheckinReward', function () {
         $user = rewardTestUser();
         User::where('id', $user->id)->update(['last_check_in_time' => strtotime('yesterday 12:00')]);
 
-        expect(Reward::issueCheckinReward($user->id))->toBe(5);
+        expect(Reward::issueCheckinReward($user))->toBe(5);
     });
 
     it('refuses everyone while check-in is off', function () {
@@ -97,7 +98,7 @@ describe('Reward::issueCheckinReward', function () {
         $user = rewardTestUser();
         $before = (int) User::find($user->id)->transfer_enable;
 
-        expect(Reward::issueCheckinReward($user->id))->toBeFalse()
+        expect(Reward::issueCheckinReward($user))->toBeFalse()
             ->and(User::find($user->id)->transfer_enable)->toBe($before);
     });
 
@@ -106,7 +107,7 @@ describe('Reward::issueCheckinReward', function () {
         User::where('id', $user->id)->update(['is_shadow_banned' => 1]);
         $before = (int) User::find($user->id)->transfer_enable;
 
-        expect(Reward::issueCheckinReward($user->id))->toBeFalse()
+        expect(Reward::issueCheckinReward($user))->toBeFalse()
             ->and(User::find($user->id)->transfer_enable)->toBe($before);
     });
 
@@ -115,15 +116,41 @@ describe('Reward::issueCheckinReward', function () {
         rewardTestConfig('checkin_max', '0');
         $user = rewardTestUser();
 
-        expect(Reward::issueCheckinReward($user->id))->toBe(0)
+        expect(Reward::issueCheckinReward($user))->toBe(0)
             ->and(User::find($user->id)->last_check_in_time)->toBeGreaterThan(time() - 10);
+    });
+
+    it('gives what the site makes of the drawn traffic, asking it once a day', function () {
+        $site = new class() extends Extension {
+            public int $asked = 0;
+
+            public function checkinReward(User $user, int $megabytes): int
+            {
+                $this->asked++;
+
+                return $megabytes * 2;
+            }
+        };
+        $current = new ReflectionProperty(Extension::class, 'site');
+        $core = $current->getValue();
+        $current->setValue(null, $site);
+        $user = rewardTestUser();
+
+        try {
+            expect(Reward::issueCheckinReward($user))->toBe(10)
+                ->and(User::find($user->id)->transfer_enable)->toBe(Tools::mbToB(10))
+                ->and(Reward::issueCheckinReward(User::find($user->id)))->toBeFalse()
+                ->and($site->asked)->toBe(1);
+        } finally {
+            $current->setValue(null, $core);
+        }
     });
 
     it('adds to the value currently stored in the database', function () {
         $user = rewardTestUser();
         User::where('id', $user->id)->update(['transfer_enable' => 9000]);
 
-        Reward::issueCheckinReward($user->id);
+        Reward::issueCheckinReward($user);
 
         expect(User::find($user->id)->transfer_enable)->toBe(9000 + Tools::mbToB(5));
     });

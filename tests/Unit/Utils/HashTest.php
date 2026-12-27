@@ -93,23 +93,22 @@ describe('Hash password functions', function () {
             ->and(Hash::checkPassword($hashedPassword, 'wrong_password'))->toBeFalse();
     });
 
-    test('sha256 method hashes and validates correctly', function () {
-        $_ENV['pwdMethod'] = 'sha256';
-        $password = 'password';
-        
-        $hashedPassword = Hash::passwordHash($password);
-        
-        expect(Hash::checkPassword($hashedPassword, $password))->toBeTrue()
-            ->and(Hash::checkPassword($hashedPassword, 'wrong_password'))->toBeFalse();
-    });
+    test('passwords of earlier releases validate whatever pwdMethod is', function (string $algorithm, string $method) {
+        $_ENV['pwdMethod'] = $method;
+        $_ENV['salt'] = 'salt';
+        $hashedPassword = hash($algorithm, 'passwordsalt');
 
-    test('sha3 method hashes and validates correctly', function () {
-        $_ENV['pwdMethod'] = 'sha3';
-        $password = 'password';
-        
-        $hashedPassword = Hash::passwordHash($password);
-        
-        expect(Hash::checkPassword($hashedPassword, $password))->toBeTrue()
+        expect(Hash::checkPassword($hashedPassword, 'password'))->toBeTrue()
             ->and(Hash::checkPassword($hashedPassword, 'wrong_password'))->toBeFalse();
+    })->with(['sha256', 'sha3-256'])->with(['sha256', 'sha3', 'bcrypt', 'argon2id']);
+
+    test('no new password is stored the way of earlier releases', function (string $method) {
+        $_ENV['pwdMethod'] = $method;
+
+        expect(password_get_info(Hash::passwordHash('password'))['algoName'])->toBe('bcrypt');
+    })->with(['sha256', 'sha3']);
+
+    test('an empty stored password fits no password', function () {
+        expect(Hash::checkPassword('', ''))->toBeFalse();
     });
 });

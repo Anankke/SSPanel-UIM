@@ -232,6 +232,13 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">Reply-To</label>
+                                            <div class="col">
+                                                <input id="smtp_reply_to" type="text" class="form-control"
+                                                       value="{$settings['smtp_reply_to']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">Enable TLS/SSL</label>
                                             <div class="col">
                                                 <select id="smtp_ssl" class="col form-select"

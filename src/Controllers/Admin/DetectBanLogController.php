@@ -50,11 +50,7 @@ final class DetectBanLogController extends BaseController
 
         $detect_ban_log = DetectBanLog::query();
 
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $detect_ban_log->where('user_id', '=', $search);
-        }
+        DataTable::applySearch($detect_ban_log, $request, ['user_id']);
 
         DataTable::applyOrder(
             $detect_ban_log,

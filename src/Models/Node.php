@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Utils\Tools;
-use Exception;
 use Illuminate\Database\Query\Builder;
+use function array_column;
 use function dns_get_record;
 use function time;
 use const DNS_A;
@@ -36,6 +36,10 @@ use const DNS_AAAA;
  * @property int    $online                  在线状态
  * @property int    $gfw_block               是否被GFW封锁
  * @property string $password                后端连接密码
+ * @property int    $legacy_mu_allowed       是否接受全站 muKey
+ * @property int|null $legacy_mu_last_used_at muKey 最近使用时间
+ * @property int    $parent_id               中转入口的落地节点，0 为不是入口
+ * @property int    $display_order           显示次序，小的在前
  *
  * @mixin Builder
  */
@@ -43,10 +47,17 @@ final class Node extends Model
 {
     protected $connection = 'default';
     protected $table = 'node';
+    protected $attributes = [
+        'custom_config' => '{}',
+        'dynamic_rate_config' => '{}',
+    ];
 
     protected $casts = [
         'traffic_rate' => 'float',
         'node_heartbeat' => 'int',
+        'legacy_mu_allowed' => 'int',
+        'legacy_mu_last_used_at' => 'int',
+        'parent_id' => 'int',
     ];
 
     /**
@@ -82,12 +93,14 @@ final class Node extends Model
     {
         return match ($this->sort) {
             0 => 'Shadowsocks',
-            1 => 'Shadowsocks2022',
+            1 => 'Shadowsocks（单端口）',
             2 => 'TUIC',
             3 => 'WireGuard',
             11 => 'Vmess',
             14 => 'Trojan',
             15 => 'Hysteria 2',
+            16 => 'AnyTLS',
+            17 => 'Mieru',
             default => '未知',
         };
     }
@@ -128,14 +141,24 @@ final class Node extends Model
             $this->ipv4 = '127.0.0.1';
             $this->ipv6 = $this->server;
         } else {
-            try {
-                $result = dns_get_record($this->server, DNS_A + DNS_AAAA);
-                $this->ipv4 = $result[0]['ip'] ?? '127.0.0.1';
-                $this->ipv6 = $result[1]['ipv6'] ?? '::1';
-            } catch (Exception) {
-                $this->ipv4 = '127.0.0.1';
-                $this->ipv6 = '::1';
-            }
+            $records = dns_get_record($this->server, DNS_A + DNS_AAAA);
+            $this->takeAddresses($records === false ? [] : $records);
+        }
+    }
+
+    /**
+     * 解析不出地址时保留原来的
+     *
+     * @param array<int, array<string, mixed>> $records
+     */
+    public function takeAddresses(array $records): void
+    {
+        $ipv4 = array_column($records, 'ip');
+        $ipv6 = array_column($records, 'ipv6');
+
+        if ($ipv4 !== [] || $ipv6 !== []) {
+            $this->ipv4 = $ipv4[0] ?? '127.0.0.1';
+            $this->ipv6 = $ipv6[0] ?? '::1';
         }
     }
 }

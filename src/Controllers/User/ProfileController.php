@@ -10,6 +10,7 @@ use App\Models\LoginIp;
 use App\Models\Node;
 use App\Models\OnlineLog;
 use App\Models\SubscribeLog;
+use App\Services\GeoIP2;
 use App\Utils\Tools;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -60,6 +61,7 @@ final class ProfileController extends BaseController
                 ->assign('ips', $ips)
                 ->assign('logins', $logins)
                 ->assign('subs', $subs)
+                ->assign('show_ip_location', GeoIP2::isConfigured())
                 ->fetch('user/profile.tpl')
         );
     }

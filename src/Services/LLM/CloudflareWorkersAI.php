@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\LLM;
 
 use App\Models\Config;
-use GuzzleHttp\Exception\GuzzleException;
+use App\Services\LLMFailed;
 use function json_decode;
 
 final class CloudflareWorkersAI extends Base
@@ -20,16 +20,11 @@ final class CloudflareWorkersAI extends Base
         ]);
     }
 
-    public function textPromptWithContext(array $context): string
-    {
-        return 'This service does not support context';
-    }
-
     private function makeRequest(array $conversation): string
     {
         if (Config::obtain('cf_workers_ai_account_id') === '' ||
             Config::obtain('cf_workers_ai_api_token') === '') {
-            return 'Cloudflare Workers AI Account ID or API Token not set';
+            throw new LLMFailed('没有填写 Cloudflare Workers AI 的 Account ID 或 API Token');
         }
 
         $api_url = 'https://api.cloudflare.com/client/v4/accounts/' .
@@ -41,19 +36,16 @@ final class CloudflareWorkersAI extends Base
         ];
 
         $data = [
-            'prompt' => $conversation[0]['content'],
+            'messages' => $conversation,
         ];
 
-        try {
-            $response = json_decode($this->client->post($api_url, [
-                'headers' => $headers,
-                'json' => $data,
-                'timeout' => 30,
-            ])->getBody()->getContents());
-        } catch (GuzzleException $e) {
-            return '';
-        }
+        $response = json_decode($this->client->post($api_url, [
+            'headers' => $headers,
+            'json' => $data,
+            'timeout' => 30,
+        ])->getBody()->getContents(), true);
 
-        return $response->result->response;
+        // Newer models answer like OpenAI, older ones with the text alone.
+        return $response['result']['choices'][0]['message']['content'] ?? $response['result']['response'] ?? '';
     }
 }

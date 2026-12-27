@@ -12,20 +12,17 @@ namespace App\Services\Gateway;
 
 use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\Gateway\Epay\EpayNotify;
 use App\Services\Gateway\Epay\EpaySubmit;
-use App\Services\Gateway\Epay\EpayTool;
+use App\Services\Purchase\Purchase;
 use App\Services\View;
 use Exception;
-use GuzzleHttp\Client;
-use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use voku\helper\AntiXSS;
-use function json_decode;
+use function rtrim;
 use function str_starts_with;
 use function trim;
 
@@ -36,7 +33,7 @@ final class Epay extends Base
     public function __construct()
     {
         $this->antiXss = new AntiXSS();
-        $this->epay['apiurl'] = Config::obtain('epay_url');//易支付API地址
+        $this->epay['apiurl'] = rtrim(Config::obtain('epay_url'), '/') . '/';//易支付API地址
         $this->epay['partner'] = Config::obtain('epay_pid');//易支付商户pid
         $this->epay['key'] = Config::obtain('epay_key');//易支付商户Key
         $this->epay['sign_type'] = strtoupper(Config::obtain('epay_sign_type')); //签名方式
@@ -64,7 +61,6 @@ final class Epay extends Base
         $invoice_id = $this->antiXss->xss_clean($request->getParam('invoice_id'));
         // EPay 特定参数
         $type = $this->antiXss->xss_clean($request->getParam('type'));
-        $redir = $this->antiXss->xss_clean($request->getParam('redir'));
         $invoice = (new Invoice())->find($invoice_id);
 
         if ($invoice === null) {
@@ -83,66 +79,39 @@ final class Epay extends Base
             ]);
         }
 
-        $user = Auth::getUser();
-        $pl = new Paylist();
-        $pl->userid = $user->id;
-        $pl->total = $price;
-        $pl->invoice_id = $invoice_id;
-        $pl->tradeno = self::generateGuid();
-
         $type_text = match ($type) {
             'qqpay' => 'QQ',
             'wxpay' => 'WeChat',
             'usdt', 'epusdt' => 'USDT',
-            default => 'Alipay',
+            'alipay' => 'Alipay',
+            default => null,
         };
 
-        $pl->gateway = self::_readableName() . ' ' . $type_text;
+        if ($type_text === null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '不支持的支付方式',
+            ]);
+        }
 
-        $pl->save();
-        //请求参数
-        $data = [
+        $pl = Purchase::startPayment(
+            $invoice,
+            Auth::getUser()->id,
+            self::_readableName() . ' ' . $type_text,
+            (string) $price,
+            'CNY'
+        );
+
+        return $response->withHeader('HX-Redirect', (new EpaySubmit($this->epay))->paymentLink([
             'pid' => trim($this->epay['partner']),
             'type' => $type,
             'out_trade_no' => $pl->tradeno,
             'notify_url' => self::getCallbackUrl(),
-            'return_url' => $redir,
+            'return_url' => self::getReturnUrl($request, $invoice),
             'name' => $pl->tradeno,
             'money' => $price,
-            'sitename' => $_ENV['appName'],
-            'clientip' => $_SERVER['REMOTE_ADDR'],
-        ];
-
-        $epaySubmit = new EpaySubmit($this->epay);
-        $data['sign'] = $epaySubmit->buildRequestMysign(EpayTool::argSort($data));
-        $data['sign_type'] = $this->epay['sign_type'];
-        $client = new Client();
-
-        try {
-            $res = json_decode(
-                $client->request(
-                    'POST',
-                    $this->epay['apiurl'] . 'mapi.php',
-                    ['form_params' => $data]
-                )->getBody()->__toString(),
-                true
-            );
-
-            if ($res['code'] !== 1 || ! isset($res['payurl'])) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '请求支付失败，网关错误',
-                    //TODO: use syslog to log this error
-                ]);
-            }
-
-            return $response->withHeader('HX-Redirect', $res['payurl']);
-        } catch (GuzzleException) {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '请求支付失败，网关错误',
-            ]);
-        }
+            'sitename' => Config::obtain('appName'),
+        ]));
     }
 
     public function notify($request, $response, $args): ResponseInterface
@@ -152,7 +121,7 @@ final class Epay extends Base
 
         if ($verify_result) {
             if ($_GET['trade_status'] === 'TRADE_SUCCESS') {
-                $this->postPayment($_GET['out_trade_no']);
+                $this->postPayment($_GET['out_trade_no'], $_GET['money'] ?? null);
                 // EPay just fucking copied from Alipay's method of determining whether the payment is successful
                 // which is retarded
                 // https://pay.v8jisu.cn/doc.html

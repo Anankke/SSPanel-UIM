@@ -12,6 +12,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use function in_array;
+use function is_numeric;
 use function json_decode;
 use function json_encode;
 use function property_exists;
@@ -116,7 +117,7 @@ final class CouponController extends BaseController
      */
     public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $code = $request->getParam('code');
+        $code = UserCoupon::canonical($request->getParam('code'));
         $type = $request->getParam('type');
         $value = $request->getParam('value');
         $product_id = $request->getParam('product_id');
@@ -126,17 +127,29 @@ final class CouponController extends BaseController
         $generate_method = $request->getParam('generate_method');
         $expire_time = $request->getParam('expire_time');
 
-        if ($code === '' && in_array($generate_method, ['char', 'char_ramdom'])) {
+        if ($code === '' && in_array($generate_method, ['char', 'char_random'])) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '优惠码不能为空',
             ]);
         }
 
-        if ($type === '' || $value === '' || ($expire_time !== '' && $expire_time < time())) {
+        $problem = $type === '' ? '无效的优惠码参数' : null;
+        $problem ??= Tools::numberProblem([
+            'value' => $value ?? '',
+            'use_time' => $use_time ?: 0,
+            'total_use_time' => $total_use_time ?: 0,
+        ], [
+            'value' => ['优惠码额度', 0, 9999999999.99],
+            'use_time' => ['每个用户可使用次数', -2147483648, 2147483647],
+            'total_use_time' => ['累计可使用次数', -2147483648, 2147483647],
+        ]);
+        $problem ??= $expire_time !== '' && (! is_numeric($expire_time) || $expire_time < time()) ? '过期时间要晚于现在' : null;
+
+        if ($problem !== null) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '无效的优惠码参数',
+                'msg' => $problem,
             ]);
         }
 
@@ -205,7 +218,7 @@ final class CouponController extends BaseController
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $coupon_id = $args['id'];
-        (new UserCoupon())->find($coupon_id)->delete();
+        (new UserCoupon())->findOrFail($coupon_id)->delete();
 
         return $response->withJson([
             'ret' => 1,

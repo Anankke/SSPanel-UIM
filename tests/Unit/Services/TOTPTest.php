@@ -1,14 +1,18 @@
 <?php
 
+use App\Services\DB;
 use App\Services\MFA\TOTP;
 use App\Models\User;
 
 beforeEach(function () {
+    DB::init();
+    DB::connection()->beginTransaction();
     $this->originalEnv = $_ENV;
 });
 
 afterEach(function () {
     $_ENV = $this->originalEnv;
+    DB::connection()->rollBack();
 });
 
 describe('TOTP::generateGaToken', function () {
@@ -24,7 +28,7 @@ describe('TOTP::generateGaToken', function () {
 
 describe('TOTP::getGaUrl', function () {
     it('generates valid Google Authenticator URL', function () {
-        $_ENV['appName'] = 'Test';
+        siteSetting('appName', 'Test');
         $user = new User();
         $user->email = 'test@example.com';
         $token = 'SECRET';

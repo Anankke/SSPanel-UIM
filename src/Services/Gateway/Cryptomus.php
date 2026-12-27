@@ -6,9 +6,9 @@ namespace App\Services\Gateway;
 
 use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\Gateway\Cryptomus\Payment as CryptomusPayment;
+use App\Services\Purchase\Purchase;
 use App\Services\View;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
@@ -66,7 +66,6 @@ final class Cryptomus extends Base
         $invoiceId = $this->antiXss->xss_clean($request->getParam('invoice_id'));
 
         $type = $this->antiXss->xss_clean($request->getParam('type'));
-        $redir = $this->antiXss->xss_clean($request->getParam('redir'));
         $invoice = (new Invoice())->find($invoiceId);
 
         if ($invoice === null) {
@@ -85,29 +84,25 @@ final class Cryptomus extends Base
             ]);
         }
 
-        $user = Auth::getUser();
-        $pl = new Paylist();
-
-        $tradeNumber = self::generateGuid();
-
-        $pl->userid = $user->id;
-        $pl->total = $price;
-        $pl->invoice_id = $invoiceId;
-        $pl->tradeno = $tradeNumber;
-        $pl->gateway = self::_readableName();
-
-        $pl->save();
+        $currency = $this->cryptomus['cryptomus_currency'] ?? 'CNY';
+        $pl = Purchase::startPayment(
+            $invoice,
+            Auth::getUser()->id,
+            self::_readableName(),
+            (string) $price,
+            $currency
+        );
 
         $paymentData = [
             'amount' => $price,
-            'currency' => $this->cryptomus['cryptomus_currency'] ?? 'CNY',
+            'currency' => $currency,
             'order_id' => 'sspanel_' . $invoiceId,
-            'url_return' => $redir,
+            'url_return' => self::getReturnUrl($request, $invoice),
             'url_callback' => self::getCallbackUrl(),
             'lifetime' => $this->cryptomus['cryptomus_lifetime'] ?? '3600',
             'subtract' => $this->cryptomus['cryptomus_subtract'] ?? '0',
             'plugin_name' => 'sspanel:2024.1',
-            'additional_data' => json_encode(['tradeno' => $tradeNumber]),
+            'additional_data' => json_encode(['tradeno' => $pl->tradeno]),
         ];
 
         $paymentInstance = $this->getPayment();
@@ -147,7 +142,7 @@ final class Cryptomus extends Base
         $success = isset($data['is_final']) && $data['is_final'] && ($data['status'] === 'paid' || $data['status'] === 'paid_over');
         if ($success) {
 //            $orderId = preg_replace('/^sspanel(?:_upd)?_/', '', $data['order_id'] ?? '');
-            $this->postPayment($additionalData['tradeno']);
+            $this->postPayment($additionalData['tradeno'], $data['amount'], $data['currency']);
 
             return $response->withJson([
                 'ret' => 1,

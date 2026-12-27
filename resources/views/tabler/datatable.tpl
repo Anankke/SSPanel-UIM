@@ -10,7 +10,9 @@
             {foreach $details['field'] as $key => $value}
             {
                 data: '{$key}'{if $key ne 'op'},
-                render: DataTable.render.text(){/if}
+                render: DataTable.render.text(){/if}{if in_array($key, $details['hidden']|default:[])},
+                visible: false{/if}
+
             },
             {/foreach}
         ],

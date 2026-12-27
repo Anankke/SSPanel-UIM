@@ -62,7 +62,7 @@
                             <div class="datagrid-title">支付时间</div>
                             <div class="datagrid-content">{$invoice->pay_time}</div>
                         </div>
-                        {if $invoice->status === 'paid_gateway'}
+                        {if $paylist}
                             <div class="datagrid-item">
                                 <div class="datagrid-title">支付网关单号</div>
                                 <div class="datagrid-content">{$paylist->tradeno}</div>

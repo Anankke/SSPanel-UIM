@@ -4,188 +4,122 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
-use App\Services\Subscribe;
-use App\Utils\Tools;
+use App\Models\Node;
+use App\Models\User;
+use App\Services\AppProfile;
+use App\Services\Node\NodeSpec;
 use function array_filter;
-use function array_merge;
-use function json_decode;
 use function json_encode;
 
+/**
+ * A whole config for V2Ray 5 of v2fly, run with "-format jsonv5". One key or value that it does not know, allowInsecure too,
+ * makes it refuse all of the config.
+ */
 final class V2RayJson extends Base
 {
+    /**
+     * @param User $user
+     */
     public function getContent($user): string
     {
-        $nodes = [];
-        $v2rayjson_config = $_ENV['V2RayJson_Config'];
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $config = AppProfile::get('V2RayJson_Config');
 
-        foreach ($nodes_raw as $node_raw) {
-            $node_custom_config = json_decode($node_raw->custom_config, true);
+        foreach ($this->nodes($user) as $node) {
+            $outbound = $this->outbound($node, $user);
 
-            switch ((int) $node_raw->sort) {
-                case 0:
-                    $node = [
-                        'protocol' => 'shadowsocks',
-                        'settings' => [
-                            'address' => $node_raw->server,
-                            'port' => (int) $user->port,
-                            'method' => $user->method,
-                            'password' => $user->passwd,
-                        ],
-                        'tag' => $node_raw->name,
-                    ];
-
-                    break;
-                case 1:
-                    $ss_2022_port = $node_custom_config['offset_port_user'] ?? ($node_custom_config['offset_port_node'] ?? 443);
-                    $method = $node_custom_config['method'] ?? '2022-blake3-aes-128-gcm';
-                    $user_pk = Tools::genSs2022UserPk($user->passwd, $method);
-
-                    if (! $user_pk) {
-                        $node = [];
-                        break;
-                    }
-
-                    $server_key = $node_custom_config['server_key'] ?? '';
-
-                    $node = [
-                        'protocol' => 'shadowsocks2022',
-                        'settings' => [
-                            'address' => $node_raw->server,
-                            'port' => (int) $ss_2022_port,
-                            'method' => $user->method,
-                            'psk' => $server_key === '' ? $user_pk : $server_key . ':' .$user_pk,
-                        ],
-                        'tag' => $node_raw->name,
-                    ];
-
-                    break;
-                case 11:
-                    // The VLESS outbound needs Xray's config format while this template is v2fly v5.
-                    if (Vless::enabled($node_custom_config)) {
-                        $node = [];
-                        break;
-                    }
-
-                    $v2_port = $node_custom_config['offset_port_user'] ?? ($node_custom_config['offset_port_node'] ?? 443);
-                    $security = $node_custom_config['security'] ?? 'none';
-                    $transport = $node_custom_config['network'] ?? 'tcp';
-                    $host = $node_custom_config['header']['request']['headers']['Host'][0] ??
-                        $node_custom_config['host'] ?? $node_raw->server;
-                    $path = $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '';
-                    $headers = $node_custom_config['header']['request']['headers'] ?? [];
-                    $service_name = $node_custom_config['servicename'] ?? '';
-                    $meek_url = $node_custom_config['meek_url'] ?? '';
-
-                    $node = [
-                        'protocol' => 'vmess',
-                        'settings' => [
-                            'address' => $node_raw->server,
-                            'port' => (int) $v2_port,
-                            'uuid' => $user->uuid,
-                        ],
-                        'tag' => $node_raw->name,
-                        'streamSettings' => [
-                            'transport' => $transport,
-                            'transportSettings' => [
-                                'ws' => [
-                                    'path' => $transport === 'ws' ? $path : '',
-                                    'header' => $headers,
-                                ],
-                                'grpc' => [
-                                    'host' => $transport === 'grpc' ? $host : '',
-                                    'service_name' => $service_name,
-                                ],
-                                'meek' => [
-                                    'url' => $meek_url,
-                                ],
-                                'httpupgrade' => [
-                                    'path' => $transport === 'httpupgrade' ? $path : '',
-                                    'host' => $transport === 'httpupgrade' ? $host : '',
-                                ],
-                            ],
-                            'security' => $security,
-                            'securitySettings' => [
-                                'tls' => [
-                                    'server_name' => $security === 'tls' ? $host : '',
-                                ],
-                            ],
-                        ],
-                    ];
-
-                    $node['streamSettings']['transportSettings']['ws'] = array_filter($node['streamSettings']['transportSettings']['ws']);
-                    $node['streamSettings']['transportSettings']['grpc'] = array_filter($node['streamSettings']['transportSettings']['grpc']);
-                    $node['streamSettings']['transportSettings']['meek'] = array_filter($node['streamSettings']['transportSettings']['meek']);
-                    $node['streamSettings']['transportSettings']['httpupgrade'] = array_filter($node['streamSettings']['transportSettings']['httpupgrade']);
-                    $node['streamSettings']['transportSettings'] = array_filter($node['streamSettings']['transportSettings']);
-                    $node['streamSettings']['securitySettings']['tls'] = array_filter($node['streamSettings']['securitySettings']['tls']);
-                    $node['streamSettings']['securitySettings'] = array_filter($node['streamSettings']['securitySettings']);
-
-                    break;
-                case 14:
-                    $trojan_port = $node_custom_config['offset_port_user'] ?? ($node_custom_config['offset_port_node'] ?? 443);
-                    $host = $node_custom_config['host'] ?? $node_raw->server;
-                    $allow_insecure = $node_custom_config['allow_insecure'] ?? '0';
-                    $transport = $node_custom_config['network'] ?? '';
-                    $path = $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '';
-                    $headers = $node_custom_config['header']['request']['headers'] ?? [];
-                    $service_name = $node_custom_config['servicename'] ?? '';
-
-                    $node = [
-                        'protocol' => 'trojan',
-                        'settings' => [
-                            'address' => $node_raw->server,
-                            'port' => (int) $trojan_port,
-                            'password' => $user->uuid,
-                        ],
-                        'tag' => $node_raw->name,
-                        'streamSettings' => [
-                            'transport' => $transport,
-                            'transportSettings' => [
-                                'ws' => [
-                                    'path' => $transport === 'ws' ? $path : '',
-                                    'header' => $headers,
-                                ],
-                                'grpc' => [
-                                    'host' => $transport === 'grpc' ? $host : '',
-                                    'service_name' => $service_name,
-                                ],
-                                'httpupgrade' => [
-                                    'path' => $transport === 'httpupgrade' ? $path : '',
-                                    'host' => $transport === 'httpupgrade' ? $host : '',
-                                ],
-                            ],
-                            'security' => 'tls',
-                            'securitySettings' => [
-                                'tls' => [
-                                    'allow_insecure' => (bool) $allow_insecure,
-                                    'server_name' => $host,
-                                ],
-                            ],
-                        ],
-                    ];
-
-                    $node['streamSettings']['transportSettings']['ws'] = array_filter($node['streamSettings']['transportSettings']['ws']);
-                    $node['streamSettings']['transportSettings']['grpc'] = array_filter($node['streamSettings']['transportSettings']['grpc']);
-                    $node['streamSettings']['transportSettings']['httpupgrade'] = array_filter($node['streamSettings']['transportSettings']['httpupgrade']);
-                    $node['streamSettings']['transportSettings'] = array_filter($node['streamSettings']['transportSettings']);
-                    $node['streamSettings']['securitySettings'] = array_filter($node['streamSettings']['securitySettings']);
-
-                    break;
-                default:
-                    $node = [];
-                    break;
+            if ($outbound !== null) {
+                $config['outbounds'][] = [...$outbound, 'tag' => $node->name];
             }
-
-            if ($node === []) {
-                continue;
-            }
-
-            $nodes[] = $node;
         }
 
-        $v2rayjson_config['outbounds'] = array_merge($v2rayjson_config['outbounds'], $nodes);
+        return json_encode($config);
+    }
 
-        return json_encode($v2rayjson_config);
+    /**
+     * @return array<string, mixed>|null null if the client cannot connect to it
+     */
+    private function outbound(Node $node, User $user): ?array
+    {
+        $spec = NodeSpec::of($node);
+        $config = $spec->config;
+        $server = ['address' => $node->server, 'port' => (int) $spec->clientPort()];
+
+        return match ((int) $node->sort) {
+            0, 1 => $this->overShadowsocks($spec, $node, $user),
+            11 => Vless::enabled($config) ? null : self::overTransport(
+                $spec,
+                $config['header']['request']['headers']['Host'][0] ?? $config['host'] ?? $node->server,
+                ['protocol' => 'vmess', 'settings' => [...$server, 'uuid' => $user->uuid]]
+            ),
+            14 => self::overTransport(
+                $spec,
+                $spec->host($node, $user) ?? $node->server,
+                ['protocol' => 'trojan', 'settings' => [...$server, 'password' => $user->uuid]]
+            ),
+            default => null,
+        };
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function overShadowsocks(NodeSpec $spec, Node $node, User $user): ?array
+    {
+        $shadowsocks = $this->shadowsocks($node, $user);
+
+        if ($shadowsocks !== null) {
+            return [
+                'protocol' => 'shadowsocks',
+                'settings' => [...$shadowsocks, 'address' => $node->server, 'port' => (int) $shadowsocks['port']],
+            ];
+        }
+
+        $key = $spec->ssUserKey($user);
+
+        return $key === null ? null : [
+            'protocol' => 'shadowsocks2022',
+            'settings' => array_filter([
+                'address' => $node->server,
+                'port' => (int) $spec->clientPort(),
+                'method' => $spec->ssMethod(),
+                'psk' => $key,
+                'ipsk' => array_filter([$spec->ssServerKey()]),
+            ]),
+        ];
+    }
+
+    /**
+     * @param string $host the name in the TLS handshake, and the Host header, unless the node says another one
+     * @param array<string, mixed> $outbound
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function overTransport(NodeSpec $spec, string $host, array $outbound): ?array
+    {
+        $config = $spec->config;
+        $network = $spec->network();
+        $security = $spec->security();
+        $settings = match ($network) {
+            'tcp' => ($config['header']['type'] ?? '') === 'http' ? null : [],
+            'ws' => ['path' => $spec->path(), 'header' => [['key' => 'Host', 'value' => $spec->transportHost($host)]]],
+            'httpupgrade' => ['path' => $spec->path(), 'host' => $spec->transportHost($host)],
+            'grpc' => ['serviceName' => $spec->serviceName()],
+            'meek' => ['url' => $config['meek_url'] ?? ''],
+            'h2', 'kcp', 'quic' => [],
+            default => null,
+        };
+
+        if ($settings === null || $security === 'reality') {
+            return null;
+        }
+
+        $outbound['streamSettings'] = array_filter([
+            'transport' => $network,
+            'transportSettings' => $settings,
+            'security' => $security,
+            'securitySettings' => $security === 'tls' ? ['serverName' => $host] : [],
+        ]);
+
+        return $outbound;
     }
 }

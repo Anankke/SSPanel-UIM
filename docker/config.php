@@ -12,6 +12,8 @@ $_ENV['key'] = sspanel_env('SSPANEL_KEY', $_ENV['key']);
 $_ENV['muKey'] = sspanel_env('SSPANEL_MU_KEY', $_ENV['muKey']);
 
 $_ENV['baseUrl'] = sspanel_env('SSPANEL_BASE_URL', $_ENV['baseUrl']);
+$_ENV['callbackUrl'] = $_ENV['baseUrl'];
+$_ENV['mailUrl'] = $_ENV['baseUrl'];
 $_ENV['webAPIUrl'] = $_ENV['baseUrl'];
 $_ENV['subUrl'] = $_ENV['baseUrl'];
 

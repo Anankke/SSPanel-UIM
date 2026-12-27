@@ -26,6 +26,17 @@ final class Auth
         return $user;
     }
 
+    /**
+     * For a request that shows whose it is by something else than the login cookies
+     */
+    public static function setUser(User $signed_in): void
+    {
+        global $user;
+
+        $user = $signed_in;
+        $user->isLogin = true;
+    }
+
     public static function logout(): void
     {
         self::getDriver()->logout();

@@ -1,7 +1,8 @@
 {include file='admin/header.tpl'}
 
-<script src="//{$config['jsdelivr_url']}/npm/jsoneditor@latest/dist/jsoneditor.min.js"></script>
-<link href="//{$config['jsdelivr_url']}/npm/jsoneditor@latest/dist/jsoneditor.min.css" rel="stylesheet" type="text/css">
+<script src="//{$config['jsdelivr_url']}/npm/jsoneditor@v10/dist/jsoneditor.min.js"></script>
+<script src="/assets/js/node.js"></script>
+<link href="//{$config['jsdelivr_url']}/npm/jsoneditor@v10/dist/jsoneditor.min.css" rel="stylesheet" type="text/css">
 
 <div class="page-wrapper">
     <div class="container-xl">
@@ -47,6 +48,20 @@
                                     <input id="server" type="text" class="form-control" value="">
                                 </div>
                             </div>
+                            {if ! $resolve_node_ip}
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">IPv4地址</label>
+                                <div class="col">
+                                    <input id="ipv4" type="text" class="form-control" value="">
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">IPv6地址</label>
+                                <div class="col">
+                                    <input id="ipv6" type="text" class="form-control" value="">
+                                </div>
+                            </div>
+                            {/if}
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label required">流量倍率</label>
                                 <div class="col">
@@ -60,12 +75,29 @@
                                     <select id="sort" class="col form-select">
                                         <option value="14">Trojan</option>
                                         <option value="15">Hysteria 2</option>
+                                        <option value="16">AnyTLS</option>
+                                        <option value="17">Mieru</option>
                                         <option value="11">Vmess</option>
                                         <option value="2">TUIC</option>
-                                        <option value="1">Shadowsocks2022</option>
+                                        <option value="1">Shadowsocks（单端口）</option>
                                         <option value="0">Shadowsocks</option>
                                     </select>
                                 </div>
+                                <div id="sort-note" class="form-label col-form-label"><span></span></div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">落地节点</label>
+                                <div class="col">
+                                    <select id="parent_id" class="col form-select">
+                                        <option value="0">无</option>
+                                        {foreach $landings as $landing}
+                                            <option value="{$landing->id}">#{$landing->id} {$landing->name}</option>
+                                        {/foreach}
+                                    </select>
+                                </div>
+                                <label class="form-label col-form-label">
+                                    只有中转入口才选，它的流量由落地节点上报，按落地节点的倍率计费
+                                </label>
                             </div>
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">自定义配置</label>
@@ -93,7 +125,7 @@
                                 <span class="col">启用动态流量倍率</span>
                                 <span class="col-auto">
                                     <label class="form-check form-check-single form-switch">
-                                        <input id="is_dynamic_rate" class="form-check-input" type="checkbox" checked="">
+                                        <input id="is_dynamic_rate" class="form-check-input" type="checkbox">
                                     </label>
                                 </span>
                             </div>
@@ -142,6 +174,12 @@
                             <h3 class="card-title">其他信息</h3>
                         </div>
                         <div class="card-body">
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">次序（小的在前）</label>
+                                <div class="col">
+                                    <input id="display_order" type="number" class="form-control" value="0">
+                                </div>
+                            </div>
                             <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label required">等级</label>
                                 <div class="col">
@@ -194,31 +232,19 @@
     const editor = new JSONEditor(container, options);
     editor.set({});
 
-    {literal}
-    $('#sort').on('change', function () {
-        if ($(this).val() === '15' && Object.keys(editor.get()).length === 0) {
-            editor.set({
-                offset_port_node: '443',
-                offset_port_user: '443',
-                host: '',
-                allow_insecure: false,
-                hysteria2: {
-                    version: 2,
-                    udpIdleTimeout: 60,
-                    masquerade: {type: '404'},
-                    finalmask: {
-                        udp: [],
-                        quicParams: {congestion: 'bbr'},
-                    },
-                    portHopping: {enabled: false, autoConfigureFirewall: false, ports: ''},
-                },
-            });
-        }
-    });
-
-    {/literal}
+    followNodeType(editor);
 
     $("#create-node").click(function () {
+        let custom_config;
+
+        try {
+            custom_config = JSON.stringify(editor.get());
+        } catch (e) {
+            $('#fail-message').text('自定义配置不是有效的 JSON');
+            failDialog.show();
+            return;
+        }
+
         $.ajax({
             url: '/admin/node',
             type: 'POST',
@@ -228,7 +254,8 @@
                 {$key}: $('#{$key}').val(),
                 {/foreach}
                 type: $("#type").is(":checked"),
-                custom_config: JSON.stringify(editor.get()),
+                is_dynamic_rate: $("#is_dynamic_rate").is(":checked"),
+                custom_config: custom_config,
             },
             success: function (data) {
                 if (data.ret === 1) {

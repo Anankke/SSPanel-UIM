@@ -46,34 +46,18 @@
     </div>
 </div>
 
-<script src="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/js/tabler.min.js"></script>
+<script src="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/js/tabler.min.js"></script>
 
 <script>
     let successDialog = new tabler.bootstrap.Modal(document.getElementById('success-dialog'));
     let failDialog = new tabler.bootstrap.Modal(document.getElementById('fail-dialog'));
 
-    htmx.on("htmx:afterRequest", function(evt) {
-        if (evt.detail.xhr.getResponseHeader('HX-Refresh') === 'true' ||
-            evt.detail.xhr.getResponseHeader('HX-Redirect') !== null)
-        {
-            return;
-        }
-
-        let res = JSON.parse(evt.detail.xhr.response);
-
-        if (evt.detail.elt.id === 'send-verify-email') {
-            document.getElementById('send-verify-email').disabled = true;
-        }
-
-        if (res.ret === 1) {
-            document.getElementById("success-message").textContent = res.msg;
-            successDialog.show();
-        } else {
-            document.getElementById("fail-message").textContent = res.msg;
-            failDialog.show();
-        }
-    });
+    function showResult(success, message) {
+        document.getElementById(success ? 'success-message' : 'fail-message').textContent = message;
+        (success ? successDialog : failDialog).show();
+    }
 </script>
+<script src="/assets/js/panel.js"></script>
 
 {include file='live_chat.tpl'}
 

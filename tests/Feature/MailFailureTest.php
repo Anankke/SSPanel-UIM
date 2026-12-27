@@ -124,3 +124,16 @@ it('lists the failure in the system log', function () {
         ->and($rows[0]['level'])->toBe('NOTICE')
         ->and($rows[0]['message'])->toStartWith('邮件发送失败 (test');
 });
+
+it('says so when the site has no mail service', function () {
+    Config::set('email_driver', 'none');
+    mailFailureActAs(true);
+    $test = mailFailureBody($this->post('/admin/setting/test/email', ['recipient' => 'user@example.com']));
+    mailFailureActAs(false);
+    $code = mailFailureBody($this->post('/auth/send', ['email' => 'no-mail-' . bin2hex(random_bytes(6)) . '@example.com']));
+
+    expect($test['ret'])->toBe(0)
+        ->and($test['msg'])->toContain('没有选择邮件服务')
+        ->and($code['ret'])->toBe(0)
+        ->and($code['msg'])->toContain('没有配置发信');
+});

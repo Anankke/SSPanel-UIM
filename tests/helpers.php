@@ -98,7 +98,6 @@ function createTestConfig(array $items = []): void
     $defaults = [
         'appName' => 'SSPanel-Test',
         'version' => '2024.1',
-        'db_version' => 2023020100,
         'baseUrl' => 'http://localhost',
         'muKey' => bin2hex(random_bytes(32)),
         'min_port' => 10000,
@@ -111,38 +110,49 @@ function createTestConfig(array $items = []): void
 }
 
 /**
- * Clean test database
+ * Saved node for the node API tests
  */
-function cleanTestDatabase(): void
+function nodeApiNode(int $sort, array $config = [], array $attributes = []): \App\Models\Node
 {
-    $db = \App\Services\DB::getPdo();
-    $db->exec('SET FOREIGN_KEY_CHECKS = 0');
-    
-    $tables = $db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-    foreach ($tables as $table) {
-        if ($table !== 'config' && $table !== 'migrations') {
-            $db->exec("TRUNCATE TABLE `{$table}`");
-        }
+    $node = new \App\Models\Node();
+    $node->name = 'Node API ' . bin2hex(random_bytes(4));
+    $node->server = 'node.example.com';
+    $node->password = bin2hex(random_bytes(32));
+    $node->type = 1;
+    $node->sort = $sort;
+    $node->custom_config = json_encode($config);
+
+    foreach ($attributes as $key => $value) {
+        $node->$key = $value;
     }
-    
-    $db->exec('SET FOREIGN_KEY_CHECKS = 1');
+
+    $node->save();
+
+    return $node->refresh();
 }
 
 /**
- * Run SQL file
+ * Saved user every node serves
  */
-function runSqlFile(string $file): void
+function nodeApiUser(array $attributes = []): \App\Models\User
 {
-    $sql = file_get_contents($file);
-    $statements = array_filter(
-        array_map('trim', explode(';', $sql)),
-        fn($s) => !empty($s)
-    );
-    
-    $db = \App\Services\DB::getPdo();
-    foreach ($statements as $statement) {
-        $db->exec($statement);
+    $user = new \App\Models\User();
+    $user->email = 'node-api-' . bin2hex(random_bytes(6)) . '@example.com';
+    $user->pass = '';
+    $user->passwd = bin2hex(random_bytes(8));
+    $user->uuid = \Ramsey\Uuid\Uuid::uuid4()->toString();
+    $user->api_token = bin2hex(random_bytes(16));
+    $user->port = random_int(10000, 60000);
+    $user->transfer_enable = 1099511627776;
+    $user->class_expire = date('Y-m-d H:i:s', time() + 86400);
+
+    foreach ($attributes as $key => $value) {
+        $user->$key = $value;
     }
+
+    $user->save();
+
+    return $user->refresh();
 }
 
 function paymentUser(string $money): \App\Models\User
@@ -150,7 +160,8 @@ function paymentUser(string $money): \App\Models\User
     $user = new \App\Models\User();
     $user->email = 'payment-' . bin2hex(random_bytes(6)) . '@example.com';
     $user->pass = '';
-    $user->passwd = '';
+    $user->passwd = bin2hex(random_bytes(16));
+    $user->api_token = bin2hex(random_bytes(16));
     $user->uuid = \Ramsey\Uuid\Uuid::uuid4()->toString();
     $user->port = random_int(10000, 60000);
     $user->money = $money;
@@ -184,6 +195,7 @@ function paymentSetting(string $item, string $value): void
 {
     (new \App\Models\Config())->where('item', $item)->delete();
     (new \App\Models\Config())->insert(['item' => $item, 'value' => $value, 'type' => 'string']);
+    \App\Models\Config::reload();
 }
 
 /**
@@ -194,6 +206,24 @@ function importTestSettings(): void
     ob_start();
     (new \App\Command\Tool(['xcat', 'Tool', 'importSetting']))->importSetting();
     ob_end_clean();
+}
+
+/**
+ * What a cron run does to orders
+ */
+function runOrderJobs(): void
+{
+    ob_start();
+
+    try {
+        \App\Services\Cron::processPendingOrder();
+        \App\Services\Cron::renewPlans();
+        \App\Services\Cron::expirePlans();
+        \App\Services\Cron::resetPlanTraffic();
+        \App\Services\Cron::processOrderActivation();
+    } finally {
+        ob_end_clean();
+    }
 }
 
 function paymentCheckout(
@@ -219,4 +249,67 @@ function paymentCheckout(
     } finally {
         $GLOBALS['user'] = $previousUser;
     }
+}
+
+const RACERS = 16;
+
+/**
+ * Runs one process per entry, all let loose at the same moment.
+ *
+ * @param list<list<int|string>> $moves action, user id, target and coupon or comment of each process
+ *
+ * @return int how many of them were not refused
+ */
+function race(array $moves): int
+{
+    $start = sprintf('%.3F', microtime(true) + 1.5);
+    $running = [];
+
+    foreach ($moves as $move) {
+        $pipes = [];
+        $process = proc_open(
+            [PHP_BINARY, BASE_PATH . '/tests/Fixtures/racer.php', $start, ...array_map(strval(...), $move)],
+            [1 => ['pipe', 'w'], 2 => STDERR],
+            $pipes
+        );
+        $running[] = [$process, $pipes[1]];
+    }
+
+    $results = array_map(static function (array $run): string {
+        $output = trim(stream_get_contents($run[1]));
+        proc_close($run[0]);
+
+        return $output;
+    }, $running);
+
+    expect(array_diff($results, ['done', 'refused']))->toBe([]);
+
+    return count(array_keys($results, 'done'));
+}
+
+/**
+ * Other defaults for the settings that are not in the table. Nothing is written, so other processes do not see them.
+ */
+function shippedSettings(array $values): void
+{
+    \Closure::bind(static function () use ($values): void {
+        self::$settings = null;
+        self::$shipped = null;
+
+        foreach ($values as $item => $value) {
+            self::shipped();
+            self::$shipped[$item]['value'] = $value;
+        }
+    }, null, \App\Models\Config::class)();
+}
+
+/**
+ * Set a setting for this test: its row is added if importSetting has not run, and rolled back with the rest.
+ */
+function siteSetting(string $item, mixed $value): void
+{
+    $setting = \App\Models\Config::shipped()[$item];
+    $setting['value'] = is_array($value) ? json_encode($value) : (string) (is_bool($value) ? (int) $value : $value);
+    (new \App\Models\Config())->newQuery()->updateOrInsert(['item' => $item], $setting);
+    \App\Models\Config::reload();
 }

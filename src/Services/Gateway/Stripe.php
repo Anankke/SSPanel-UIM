@@ -6,9 +6,9 @@ namespace App\Services\Gateway;
 
 use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\Exchange;
+use App\Services\Purchase\Purchase;
 use App\Services\View;
 use DomainException;
 use Exception;
@@ -88,16 +88,6 @@ final class Stripe extends Base
             ]);
         }
 
-        $user = Auth::getUser();
-        $pl = new Paylist();
-        $pl->userid = $user->id;
-        $pl->total = $price;
-        $pl->invoice_id = $invoice_id;
-        $pl->tradeno = self::generateGuid();
-
-        $pl->gateway = self::_readableName();
-        $pl->save();
-
         // https://docs.stripe.com/currencies?presentment-currency=US#zero-decimal
         // ISK、UGX 不收小数，但金额仍按两位小数表示（5 UGX 传 500），必须是 100 的整数倍
         if (in_array($stripe_currency, ['ISK', 'UGX'])) {
@@ -110,6 +100,15 @@ final class Stripe extends Base
         )) {
             $exchange_amount = round($exchange_amount * 100);
         }
+
+        $user = Auth::getUser();
+        $pl = Purchase::startPayment(
+            $invoice,
+            $user->id,
+            self::_readableName(),
+            (string) (int) $exchange_amount,
+            $stripe_currency
+        );
 
         $stripe = new StripeClient(Config::obtain('stripe_api_key'));
         $session = null;
@@ -135,8 +134,8 @@ final class Stripe extends Base
                         'trade_no' => $pl->tradeno,
                     ],
                 ],
-                'success_url' => $_ENV['baseUrl'] . '/user/invoice/' . $invoice_id . '/view',
-                'cancel_url' => $_ENV['baseUrl'] . '/user/invoice/' . $invoice_id . '/view',
+                'success_url' => self::getReturnUrl($request, $invoice),
+                'cancel_url' => self::getReturnUrl($request, $invoice),
             ]);
         } catch (ApiErrorException) {
             return $response->withJson([
@@ -171,7 +170,11 @@ final class Stripe extends Base
         $payment_intent = $event->data->object;
 
         if ($event->type === 'payment_intent.succeeded' && $payment_intent->status === 'succeeded') {
-            $this->postPayment($payment_intent->metadata->trade_no);
+            $this->postPayment(
+                $payment_intent->metadata->trade_no,
+                (string) $payment_intent->amount_received,
+                $payment_intent->currency
+            );
 
             return $response->withStatus(204);
         }

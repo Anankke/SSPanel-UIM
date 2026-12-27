@@ -29,7 +29,7 @@ final class Discord extends Base
     {
         $headers = [
             'Authorization' => "Bot {$this->token}",
-            'User-Agent' => 'DiscordBot (' . $_ENV['appName'] . ', ' . VERSION . ')',
+            'User-Agent' => 'DiscordBot (' . Config::obtain('appName') . ', ' . VERSION . ')',
             'Content-Type' => 'application/json',
         ];
 

@@ -2,15 +2,6 @@ name: Auto Minify CSS/JS
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ master ]
-    paths:
-      - 'public/assets/css/**/*.css'
-      - 'public/assets/js/**/*.js'
-      - 'public/theme/**/*.css'
-      - 'public/theme/**/*.js'
-      - '!**/*.min.css'
-      - '!**/*.min.js'
 
 permissions:
   contents: write

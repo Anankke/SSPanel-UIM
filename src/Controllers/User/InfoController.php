@@ -8,21 +8,26 @@ use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\MFADevice;
 use App\Models\User;
+use App\Services\Account\EmailCode;
 use App\Services\Auth;
 use App\Services\Cache;
 use App\Services\Filter;
 use App\Services\IM\ImType;
+use App\Services\Password;
+use App\Services\Refused;
+use App\Utils\Cookie;
 use App\Utils\Hash;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
-use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function array_column;
 use function in_array;
-use function strlen;
 use function strtolower;
+use function time;
+use function trim;
 use const BASE_PATH;
 
 final class InfoController extends BaseController
@@ -37,12 +42,22 @@ final class InfoController extends BaseController
         $webauthnDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'passkey')->get()->toArray());
         $totpDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'totp')->get()->toArray());
         $fidoDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'fido')->get()->toArray());
+        $im_services = $this->user->im_type === ImType::None->value ? array_column(ImType::configured(), 'name') : [];
+        $telegram_code = null;
+
+        if (in_array(ImType::Telegram->name, $im_services, true)) {
+            $telegram_code = Tools::genRandomChar(32);
+            (new Cache())->initRedis()->setex('telegram_bind:' . $telegram_code, 600, $this->user->id);
+        }
 
         return $response->write(
             $this->view()
                 ->assign('user', $this->user)
+                ->assign('can_trade_days', Config::obtain('enable_day_trade'))
                 ->assign('themes', $themes)
                 ->assign('im_types', ImType::map())
+                ->assign('im_services', $im_services)
+                ->assign('telegram_code', $telegram_code)
                 ->assign('methods', $methods)
                 ->assign('webauthnDevices', $webauthnDevices)
                 ->assign('totpDevices', $totpDevices)
@@ -51,16 +66,13 @@ final class InfoController extends BaseController
         );
     }
 
-    /**
-     * @throws RedisException
-     */
     public function updateEmail(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $new_email = $this->antiXss->xss_clean($request->getParam('newemail'));
+        $new_email = strtolower($this->antiXss->xss_clean($request->getParam('newemail')));
         $user = $this->user;
         $old_email = $user->email;
 
-        if (! $_ENV['enable_change_email'] || $user->is_shadow_banned) {
+        if (! Config::obtain('enable_change_email') || $user->is_shadow_banned) {
             return ResponseHelper::error($response, '修改失败');
         }
 
@@ -80,16 +92,12 @@ final class InfoController extends BaseController
             return ResponseHelper::error($response, '邮箱已经被使用了');
         }
 
-        if (Config::obtain('reg_email_verify')) {
-            $redis = (new Cache())->initRedis();
-            $email_verify_code = $request->getParam('emailcode');
-            $email_verify = $redis->get('email_verify:' . $email_verify_code);
-
-            if ($email_verify !== strtolower($new_email)) {
-                return ResponseHelper::error($response, '你的邮箱验证码不正确');
+        try {
+            if (Config::obtain('reg_email_verify')) {
+                EmailCode::takeForNewAddress($new_email, trim((string) $request->getParam('emailcode')));
             }
-
-            $redis->del('email_verify:' . $email_verify_code);
+        } catch (Refused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
 
         $user->email = $new_email;
@@ -97,6 +105,9 @@ final class InfoController extends BaseController
         if (! $user->save()) {
             return ResponseHelper::error($response, '修改失败');
         }
+
+        // The login cookies name the address.
+        Auth::login($user->id, (int) Cookie::get('expire_in') - time());
 
         return $response->withJson([
             'ret' => 1,
@@ -109,11 +120,15 @@ final class InfoController extends BaseController
 
     public function updateUsername(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $newusername = $this->antiXss->xss_clean($request->getParam('newusername'));
+        $newusername = trim($this->antiXss->xss_clean(self::input($request, 'newusername')));
         $user = $this->user;
 
         if ($user->is_shadow_banned) {
             return ResponseHelper::error($response, '修改失败');
+        }
+
+        if ($newusername === '') {
+            return ResponseHelper::error($response, '请填写新用户名');
         }
 
         $user->user_name = $newusername;
@@ -145,32 +160,19 @@ final class InfoController extends BaseController
         $password = $request->getParam('password');
         $new_password = $request->getParam('new_password');
         $confirm_new_password = $request->getParam('confirm_new_password');
-        $user = $this->user;
 
         if ($password === '' || $new_password === '' || $confirm_new_password === '') {
             return ResponseHelper::error($response, '密码不能为空');
-        }
-
-        if (! Hash::checkPassword($user->pass, $password)) {
-            return ResponseHelper::error($response, '旧密码错误');
         }
 
         if ($new_password !== $confirm_new_password) {
             return ResponseHelper::error($response, '两次输入不符合');
         }
 
-        if (strlen($new_password) < 8) {
-            return ResponseHelper::error($response, '密码太短啦');
-        }
-
-        $user->pass = Hash::passwordHash($new_password);
-
-        if (! $user->save()) {
-            return ResponseHelper::error($response, '修改失败');
-        }
-
-        if (Config::obtain('enable_forced_replacement')) {
-            $user->removeLink();
+        try {
+            Password::replace($this->user, $password, $new_password);
+        } catch (Refused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
 
         return ResponseHelper::success($response, '修改成功');
@@ -254,6 +256,15 @@ final class InfoController extends BaseController
         return ResponseHelper::success($response, '修改成功');
     }
 
+    public function updateAutoDayTrade(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $user = $this->user;
+        $user->auto_day_trade = $request->getParam('on') === '1' ? 1 : 0;
+        $user->save();
+
+        return ResponseHelper::success($response, '修改成功');
+    }
+
     public function updateContactMethod(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $value = (int) $request->getParam('contact');
@@ -317,7 +328,7 @@ final class InfoController extends BaseController
             return ResponseHelper::error($response, '密码错误');
         }
 
-        if ($_ENV['enable_kill']) {
+        if (Config::obtain('enable_kill')) {
             Auth::logout();
             $user->kill();
 

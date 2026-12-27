@@ -50,7 +50,7 @@ final class UnbindCommand extends Command
                 // 回送信息
                 $this->replyWithMessage(
                     [
-                        'text' => I18n::trans('bot.user_not_bind', $_ENV['locale']),
+                        'text' => I18n::trans('bot.user_not_bind', Config::obtain('locale')),
                         'parse_mode' => 'Markdown',
                     ]
                 );

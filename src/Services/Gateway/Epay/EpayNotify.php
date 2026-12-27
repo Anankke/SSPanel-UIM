@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Gateway\Epay;
 
-use function is_null;
+use function is_string;
+use function strpbrk;
 
 final class EpayNotify
 {
@@ -17,15 +18,19 @@ final class EpayNotify
 
     public function verifyNotify(): bool
     {
-        if (is_null($_GET)) {//判断POST来的数组是否为空
+        // 网关的通知不带这两个参数
+        if (isset($_GET['notify_url']) || isset($_GET['return_url'])) {
             return false;
         }
 
-        if ($this->getSignVeryfy($_GET, $_GET['sign'])) {
-            return true;
+        // 网关的通知里，参数名和参数值都是不含 & 和 = 的文字
+        foreach ($_GET as $name => $value) {
+            if (! is_string($value) || strpbrk($name . $value, '&=') !== false) {
+                return false;
+            }
         }
 
-        return false;
+        return $this->getSignVeryfy($_GET, $_GET['sign'] ?? '');
     }
 
     public function getSignVeryfy($para_temp, $sign): bool

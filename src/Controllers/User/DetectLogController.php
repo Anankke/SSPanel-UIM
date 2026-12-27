@@ -30,8 +30,13 @@ final class DetectLogController extends BaseController
 
         foreach ($logs as $log) {
             $log->node_name = $log->nodeName();
-            $log->rule = $log->rule();
-            $log->rule->type = $log->rule()->type();
+            $rule = $log->rule();
+            $log->rule = (object) [
+                'name' => $rule->name ?? '规则不存在',
+                'text' => $rule->text ?? '',
+                'regex' => $rule->regex ?? '',
+                'type' => $rule?->type() ?? '',
+            ];
             $log->datetime = Tools::toDateTime($log->datetime);
         }
 

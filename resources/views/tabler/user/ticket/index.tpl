@@ -28,13 +28,13 @@
             <div class="row row-deck row-cards">
                 <div class="col-12">
                     <div class="row row-cards row-deck">
-                        {if $tickets !== 0}
+                        {if count($tickets) > 0}
                             {foreach $tickets as $ticket}
                             <div class="col-md-4 col-sm-12">
                                 <div class="card">
                                     <div class="card-body">
                                         <div class="card-stamp">
-                                            {if $ticket->status !== 'closed'}
+                                            {if ! $ticket->closed}
                                             <div class="card-stamp-icon bg-yellow">
                                                 <i class="ti ti-clock"></i>
                                             </div>
@@ -48,7 +48,7 @@
                                             #{$ticket->id}
                                         </h3>
                                         <p class="text-secondary text-truncate" style="height: 100px;">
-                                            {$ticket->title}
+                                            <a href="/user/ticket/{$ticket->id}/view" class="text-reset">{$ticket->title}</a>
                                         </p>
                                     </div>
                                     <div class="card-footer">
@@ -86,7 +86,7 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <select id="ticket-type" class="form-select">
-                            <option value="0">请选择工单类型</option>
+                            <option value="">请选择工单类型</option>
                             <option value="howto">使用</option>
                             <option value="billing">财务</option>
                             <option value="account">账户</option>

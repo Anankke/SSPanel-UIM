@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Models\Config;
 use GuzzleHttp\Psr7\HttpFactory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -26,32 +27,36 @@ abstract class SlimTestCase extends TestCase
         
         $routes = require BASE_PATH . '/app/routes.php';
         $routes($this->app);
+        // The routes have read the settings, tests may still write to the table.
+        Config::reload();
         
         $this->app->addErrorMiddleware(true, true, true);
     }
     
     protected function setUpTestEnvironment(): void
     {
-        $_ENV['webAPI'] = true;
+        shippedSettings([
+            'webAPI' => '1',
+            'checkNodeIp' => '0',
+            'enable_rate_limit' => '0',
+            'Subscribe' => '1',
+            'appName' => 'SSPanel Test',
+            'enable_kill' => '0',
+            'enable_change_email' => '1',
+        ]);
         $_ENV['muKey'] = 'test_key_123';
         $_ENV['webAPIUrl'] = 'https://test.example.com';
-        $_ENV['checkNodeIp'] = false;
-        $_ENV['enable_rate_limit'] = false;
         $_ENV['timeZone'] = 'UTC';
         
         // Email Settings
         $_ENV['enable_email_verify'] = false;
         
         // Subscription Settings
-        $_ENV['Subscribe'] = true;
         $_ENV['subUrl'] = 'https://test.example.com';
         
-        $_ENV['appName'] = 'SSPanel Test';
         $_ENV['baseUrl'] = 'https://test.example.com';
         $_ENV['key'] = 'test_encryption_key_123456789012';
         $_ENV['debug'] = true;
-        $_ENV['enable_kill'] = false;
-        $_ENV['enable_change_email'] = true;
     }
     
     protected function createRequest(

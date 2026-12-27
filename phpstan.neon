@@ -1,0 +1,66 @@
+includes:
+    - vendor/spaze/phpstan-disallowed-calls/extension.neon
+
+parameters:
+    customRulesetUsed: true
+    paths:
+        - app
+        - db
+        - src
+        - tests
+    excludePaths:
+        analyse:
+            - tests/Feature/Settings/CronSettingTest.php
+            - tests/Integration/Services/BackupTest.php
+            - tests/Unit/Command/MigrationTest.php
+            - tests/Unit/Services/Gateway/SmogateTest.php
+    disallowedMethodCalls:
+        -
+            method:
+                - 'Illuminate\Database\Eloquent\Builder::fromQuery()'
+                - 'Illuminate\Database\Query\Builder::*Raw()'
+                - 'Illuminate\Database\Query\Builder::lock()'
+                - 'Illuminate\Database\Query\Builder::raw*()'
+                - 'Illuminate\Database\Query\Builder::selectExpression()'
+                - 'Illuminate\Database\Schema\Blueprint::raw*()'
+                - 'Illuminate\Database\ConnectionInterface::affectingStatement()'
+                - 'Illuminate\Database\ConnectionInterface::cursor()'
+                - 'Illuminate\Database\ConnectionInterface::delete()'
+                - 'Illuminate\Database\ConnectionInterface::insert()'
+                - 'Illuminate\Database\ConnectionInterface::raw()'
+                - 'Illuminate\Database\ConnectionInterface::scalar()'
+                - 'Illuminate\Database\ConnectionInterface::select*()'
+                - 'Illuminate\Database\ConnectionInterface::statement()'
+                - 'Illuminate\Database\ConnectionInterface::unprepared()'
+                - 'Illuminate\Database\ConnectionInterface::update()'
+                - 'Illuminate\Database\Connection::select*()'
+                - 'PDO::exec()'
+                - 'PDO::prepare()'
+                - 'PDO::query()'
+            message: 'raw SQL only runs on the database it was written for, use the query builder.'
+            errorIdentifier: sspanel.rawSql
+    disallowedStaticCalls:
+        -
+            method:
+                - 'Illuminate\Database\Eloquent\Builder::fromQuery()'
+                - 'Illuminate\Database\Query\Builder::*Raw()'
+                - 'Illuminate\Database\Query\Builder::lock()'
+                - 'Illuminate\Database\Query\Builder::raw*()'
+                - 'Illuminate\Database\Query\Builder::selectExpression()'
+                - 'App\Services\DB::affectingStatement()'
+                - 'App\Services\DB::cursor()'
+                - 'App\Services\DB::delete()'
+                - 'App\Services\DB::insert()'
+                - 'App\Services\DB::raw()'
+                - 'App\Services\DB::scalar()'
+                - 'App\Services\DB::select*()'
+                - 'App\Services\DB::statement()'
+                - 'App\Services\DB::unprepared()'
+                - 'App\Services\DB::update()'
+            message: 'raw SQL only runs on the database it was written for, use the query builder.'
+            errorIdentifier: sspanel.rawSql
+    disallowedClasses:
+        -
+            class: 'Illuminate\Database\Query\Expression'
+            message: 'raw SQL only runs on the database it was written for, use the query builder.'
+            errorIdentifier: sspanel.rawSql

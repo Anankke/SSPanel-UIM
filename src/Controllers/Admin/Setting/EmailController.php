@@ -59,6 +59,13 @@ final class EmailController extends BaseController
     {
         $to = $request->getParam('recipient');
 
+        if (Mail::isOff()) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => '没有选择邮件服务，请选好并保存后再测试',
+            ]);
+        }
+
         try {
             Mail::send(
                 $to,

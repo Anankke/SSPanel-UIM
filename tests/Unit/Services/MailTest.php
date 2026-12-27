@@ -119,6 +119,21 @@ it('still sends when the BCC address is not an address', function () {
     });
 });
 
+it('asks for replies at the address of the site, if it has one', function () {
+    mailTestLab(function (MailLab $lab) {
+        [$with, $without, $broken] = [$lab->serve(['type' => 'smtp']), $lab->serve(['type' => 'smtp']), $lab->serve(['type' => 'smtp'])];
+        $outcomes = $lab->run([
+            MailLab::job('smtp', $with, ['config' => ['smtp_reply_to' => 'help@example.com']]),
+            MailLab::job('smtp', $without),
+            MailLab::job('smtp', $broken, ['config' => ['smtp_reply_to' => 'not an address']]),
+        ]);
+
+        expect(array_column($outcomes, 'thrown'))->toBe([null, null, null])
+            ->and($lab->events($with))->toContain('Reply-To: help@example.com')
+            ->and(preg_grep('/^Reply-To/', [...$lab->events($without), ...$lab->events($broken)]))->toBe([]);
+    });
+});
+
 it('leaves it to the addressee, not to the BCC address, whether a mail was sent', function () {
     mailTestLab(function (MailLab $lab) {
         [$badBcc, $badAddressee] = [$lab->serve(['type' => 'smtp']), $lab->serve(['type' => 'smtp'])];

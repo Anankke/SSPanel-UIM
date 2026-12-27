@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Models\Config;
-use App\Services\Subscribe;
 use function base64_encode;
 use function rawurlencode;
 use function rtrim;
@@ -22,11 +21,13 @@ final class SS extends Base
             return $links;
         }
 
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = $this->nodes($user);
 
         foreach ($nodes_raw as $node_raw) {
-            if ((int) $node_raw->sort === 0) {
-                $plain = $user->method . ':' . $user->passwd . '@' . $node_raw->server . ':' . $user->port;
+            $client = $this->shadowsocks($node_raw, $user);
+
+            if ($client !== null) {
+                $plain = $client['method'] . ':' . $client['password'] . '@' . $node_raw->server . ':' . $client['port'];
                 $links .= 'ss://' . rtrim(strtr(base64_encode($plain), '+/', '-_'), '=') . '#' .
                     rawurlencode($node_raw->name) . PHP_EOL;
             }

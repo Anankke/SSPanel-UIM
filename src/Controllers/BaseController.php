@@ -7,9 +7,10 @@ namespace App\Controllers;
 use App\Models\User;
 use App\Services\Auth;
 use App\Services\View;
+use Slim\Http\ServerRequest;
 use Smarty\Smarty;
-use Twig\Environment;
 use voku\helper\AntiXSS;
+use function is_scalar;
 use function microtime;
 use function round;
 
@@ -19,11 +20,6 @@ abstract class BaseController
      * @var Smarty
      */
     protected Smarty $view;
-
-    /**
-     * @var Environment
-     */
-    protected Environment $twig;
 
     /**
      * @var User
@@ -67,25 +63,12 @@ abstract class BaseController
     }
 
     /**
-     * Get twig
+     * A field as text, empty when the request has none or a list in its place.
      */
-    public function twig(): Environment
+    protected static function input(ServerRequest $request, string $name): string
     {
-        $this->twig = View::getTwig();
+        $value = $request->getParam($name);
 
-        if (View::$connection) {
-            $this->twig->addGlobal(
-                'queryLog',
-                View::$connection
-                    ->connection('default')
-                    ->getQueryLog()
-            );
-            $this->twig->addGlobal(
-                'optTime',
-                round((microtime(true) - View::$beginTime) * 1000, 2)
-            );
-        }
-
-        return $this->twig;
+        return is_scalar($value) ? (string) $value : '';
     }
 }

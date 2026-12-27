@@ -156,6 +156,7 @@
                 chart: {
                     type: "donut",
                     fontFamily: 'inherit',
+                    foreColor: 'currentColor',
                     height: 300,
                     sparkline: {
                         enabled: true
@@ -196,6 +197,7 @@
                 chart: {
                     type: "donut",
                     fontFamily: 'inherit',
+                    foreColor: 'currentColor',
                     height: 300,
                     sparkline: {
                         enabled: true
@@ -236,6 +238,7 @@
                 chart: {
                     type: "donut",
                     fontFamily: 'inherit',
+                    foreColor: 'currentColor',
                     height: 300,
                     sparkline: {
                         enabled: true
@@ -276,6 +279,7 @@
                 chart: {
                     type: "donut",
                     fontFamily: 'inherit',
+                    foreColor: 'currentColor',
                     height: 300,
                     sparkline: {
                         enabled: true
@@ -314,6 +318,6 @@
         });
     </script>
 
-    <script src="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/libs/apexcharts/dist/apexcharts.min.js"></script>
+    <script src="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/libs/apexcharts/dist/apexcharts.min.js"></script>
 
     {include file='admin/footer.tpl'}

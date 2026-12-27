@@ -144,17 +144,22 @@ function secondFactorUser(): User
     return $user;
 }
 
+function secondFactorDevice(User $user, string $type, array $body): void
+{
+    $device = new MFADevice();
+    $device->userid = $user->id;
+    $device->name = strtoupper($type);
+    $device->rawid = strtoupper($type);
+    $device->body = json_encode($body);
+    $device->type = $type;
+    $device->created_at = date('Y-m-d H:i:s');
+    $device->save();
+}
+
 function secondFactorTotp(User $user): string
 {
     $secret = (new GoogleAuthenticator())->createSecret(32);
-    $device = new MFADevice();
-    $device->userid = $user->id;
-    $device->name = 'TOTP';
-    $device->rawid = 'TOTP';
-    $device->body = json_encode(['token' => $secret]);
-    $device->type = 'totp';
-    $device->created_at = date('Y-m-d H:i:s');
-    $device->save();
+    secondFactorDevice($user, 'totp', ['token' => $secret]);
 
     return $secret;
 }
@@ -434,6 +439,44 @@ describe('second factor of a login', function () {
     });
 });
 
+describe('second factor turned off by an administrator', function () {
+    $types = static fn (User $user): array => (new MFADevice())->where('userid', $user->id)->orderBy('type')->pluck('type')->all();
+
+    beforeEach(function () {
+        [$this->alice, $this->bob] = [secondFactorUser(), secondFactorUser()];
+
+        foreach ([$this->alice, $this->bob] as $user) {
+            secondFactorTotp($user);
+            secondFactorDevice($user, 'fido', []);
+            secondFactorDevice($user, 'passkey', []);
+        }
+    });
+
+    it('is off for that user only and leaves the passkey', function () use ($types) {
+        $admin = secondFactorUser();
+        $admin->is_admin = 1;
+        $admin->save();
+        [$adminJar, $before, $after] = [[], [], []];
+        secondFactorPassword($adminJar, $admin);
+
+        expect(secondFactorPassword($before, $this->alice)['redirect'])->toBe('/auth/mfa')
+            ->and(secondFactorRequest($adminJar, 'DELETE', '/admin/user/' . $this->alice->id . '/mfa')['json'])
+            ->toBe(['ret' => 1, 'msg' => '已关闭两步验证'])
+            ->and($types($this->alice))->toBe(['passkey'])
+            ->and($types($this->bob))->toBe(['fido', 'passkey', 'totp'])
+            ->and(secondFactorPassword($after, $this->alice)['redirect'])->toBe('/user')
+            ->and(secondFactorIsLoggedIn($after, $this->alice))->toBeTrue();
+    });
+
+    it('stays on when somebody else asks', function () use ($types) {
+        [$user, $jar] = [secondFactorUser(), []];
+        secondFactorPassword($jar, $user);
+        secondFactorRequest($jar, 'DELETE', '/admin/user/' . $this->alice->id . '/mfa');
+
+        expect($types($this->alice))->toBe(['fido', 'passkey', 'totp']);
+    });
+});
+
 describe('failed logins', function () {
     $wrong = static fn (User $user): array => ['email' => $user->email, 'password' => 'wrong', 'remember_me' => 'false'];
 
@@ -604,6 +647,15 @@ describe('registering a second factor', function () {
 
         expect(secondFactorRequest($aliceJar, 'POST', '/user/totp', ['code' => secondFactorCode($aliceSecret)])['json']['ret'])->toBe(1)
             ->and(secondFactorRequest($bobJar, 'POST', '/user/totp', ['code' => secondFactorCode($bobSecret)])['json']['ret'])->toBe(1);
+    });
+
+    it('takes a code that is no text for a wrong one', function () {
+        [$user, $jar] = [secondFactorUser(), []];
+        secondFactorPassword($jar, $user);
+        secondFactorRequest($jar, 'GET', '/user/totp');
+
+        expect(secondFactorRequest($jar, 'POST', '/user/totp', ['code' => ['1']])['json'])
+            ->toBe(['ret' => 0, 'msg' => '验证码错误']);
     });
 
     it('explains a request that has expired', function (string $path) {

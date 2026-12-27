@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\LLM;
 
 use App\Models\Config;
+use App\Services\LLMFailed;
 use OpenAI as OpenAISDK;
 
 final class OpenAI extends Base
@@ -21,29 +22,19 @@ final class OpenAI extends Base
 
     public function textPromptWithContext(array $context): string
     {
-        $conversation = [
+        return $this->makeRequest([
             [
                 'role' => 'system',
                 'content' => 'You are a helpful assistant.',
             ],
-        ];
-
-        if (count($context) > 0) {
-            foreach ($context as $role => $content) {
-                $conversation[] = [
-                    'role' => $role === 'user' ? 'user' : 'assistant',
-                    'content' => $content,
-                ];
-            }
-        }
-
-        return $this->makeRequest($conversation);
+            ...$context,
+        ]);
     }
 
     private function makeRequest(array $conversation): string
     {
         if (Config::obtain('openai_api_key') === '') {
-            return 'OpenAI API key not set';
+            throw new LLMFailed('没有填写 OpenAI 的 API Key');
         }
 
         $client = OpenAISDK::client(Config::obtain('openai_api_key'));
@@ -54,6 +45,6 @@ final class OpenAI extends Base
             'messages' => $conversation,
         ]);
 
-        return $response->choices[0]->message->content;
+        return $response->choices[0]->message->content ?? '';
     }
 }

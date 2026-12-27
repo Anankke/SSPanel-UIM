@@ -74,6 +74,27 @@
                                 </div>
                             </div>
                             <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">佣金</label>
+                                <div class="col">
+                                    <input type="number" step="0.01" class="form-control"
+                                           value="{$edit_user->commission}" disabled>
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">佣金调整</label>
+                                <div class="col">
+                                    <input id="commission_adjust" type="number" step="0.01" class="form-control"
+                                           placeholder="正数增加，负数扣除">
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
+                                <label class="form-label col-3 col-form-label">佣金调整备注</label>
+                                <div class="col">
+                                    <input id="commission_remark" type="text" class="form-control"
+                                           placeholder="留空则写默认备注">
+                                </div>
+                            </div>
+                            <div class="form-group mb-3 row">
                                 <label class="form-label col-3 col-form-label">邀请人</label>
                                 <div class="col">
                                     <input id="ref_by" type="text" class="form-control" value="{$edit_user->ref_by}">
@@ -236,6 +257,18 @@
                                     </label>
                                 </span>
                             </div>
+                            {if $mfa_enabled}
+                            <div id="mfa" class="form-group mb-3 row align-items-center">
+                                <span class="col">两步验证已开启</span>
+                                <span class="col-auto">
+                                    <button class="btn btn-red" type="button"
+                                            hx-delete="/admin/user/{$edit_user->id}/mfa" hx-target="#mfa" hx-swap="delete"
+                                            hx-confirm="确认关闭此用户的两步验证？关闭后只用密码就能登录。">
+                                        关闭两步验证
+                                    </button>
+                                </span>
+                            </div>
+                            {/if}
                             <div class="form-group mb-3 row">
                                 <span class="col">账户异常状态（Shadow Banned）</span>
                                 <span class="col-auto form-check-single form-switch">
@@ -248,7 +281,7 @@
                                 <span class="col-auto">
                                     <label class="form-check form-check-single form-switch">
                                         <input id="is_banned" class="form-check-input" type="checkbox"
-                                               {if $edit_user->is_banned}checked=""{/if}>
+                                               {if $edit_user->isBanned()}checked=""{/if}>
                                     </label>
                                 </span>
                             </div>
@@ -274,31 +307,6 @@
 </div>
 
 <script>
-    // 只提交改过的：没改的值在页面打开以后可能已经被付款、流量上报或封禁改掉
-    function changedFields(names) {
-        const data = { };
-
-        names.forEach(function (name) {
-            const field = document.getElementById(name);
-
-            if (field.type === 'checkbox') {
-                if (field.checked !== field.defaultChecked) {
-                    data[name] = field.checked;
-                }
-            } else if (field.tagName === 'SELECT') {
-                const opened = Array.from(field.options).findIndex(option => option.defaultSelected);
-
-                if (field.selectedIndex !== Math.max(opened, 0)) {
-                    data[name] = field.value;
-                }
-            } else if (field.value !== field.defaultValue) {
-                data[name] = field.value;
-            }
-        });
-
-        return data;
-    }
-
     $("#save_changes").click(function () {
         $.ajax({
             url: '/admin/user/{$edit_user->id}',

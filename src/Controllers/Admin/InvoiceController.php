@@ -6,16 +6,17 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\Invoice;
-use App\Models\Order;
 use App\Models\Paylist;
+use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Refused;
+use App\Utils\DataTable;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
-use function in_array;
+use function array_keys;
 use function json_decode;
-use function time;
 
 final class InvoiceController extends BaseController
 {
@@ -80,33 +81,14 @@ final class InvoiceController extends BaseController
 
     public function markPaid(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $invoice_id = $args['id'];
-        $invoice = (new Invoice())->find($invoice_id);
-
-        if (in_array($invoice->status, ['paid_gateway', 'paid_balance', 'paid_admin'])) {
+        try {
+            Purchase::markPaid((int) $args['id']);
+        } catch (Refused $e) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '不能标记已经支付的账单',
+                'msg' => $e->getMessage(),
             ]);
         }
-
-        $order = (new Order())->find($invoice->order_id);
-
-        if ($order->status === 'cancelled') {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '关联订单已被取消，标记失败',
-            ]);
-        }
-
-        $order->update_time = time();
-        $order->status = 'pending_activation';
-        $order->save();
-
-        $invoice->update_time = time();
-        $invoice->pay_time = time();
-        $invoice->status = 'paid_admin';
-        $invoice->save();
 
         return $response->withJson([
             'ret' => 1,
@@ -116,7 +98,24 @@ final class InvoiceController extends BaseController
 
     public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $invoices = (new Invoice())->orderBy('id', 'desc')->get();
+        $length = $request->getParam('length');
+        $page = $request->getParam('start') / $length + 1;
+        $draw = $request->getParam('draw');
+
+        $query = Invoice::query();
+
+        DataTable::applySearch($query, $request, ['id', 'user_id', 'order_id'], [], ['status' => Invoice::STATUSES]);
+
+        DataTable::applyOrder(
+            $query,
+            $request,
+            array_keys(self::$details['field']),
+            ['id', 'user_id', 'order_id', 'price', 'status', 'create_time', 'update_time', 'pay_time'],
+            'id'
+        );
+
+        $total = (new Invoice())->count();
+        $invoices = $query->paginate($length, '*', '', $page);
 
         foreach ($invoices as $invoice) {
             $invoice->op = '<a class="btn btn-primary" href="/admin/invoice/' . $invoice->id . '/view">查看</a>';
@@ -127,6 +126,9 @@ final class InvoiceController extends BaseController
         }
 
         return $response->withJson([
+            'draw' => $draw,
+            'recordsTotal' => $total,
+            'recordsFiltered' => $invoices->total(),
             'invoices' => $invoices,
         ]);
     }

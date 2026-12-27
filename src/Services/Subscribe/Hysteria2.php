@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
-use App\Services\Subscribe;
+use App\Services\Node\NodeSpec;
 use function http_build_query;
-use function json_decode;
 use function rawurlencode;
 use const PHP_EOL;
 use const PHP_QUERY_RFC3986;
@@ -17,7 +16,7 @@ final class Hysteria2 extends Base
     {
         $links = '';
 
-        foreach (Subscribe::getUserNodes($user) as $node) {
+        foreach ($this->nodes($user) as $node) {
             if ((int) $node->sort !== 15) {
                 continue;
             }
@@ -33,8 +32,9 @@ final class Hysteria2 extends Base
 
     public static function config($node): ?array
     {
-        $custom = json_decode($node->custom_config, true);
-        if (! is_array($custom) || ! is_array($custom['hysteria2'] ?? null)) {
+        $spec = NodeSpec::of($node);
+        $custom = $spec->config;
+        if (! is_array($custom['hysteria2'] ?? null)) {
             return null;
         }
 
@@ -72,7 +72,7 @@ final class Hysteria2 extends Base
 
         return [
             'server' => $node->server,
-            'port' => (int) ($custom['offset_port_user'] ?? ($custom['offset_port_node'] ?? 443)),
+            'port' => (int) $spec->clientPort(),
             'sni' => (string) ($custom['host'] ?? $node->server),
             'insecure' => filter_var($custom['allow_insecure'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'obfs' => $obfs,
@@ -85,6 +85,27 @@ final class Hysteria2 extends Base
             'ports' => $hopEnabled ? (string) $hopPorts : '',
             'hop_interval' => $hopEnabled ? self::intervalSeconds($hopSource['interval'] ?? null) : null,
         ];
+    }
+
+    /**
+     * 节点固定用的收发速率，Mbps，0 为由拥塞控制决定。写了 bbr 或 reno 时带宽只给客户端看；
+     * 只有下行时节点没有可用的发送速率，也算 0。写了 nodeBandwidth 就用它，客户端看不到
+     *
+     * @return array{up: int, down: int}
+     */
+    public static function nodeBandwidth(object $node): array
+    {
+        $hysteria = NodeSpec::of($node)->config['hysteria2'] ?? [];
+
+        if (isset($hysteria['nodeBandwidth'])) {
+            return ['up' => (int) $hysteria['nodeBandwidth']['up'], 'down' => (int) $hysteria['nodeBandwidth']['down']];
+        }
+
+        $congestion = $hysteria['finalmask']['quicParams']['congestion'] ?? '';
+        $config = in_array($congestion, ['bbr', 'reno'], true) ? null : self::config($node);
+        $up = (int) ($config['up_mbps'] ?? 0);
+
+        return ['up' => $up, 'down' => $up === 0 ? 0 : (int) ($config['down_mbps'] ?? 0)];
     }
 
     /** Select one whole deployment object by priority, without merging lower-level ones. */
@@ -118,12 +139,12 @@ final class Hysteria2 extends Base
             . '/?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) . '#' . rawurlencode($node->name);
     }
 
-    private static function formatHost(string $host): string
+    public static function formatHost(string $host): string
     {
         return str_contains($host, ':') && $host[0] !== '[' ? '[' . $host . ']' : $host;
     }
 
-    private static function bandwidthMbps(mixed $bandwidth): ?float
+    public static function bandwidthMbps(mixed $bandwidth): ?float
     {
         if ($bandwidth === null || $bandwidth === '') {
             return null;

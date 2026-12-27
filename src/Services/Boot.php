@@ -7,6 +7,7 @@ namespace App\Services;
 use Exception;
 use Sentry\Event;
 use function date_default_timezone_set;
+use function http_response_code;
 use function microtime;
 use function preg_replace;
 use function Sentry\init;
@@ -25,6 +26,7 @@ final class Boot
         try {
             DB::init();
         } catch (Exception $e) {
+            http_response_code(503);
             echo 'Database Error';
 
             if ($_ENV['debug']) {

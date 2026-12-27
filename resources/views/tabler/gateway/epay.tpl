@@ -10,7 +10,6 @@
                 hx-vals='js:{
                     invoice_id: {$invoice->id},
                     type: "alipay",
-                    redir: window.location.href
                 }'>
             <img src="/images/alipay.svg" height="50px"/>
         </button>
@@ -21,7 +20,6 @@
                 hx-vals='js:{
                     invoice_id: {$invoice->id},
                     type: "wxpay",
-                    redir: window.location.href
                 }'>
             <img src="/images/wechat.svg" height="50px"/>
         </button>
@@ -32,7 +30,6 @@
                 hx-vals='js:{
                     invoice_id: {$invoice->id},
                     type: "qqpay",
-                    redir: window.location.href
                 }'>
             <img src="/images/qq.svg" height="50px"/>
         </button>
@@ -43,7 +40,6 @@
                 hx-vals='js:{
                     invoice_id: {$invoice->id},
                     type: "usdt",
-                    redir: window.location.href
                 }'>
             <img src="/images/tether.svg" height="50px"/>
         </button>

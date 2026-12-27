@@ -13,8 +13,8 @@ use Alipay\OpenAPISDK\Util\AlipayLogger;
 use Alipay\OpenAPISDK\Util\Model\AlipayConfig;
 use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Paylist;
 use App\Services\Auth;
+use App\Services\Purchase\Purchase;
 use App\Services\View;
 use Exception;
 use GuzzleHttp\Client;
@@ -84,15 +84,13 @@ final class AlipayF2F extends Base
             ]);
         }
 
-        $user = Auth::getUser();
-        $pl = new Paylist();
-        $pl->userid = $user->id;
-        $pl->total = $price;
-        $pl->invoice_id = $invoice_id;
-        $pl->tradeno = self::generateGuid();
-
-        $pl->gateway = self::_readableName();
-        $pl->save();
+        $pl = Purchase::startPayment(
+            $invoice,
+            Auth::getUser()->id,
+            self::_readableName(),
+            (string) $price,
+            'CNY'
+        );
 
         $f2f_pay_notify_url = Config::obtain('f2f_pay_notify_url');
 
@@ -131,7 +129,7 @@ final class AlipayF2F extends Base
         $aliResponse = $api->query($aliRequest);
 
         if ($aliResponse->getTradeStatus() === 'TRADE_SUCCESS') {
-            $this->postPayment($aliResponse->getOutTradeNo());
+            $this->postPayment($aliResponse->getOutTradeNo(), $aliResponse->getTotalAmount());
             // https://opendocs.alipay.com/open/194/103296#%E5%BC%82%E6%AD%A5%E9%80%9A%E7%9F%A5%E7%89%B9%E6%80%A7
             return $response->write('success');
         }

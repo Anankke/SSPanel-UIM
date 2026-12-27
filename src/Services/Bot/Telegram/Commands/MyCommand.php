@@ -58,7 +58,7 @@ final class MyCommand extends Command
             // 回送信息
             $response = $this->replyWithMessage(
                 [
-                    'text' => I18n::trans('bot.user_not_bind', $_ENV['locale']),
+                    'text' => I18n::trans('bot.user_not_bind', Config::obtain('locale')),
                     'reply_to_message_id' => $message_id,
                     'parse_mode' => 'Markdown',
                 ]

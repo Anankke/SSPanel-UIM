@@ -40,10 +40,11 @@
     {include file='datatable.tpl'}
 
     <script>
+        tableConfig.serverSide = true;
         tableConfig.ajax = {
-            url: '/admin/payback/ajax',
+            url: '/admin/payback/ajax{if $ref_by > 0}?ref_by={$ref_by}{/if}',
             type: 'POST',
-            dataSrc: 'paybacks'
+            dataSrc: 'paybacks.data'
         };
         tableConfig.order = [
             [0, 'desc']

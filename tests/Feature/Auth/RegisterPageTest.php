@@ -32,3 +32,22 @@ it('shows the register page within a second for an invite code of 4 KB', functio
     expect($response->getStatusCode())->toBe(200)
         ->and($spent)->toBeLessThan(1.0);
 });
+
+it('says why a registration does not go through', function () {
+    siteSetting('reg_mode', 'open');
+    $register = fn (string $email, string $name = 'name'): string => json_decode((string) $this->post('/auth/register', [
+        'tos' => 'true',
+        'name' => $name,
+        'email' => $email,
+        'password' => 'correct horse battery',
+        'confirm_password' => 'correct horse battery',
+    ])->getBody(), true)['msg'];
+
+    expect($register(strtoupper(paymentUser('0')->email)))->toBe('这个邮箱已经注册过，请登录或找回密码')
+        ->and($register('not an address'))->toBe('无效的邮箱')
+        ->and($register('nobody@example.com', ' '))->toBe('请填写昵称');
+});
+
+it('shows the register page for a list of invite codes', function () {
+    expect($this->get('/auth/register?code[]=a')->getStatusCode())->toBe(200);
+});

@@ -40,6 +40,11 @@ return [
         NunoMaduro\PhpInsights\Domain\Insights\MethodCyclomaticComplexityIsHigh::class => [
             'maxMethodComplexity' => 15,
         ],
+        NunoMaduro\PhpInsights\Domain\Insights\ForbiddenNormalClasses::class => [
+            'exclude' => [
+                'src/Services/Extension.php',
+            ],
+        ],
     ],
 
     'exclude' => [

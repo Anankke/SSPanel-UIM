@@ -19,20 +19,31 @@ use Illuminate\Database\Query\Builder;
  */
 final class Ticket extends Model
 {
+    public const array TYPES = [
+        'howto' => '使用',
+        'billing' => '财务',
+        'account' => '账户',
+        'other' => '其他',
+    ];
+
+    public const array STATUSES = [
+        'closed' => '已结单',
+        'open_wait_user' => '等待用户回复',
+        'open_wait_admin' => '进行中',
+    ];
+
     protected $connection = 'default';
     protected $table = 'ticket';
+    protected $attributes = [
+        'content' => '{}',
+    ];
 
     /**
      * 工单类型
      */
     public function type(): string
     {
-        return match ($this->type) {
-            'howto' => '使用',
-            'billing' => '财务',
-            'account' => '账户',
-            default => '其他',
-        };
+        return self::TYPES[$this->type] ?? '其他';
     }
 
     /**
@@ -40,11 +51,6 @@ final class Ticket extends Model
      */
     public function status(): string
     {
-        return match ($this->status) {
-            'closed' => '已结单',
-            'open_wait_user' => '等待用户回复',
-            'open_wait_admin' => '进行中',
-            default => '未知',
-        };
+        return self::STATUSES[$this->status] ?? '未知';
     }
 }

@@ -43,6 +43,28 @@
                     <div class="card">
                         <div class="card-body">
                             <div class="h1 my-2 mb-3">#{$ticket->id} {$ticket->title}</div>
+                            {if $ticket_user !== null}
+                            <div class="datagrid">
+                                <div class="datagrid-item">
+                                    <div class="datagrid-title">提交用户</div>
+                                    <div class="datagrid-content">
+                                        <a href="/admin/user/{$ticket_user->id}/edit">#{$ticket_user->id} {$ticket_user->email}</a>
+                                    </div>
+                                </div>
+                                <div class="datagrid-item">
+                                    <div class="datagrid-title">等级</div>
+                                    <div class="datagrid-content">{$ticket_user->class}（{$ticket_user->class_expire} 到期）</div>
+                                </div>
+                                <div class="datagrid-item">
+                                    <div class="datagrid-title">已用流量 / 总流量</div>
+                                    <div class="datagrid-content">{$ticket_user->usedTraffic()} / {$ticket_user->enableTraffic()}</div>
+                                </div>
+                                <div class="datagrid-item">
+                                    <div class="datagrid-title">累计付款</div>
+                                    <div class="datagrid-content">{$paid} 元</div>
+                                </div>
+                            </div>
+                            {/if}
                         </div>
                     </div>
                 </div>
@@ -111,8 +133,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title">关闭工单</h5>
-                    <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"
-                            hx-post="/admin/ticket/{$ticket->id}/close" hx-swap="none"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
@@ -123,7 +144,8 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
-                    <button id="confirm_close" type="button" class="btn btn-primary" data-bs-dismiss="modal">确认
+                    <button id="confirm_close" type="button" class="btn btn-primary" data-bs-dismiss="modal"
+                            hx-post="/admin/ticket/{$ticket->id}/close" hx-swap="none">确认
                     </button>
                 </div>
             </div>

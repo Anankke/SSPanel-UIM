@@ -13,6 +13,7 @@ use App\Services\Notification;
 use App\Utils\Tools;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
+use Illuminate\Support\Collection;
 use League\HTMLToMarkdown\HtmlConverter;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -25,6 +26,8 @@ use const PHP_EOL;
 
 final class AnnController extends BaseController
 {
+    private const array SORT = ['sort' => ['排序', 0, 255]];
+
     private static array $details =
         [
             'field' => [
@@ -78,8 +81,19 @@ final class AnnController extends BaseController
         $status = (int) $request->getParam('status');
         $sort = (int) $request->getParam('sort');
         $email_notify_class = (int) $request->getParam('email_notify_class');
-        $email_notify = $request->getParam('email_notify') === 'true' ? 1 : 0;
+        $email_notify = $status !== 0 && $request->getParam('email_notify') === 'true' ? 1 : 0;
         $content = $request->getParam('content');
+        $problem = Tools::numberProblem([
+            'sort' => $request->getParam('sort') ?: 0,
+            'email_notify_class' => $request->getParam('email_notify_class') ?: 0,
+        ], self::SORT + ['email_notify_class' => ['邮件通知的用户等级', -32768, 32767]]);
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
 
         if ($content === '') {
             return $response->withJson([
@@ -90,7 +104,7 @@ final class AnnController extends BaseController
 
         $ann = new Ann();
         $ann->status = in_array($status, [0, 1, 2]) ? $status : 1;
-        $ann->sort = $sort > 999 || $sort < 0 ? 0 : $sort;
+        $ann->sort = $sort;
         $ann->date = Tools::toDateTime(time());
         $ann->content = $content;
 
@@ -102,22 +116,12 @@ final class AnnController extends BaseController
         }
 
         if ($email_notify) {
-            $users = (new User())->where('class', '>=', $email_notify_class)
-                ->where('is_banned', '=', 0)
-                ->get();
-            $subject = $_ENV['appName'] . ' - 新公告发布';
-
-            foreach ($users as $user) {
-                (new EmailQueue())->add(
-                    $user->email,
-                    $subject,
-                    'warn.tpl',
-                    [
-                        'user' => $user,
-                        'text' => $content,
-                    ]
-                );
-            }
+            $subject = Config::obtain('appName') . ' - 新公告发布';
+            User::query()->where('class', '>=', $email_notify_class)
+                ->where('account_standing', 'active')
+                ->chunkById(400, static function (Collection $users) use ($subject, $content): void {
+                    EmailQueue::addForAll($users, $subject, 'warn.tpl', ['text' => $content]);
+                });
         }
 
         if (Config::obtain('im_bot_group_notify_ann_create')) {
@@ -169,6 +173,14 @@ final class AnnController extends BaseController
         $status = (int) $request->getParam('status');
         $sort = (int) $request->getParam('sort');
         $content = $request->getParam('content');
+        $problem = Tools::numberProblem(['sort' => $request->getParam('sort') ?: 0], self::SORT);
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
 
         if ($content === '') {
             return $response->withJson([
@@ -187,7 +199,7 @@ final class AnnController extends BaseController
         }
 
         $ann->status = in_array($status, [0, 1, 2]) ? $status : 1;
-        $ann->sort = $sort > 999 || $sort < 0 ? 0 : $sort;
+        $ann->sort = $sort;
         $ann->content = $content;
         $ann->date = Tools::toDateTime(time());
 
@@ -223,7 +235,7 @@ final class AnnController extends BaseController
      */
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        if ((new Ann())->find($args['id'])->delete()) {
+        if ((new Ann())->findOrFail($args['id'])->delete()) {
             return $response->withJson([
                 'ret' => 1,
                 'msg' => '删除成功',

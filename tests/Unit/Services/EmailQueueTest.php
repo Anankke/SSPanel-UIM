@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\DB;
+use Tests\Fixtures\LabDatabase;
 use Tests\Fixtures\MailLab;
 
 const EMAIL_QUEUE_LAB = 'sspanel_test_mail_lab';
@@ -19,6 +20,15 @@ function emailQueueTo(string ...$addresses): array
 function emailQueueNumbered(string $name, int $count): array
 {
     return emailQueueTo(...array_map(static fn (int $i): string => $name . $i, range(1, $count)));
+}
+
+function emailQueueLabRows(): array
+{
+    $connection = LabDatabase::connect(EMAIL_QUEUE_LAB);
+    $rows = $connection->table('email_queue')->orderBy('id')->get()->all();
+    $connection->disconnect();
+
+    return $rows;
 }
 
 /**
@@ -142,16 +152,16 @@ it('leaves a mail alone until it is due and sends the ones behind it', function 
     $port = $this->lab->serve(['type' => 'smtp']);
     $first = ['database' => EMAIL_QUEUE_LAB, 'queue' => emailQueueTo('bad1')];
     $second = ['database' => EMAIL_QUEUE_LAB, 'queue' => emailQueueTo('one')];
-    DB::init();
-    DB::statement('DROP DATABASE IF EXISTS ' . EMAIL_QUEUE_LAB);
+    LabDatabase::drop(EMAIL_QUEUE_LAB);
+    LabDatabase::create(EMAIL_QUEUE_LAB);
 
     try {
         $this->lab->run([MailLab::job('smtp', $port, $first)]);
-        $before = DB::select('SELECT * FROM ' . EMAIL_QUEUE_LAB . '.email_queue');
+        $before = emailQueueLabRows();
         $outcome = $this->lab->run([MailLab::job('smtp', $port, $second)])[0];
-        $after = DB::select('SELECT * FROM ' . EMAIL_QUEUE_LAB . '.email_queue');
+        $after = emailQueueLabRows();
     } finally {
-        DB::statement('DROP DATABASE IF EXISTS ' . EMAIL_QUEUE_LAB);
+        LabDatabase::drop(EMAIL_QUEUE_LAB);
     }
 
     expect($outcome['output'])->toContain('发送邮件至 one@example.com')->not->toContain('bad1@example.com')
@@ -222,35 +232,33 @@ it('drops and logs malformed addresses', function () {
 
 describe('several processes on one queue', function () {
     beforeEach(function () {
-        DB::init();
-        DB::statement('DROP DATABASE IF EXISTS ' . EMAIL_QUEUE_LAB);
+        LabDatabase::drop(EMAIL_QUEUE_LAB);
+        LabDatabase::create(EMAIL_QUEUE_LAB);
     });
 
     afterEach(function () {
-        DB::statement('DROP DATABASE IF EXISTS ' . EMAIL_QUEUE_LAB);
+        LabDatabase::drop(EMAIL_QUEUE_LAB);
     });
 
-    it('does not lose the mail when the process dies between sending and committing', function () {
+    it('does not lose the mail when the process dies between sending and deleting', function () {
         // The server has taken the mail and does not answer the QUIT after it, so the process is still in Mail::send().
         $first = $this->lab->serve(['type' => 'smtp', 'replies' => ['QUIT' => null]]);
         $job = MailLab::job('smtp', $first, ['database' => EMAIL_QUEUE_LAB, 'queue' => emailQueueTo('one', 'two')]);
         $this->lab->killAt($job, $first, 'delivered one@example.com');
-        $deadline = microtime(true) + 20;
-
-        do {
-            usleep(50000);
-            DB::beginTransaction();
-            $unlocked = DB::select('SELECT id FROM ' . EMAIL_QUEUE_LAB . '.email_queue FOR UPDATE SKIP LOCKED');
-            DB::rollBack();
-        } while (count($unlocked) < 2 && microtime(true) < $deadline);
 
         $second = $this->lab->serve(['type' => 'smtp']);
-        $job = MailLab::job('smtp', $second, ['database' => EMAIL_QUEUE_LAB, 'queue' => []]);
+        $job = MailLab::job('smtp', $second, [
+            'database' => EMAIL_QUEUE_LAB,
+            'queue' => [],
+            'rounds' => 2,
+            'gap' => 300,
+        ]);
         $outcome = $this->lab->run([$job])[0];
         $delivered = array_values(preg_grep('/^delivered/', $this->lab->events($second)));
 
         expect(preg_grep('/^delivered/', $this->lab->events($first)))->toHaveCount(1)
-            ->and($delivered)->toBe(['delivered one@example.com', 'delivered two@example.com'])
+            ->and($delivered)->toBe(['delivered two@example.com', 'delivered one@example.com'])
+            ->and($outcome['tried_in'])->toBe([0, 1])
             ->and($outcome['queue'])->toBe([]);
     });
 
@@ -272,11 +280,11 @@ describe('several processes on one queue', function () {
             $ports
         );
 
-        expect(DB::select('SELECT id FROM ' . EMAIL_QUEUE_LAB . '.email_queue'))->toBe([])
+        expect(emailQueueLabRows())->toBe([])
             ->and($delivered[0])->not->toBeEmpty()
             ->and($delivered[1])->not->toBeEmpty()
             ->and(array_merge(...$delivered))->toEqualCanonicalizing(
                 array_map(static fn (string $to): string => 'delivered ' . $to, array_keys($queue))
             );
-    });
+    })->skip(fn (): bool => DB::getConfig()['driver'] === 'sqlsrv', 'needs two processes with settings of their own');
 });

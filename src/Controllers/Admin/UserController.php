@@ -4,28 +4,50 @@ declare(strict_types=1);
 
 namespace App\Controllers\Admin;
 
-use App\Controllers\AuthController;
 use App\Controllers\BaseController;
-use App\Models\Config;
+use App\Models\MFADevice;
 use App\Models\User;
+use App\Services\Account\SignUp;
+use App\Services\AccountStanding;
+use App\Services\AccountStandingRefused;
+use App\Services\DB;
+use App\Services\Entitlement;
 use App\Services\I18n;
+use App\Services\Password;
+use App\Services\Purse;
 use App\Services\Wallet;
-use App\Utils\Hash;
+use App\Utils\DataTable;
 use App\Utils\Tools;
+use DateTimeImmutable;
 use Exception;
 use LogicException;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function array_keys;
 use function bccomp;
 use function bcround;
 use function is_finite;
 use function is_numeric;
 use function ltrim;
 use function sprintf;
+use function str_replace;
+use function strtolower;
+use function trim;
 
 final class UserController extends BaseController
 {
+    private const array NUMBERS = [
+        'ref_by' => ['邀请人', 0, 4294967295],
+        'port' => ['SS 端口', 0, 4294967295],
+        'node_group' => ['节点群组', 0, 65535],
+        'class' => ['账户等级', -32768, 32767],
+        'auto_reset_day' => ['免费用户流量重置日', 0, 65535],
+        'auto_reset_bandwidth' => ['重置的免费流量', 0, 9999999999.99],
+        'node_speedlimit' => ['速度限制', 0, 4294967295],
+        'node_iplimit' => ['同时连接 IP 限制', 0, 65535],
+    ];
+
     private static array $details = [
         'field' => [
             'op' => '操作',
@@ -77,6 +99,8 @@ final class UserController extends BaseController
         'pass',
         'money_adjust',
         'money_remark',
+        'commission_adjust',
+        'commission_remark',
         'ref_by',
         'port',
         'method',
@@ -93,25 +117,31 @@ final class UserController extends BaseController
         'remark',
     ];
 
+    private static array $list_columns = [
+        'id',
+        'user_name',
+        'email',
+        'money',
+        'ref_by',
+        'transfer_enable',
+        'u',
+        'd',
+        'class',
+        'is_admin',
+        'account_standing',
+        'is_inactive',
+        'reg_date',
+        'class_expire',
+    ];
+
     private static array $columns = [
         'email',
         'user_name',
         'ref_by',
         'port',
         'method',
-        'transfer_enable',
-        'node_group',
-        'class',
-        'class_expire',
-        'auto_reset_day',
-        'auto_reset_bandwidth',
-        'node_speedlimit',
-        'node_iplimit',
         'locale',
         'is_admin',
-        'is_shadow_banned',
-        'is_banned',
-        'banned_reason',
         'remark',
     ];
 
@@ -132,7 +162,7 @@ final class UserController extends BaseController
      */
     public function create(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $email = $request->getParam('email');
+        $email = strtolower(trim($request->getParam('email')));
         $ref_by = $request->getParam('ref_by');
         $password = $request->getParam('password');
         $balance = $request->getParam('balance');
@@ -153,27 +183,25 @@ final class UserController extends BaseController
             ]);
         }
 
+        $problem = Tools::numberProblem(['ref_by' => $ref_by ?: 0, 'balance' => $balance ?: 0], [
+            'ref_by' => self::NUMBERS['ref_by'],
+            'balance' => ['账户余额', -1, 9999999999.99],
+        ]);
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
+
         if ($password === '') {
             $password = Tools::genRandomChar(16);
         }
 
-        (new AuthController())->registerHelper(
-            $response,
-            'user',
-            $email,
-            $password,
-            '',
-            0,
-            '',
-            $balance,
-            1
-        );
-        $user = (new User())->where('email', $email)->first();
-
-        if ($ref_by !== '') {
-            $user->ref_by = (int) $ref_by;
-            $user->save();
-        }
+        $user = SignUp::make('user', $email, $password, (int) $ref_by);
+        $user->money = $balance > 0 ? $balance : 0;
+        $user->save();
 
         return $response->withJson([
             'ret' => 1,
@@ -200,6 +228,7 @@ final class UserController extends BaseController
             $this->view()
                 ->assign('update_field', self::$update_field)
                 ->assign('edit_user', $user)
+                ->assign('mfa_enabled', $user->checkMfaStatus()['require'])
                 ->assign('ss_methods', Tools::getSsMethod())
                 ->assign('locales', I18n::getLocaleList())
                 ->fetch('admin/user/edit.tpl')
@@ -209,49 +238,78 @@ final class UserController extends BaseController
     public function update(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $id = (int) $args['id'];
-        $user = (new User())->find($id);
+        $user = (new User())->findOrFail($id);
+        $form = (array) $request->getParsedBody();
+        $problem = Tools::numberProblem($form, self::NUMBERS);
 
-        $money_adjust = $request->getParam('money_adjust');
-        $money_delta = '0.00';
-
-        if ($money_adjust !== null && $money_adjust !== '') {
-            if (! is_numeric($money_adjust) || ! is_finite((float) $money_adjust)) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '余额调整额格式错误',
-                ]);
-            }
-
-            $money_delta = bcround(sprintf('%.10F', (float) $money_adjust), 2);
+        if (isset($form['class_expire'])) {
+            $form['class_expire'] = self::readTime(self::input($request, 'class_expire'));
+            $problem ??= $form['class_expire'] === null ? '等级过期时间要写成 2026-12-31 23:59:59 这样' : null;
         }
 
-        if (bccomp($money_delta, '0', 2) !== 0) {
-            $money_remark = (string) $request->getParam('money_remark');
+        if (isset($form['transfer_enable']) && Tools::autoBytesR(self::input($request, 'transfer_enable')) < 0) {
+            $problem ??= '流量限制要写成数字加单位，比如 100GB';
+        }
 
-            try {
-                if (bccomp($money_delta, '0', 2) > 0) {
-                    Wallet::credit($id, $money_delta, $money_remark !== '' ? $money_remark : '管理员添加余额');
-                } else {
-                    Wallet::debit(
-                        $id,
-                        ltrim($money_delta, '-'),
-                        $money_remark !== '' ? $money_remark : '管理员扣除余额'
-                    );
-                }
-            } catch (LogicException) {
+        if (isset($form['email']) &&
+            User::query()->where('email', strtolower(trim(self::input($request, 'email'))))->where('id', '!=', $id)->exists()
+        ) {
+            $problem ??= '邮箱已存在';
+        }
+
+        if ($problem !== null) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $problem,
+            ]);
+        }
+
+        $deltas = [];
+
+        foreach (Purse::cases() as $purse) {
+            $adjust = $request->getParam($purse->value . '_adjust') ?? '';
+
+            if ($adjust === '') {
+                continue;
+            }
+
+            if (! is_numeric($adjust) || ! is_finite((float) $adjust)) {
                 return $response->withJson([
                     'ret' => 0,
-                    'msg' => '余额不足，无法扣除',
+                    'msg' => Purse::LABELS[$purse->value] . '调整额格式错误',
                 ]);
             }
+
+            $deltas[$purse->value] = bcround(sprintf('%.10F', (float) $adjust), 2);
+        }
+
+        try {
+            self::changeStanding($id, $request);
+        } catch (AccountStandingRefused $e) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $e->getMessage(),
+            ]);
+        }
+
+        $label = '';
+
+        try {
+            DB::connection()->transaction(static function () use ($id, $request, $deltas, &$label): void {
+                foreach ($deltas as $purse => $delta) {
+                    $label = Purse::LABELS[$purse];
+                    self::adjust($id, Purse::from($purse), $delta, (string) $request->getParam($purse . '_remark'));
+                }
+            });
+        } catch (LogicException) {
+            return $response->withJson([
+                'ret' => 0,
+                'msg' => $label . '不足，无法扣除',
+            ]);
         }
 
         if ($request->getParam('pass') !== '' && $request->getParam('pass') !== null) {
-            $user->pass = Hash::passwordHash($request->getParam('pass'));
-
-            if (Config::obtain('enable_forced_replacement')) {
-                $user->removeLink();
-            }
+            Password::change($user, $request->getParam('pass'));
         }
 
         // 页面只提交改过的字段，没提交的不写，打开页面以后付款、上报流量、封禁改过的值才不会被盖掉
@@ -263,11 +321,13 @@ final class UserController extends BaseController
             }
 
             $user->$column = match ($column) {
-                'transfer_enable' => Tools::autoBytesR($value),
-                'is_admin', 'is_shadow_banned', 'is_banned' => $value === 'true' ? 1 : 0,
+                'email' => strtolower(trim($value)),
+                'is_admin' => $value === 'true' ? 1 : 0,
                 default => $value,
             };
         }
+
+        Entitlement::set($user, $form);
 
         if (! $user->save()) {
             return $response->withJson([
@@ -282,10 +342,21 @@ final class UserController extends BaseController
         ]);
     }
 
+    public function disableMfa(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        $user = (new User())->findOrFail((int) $args['id']);
+        (new MFADevice())->where('userid', $user->id)->whereIn('type', ['totp', 'fido'])->delete();
+
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => '已关闭两步验证',
+        ]);
+    }
+
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $id = $args['id'];
-        $user = (new User())->find((int) $id);
+        $user = (new User())->findOrFail((int) $id);
 
         if (! $user->kill()) {
             return $response->withJson([
@@ -302,7 +373,40 @@ final class UserController extends BaseController
 
     public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $users = (new User())->orderBy('id', 'desc')->get();
+        $length = $request->getParam('length');
+        $page = $request->getParam('start') / $length + 1;
+        $draw = $request->getParam('draw');
+
+        $query = User::query();
+
+        DataTable::applySearch($query, $request, ['id', 'ref_by'], ['user_name', 'email', 'im_value'], [
+            'is_admin' => ['否', '是'],
+            'account_standing' => ['active' => '否', 'banned_manual' => '是', 'banned_detect' => '是'],
+            'is_inactive' => ['否', '是'],
+        ]);
+
+        DataTable::applyOrder(
+            $query,
+            $request,
+            str_replace('is_banned', 'account_standing', array_keys(self::$details['field'])),
+            [
+                'id',
+                'user_name',
+                'email',
+                'money',
+                'ref_by',
+                'class',
+                'is_admin',
+                'account_standing',
+                'is_inactive',
+                'reg_date',
+                'class_expire',
+            ],
+            'id'
+        );
+
+        $total = (new User())->count();
+        $users = $query->paginate($length, self::$list_columns, '', $page);
 
         foreach ($users as $user) {
             $user->op = '<button class="btn btn-red" id="delete-user-' . $user->id . '" 
@@ -311,12 +415,70 @@ final class UserController extends BaseController
             $user->transfer_enable = $user->enableTraffic();
             $user->transfer_used = $user->usedTraffic();
             $user->is_admin = $user->is_admin === 1 ? '是' : '否';
-            $user->is_banned = $user->is_banned === 1 ? '是' : '否';
+            $user->is_banned = $user->isBanned() ? '是' : '否';
             $user->is_inactive = $user->is_inactive === 1 ? '是' : '否';
         }
 
         return $response->withJson([
+            'draw' => $draw,
+            'recordsTotal' => $total,
+            'recordsFiltered' => $users->total(),
             'users' => $users,
         ]);
+    }
+
+    /**
+     * The time of day may be left out. Returns null for what is not a date.
+     */
+    private static function readTime(string $text): ?string
+    {
+        foreach (['!Y-m-d H:i:s', '!Y-m-d H:i', '!Y-m-d'] as $format) {
+            $time = DateTimeImmutable::createFromFormat($format, str_replace('/', '-', trim($text)));
+
+            // A year of two digits is read as one of the first century.
+            if ($time !== false && DateTimeImmutable::getLastErrors() === false && $time->format('Y') >= 1000) {
+                return $time->format('Y-m-d H:i:s');
+            }
+        }
+
+        return null;
+    }
+
+    private static function adjust(int $id, Purse $purse, string $delta, string $remark): void
+    {
+        $label = Purse::LABELS[$purse->value];
+        $sign = bccomp($delta, '0', 2);
+
+        if ($sign > 0) {
+            Wallet::credit($id, $delta, $remark !== '' ? $remark : '管理员添加' . $label, $purse);
+        } elseif ($sign < 0) {
+            Wallet::debit($id, ltrim($delta, '-'), $remark !== '' ? $remark : '管理员扣除' . $label, $purse);
+        }
+    }
+
+    /**
+     * @throws AccountStandingRefused
+     */
+    private static function changeStanding(int $id, ServerRequest $request): void
+    {
+        $banned = $request->getParam('is_banned');
+        $reason = $request->getParam('banned_reason');
+        $shadow_banned = $request->getParam('is_shadow_banned');
+
+        if ($banned === 'true') {
+            AccountStanding::ban($id, $reason);
+        } else {
+            if ($reason !== null) {
+                AccountStanding::setReason($id, $reason);
+            }
+
+            if ($banned !== null) {
+                AccountStanding::unban($id);
+            }
+        }
+
+        if ($shadow_banned !== null) {
+            AccountStanding::setShadowBan($id, $shadow_banned === 'true');
+        }
     }
 }

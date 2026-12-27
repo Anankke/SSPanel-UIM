@@ -7,7 +7,9 @@ namespace App\Models;
 use Illuminate\Database\Query\Builder;
 use function json_decode;
 use function property_exists;
+use function strtolower;
 use function time;
+use function trim;
 
 /**
  * @property int    $id          优惠码ID
@@ -24,6 +26,18 @@ final class UserCoupon extends Model
 {
     protected $connection = 'default';
     protected $table = 'user_coupon';
+    protected $attributes = [
+        'content' => '{}',
+        'limit' => '{}',
+    ];
+
+    /**
+     * 优惠码的规范写法，存和查都先换成它
+     */
+    public static function canonical(?string $code): string
+    {
+        return strtolower(trim((string) $code));
+    }
 
     /**
      * 优惠码类型

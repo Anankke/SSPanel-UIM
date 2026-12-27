@@ -1,6 +1,6 @@
 {include file='header.tpl'}
 
-<script src="https://unpkg.com/@simplewebauthn/browser/dist/bundle/index.umd.min.js"></script>
+<script src="/assets/js/simplewebauthn.min.js"></script>
 
 <body class="border-top-wide border-primary d-flex flex-column">
 <div class="page page-center">
@@ -57,7 +57,7 @@
                         </button>
                     {/if}
                     {if $method['fido']}
-                        <button class="btn btn-primary w-100" id="webauthnLogin">
+                        <button class="btn btn-primary w-100" id="webauthnLogin" onclick="authenticate('/auth/fido')">
                             使用 FIDO2 验证
                         </button>
                     {/if}
@@ -93,44 +93,4 @@
             }
         });
     </script>
-{/if}
-
-{if $method['fido']}
-<script>
-    const { startAuthentication } = SimpleWebAuthnBrowser;
-    document.getElementById('webauthnLogin').addEventListener('click', async () => {
-        const resp = await fetch('/auth/fido');
-        const options = await resp.json();
-        if (options.redir) {
-            window.location.href = options.redir;
-            return;
-        }
-        let asseResp;
-        try {
-            asseResp = await startAuthentication({ optionsJSON: options });
-        } catch (error) {
-            document.getElementById("fail-message").textContent = error;
-            failDialog.show();
-            throw error;
-        }
-        const verificationResp = await fetch('/auth/fido', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(asseResp),
-        });
-        const verificationJSON = await verificationResp.json();
-        if (verificationJSON.ret === 1) {
-            document.getElementById("success-message").textContent = verificationJSON.msg;
-            successDialog.show();
-            window.location.href = verificationJSON.redir;
-        } else if (verificationJSON.redir) {
-            window.location.href = verificationJSON.redir;
-        } else {
-            document.getElementById("fail-message").textContent = verificationJSON.msg;
-            failDialog.show();
-        }
-    });
-</script>
 {/if}

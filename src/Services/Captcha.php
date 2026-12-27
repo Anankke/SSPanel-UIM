@@ -59,7 +59,7 @@ final class Captcha
                             'headers' => $turnstile_headers,
                             'form_params' => $turnstile_body,
                             'timeout' => 3,
-                        ])->getBody()->getContents())->success;
+                        ])->getBody()->getContents())->success ?? false;
                     } catch (GuzzleException) {
                         break;
                     }
@@ -102,7 +102,7 @@ final class Captcha
                         $json = null;
                     }
 
-                    if ($json?->result === 'success') {
+                    if (($json->result ?? null) === 'success') {
                         $result = true;
                     }
                 }
@@ -126,7 +126,7 @@ final class Captcha
                             'headers' => $hcaptcha_headers,
                             'form_params' => $hcaptcha_body,
                             'timeout' => 3,
-                        ])->getBody()->getContents())->success;
+                        ])->getBody()->getContents())->success ?? false;
                     } catch (GuzzleException) {
                         break;
                     }
@@ -155,7 +155,7 @@ final class Captcha
                             'headers' => $recaptcha_enterprise_headers,
                             'json' => $recaptcha_enterprise_body,
                             'timeout' => 3,
-                        ])->getBody()->getContents())->tokenProperties->valid;
+                        ])->getBody()->getContents())->tokenProperties->valid ?? false;
                     } catch (GuzzleException) {
                         break;
                     }

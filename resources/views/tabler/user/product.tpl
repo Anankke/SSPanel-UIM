@@ -20,29 +20,36 @@
             <div class="row row-cards">
                 <div class="col-12">
                     <div class="card">
-                        <ul class="nav nav-tabs nav-fill" data-bs-toggle="tabs">
-                            <li class="nav-item">
-                                <a href="#tabp" class="nav-link active" data-bs-toggle="tab">
-                                    <i class="ti ti-rotate-360 icon"></i>
-                                    &nbsp;时间流量包
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a href="#bandwidth" class="nav-link" data-bs-toggle="tab">
-                                    <i class="ti ti-arrows-down-up icon"></i>
-                                    &nbsp;流量包
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a href="#time" class="nav-link" data-bs-toggle="tab">
-                                    <i class="ti ti-clock icon"></i>
-                                    &nbsp;时间包
-                                </a>
-                            </li>
-                        </ul>
+                        {if count($types) > 1}
+                            {$icons = ['tabp' => 'ti-rotate-360', 'bandwidth' => 'ti-arrows-down-up', 'time' => 'ti-clock']}
+                            {$names = ['tabp' => '时间流量包', 'bandwidth' => '流量包', 'time' => '时间包']}
+                            <ul class="nav nav-tabs nav-fill" data-bs-toggle="tabs">
+                                {foreach $types as $type}
+                                    <li class="nav-item">
+                                        <a href="#{$type}" class="nav-link{if $type@first} active{/if}" data-bs-toggle="tab">
+                                            <i class="ti {$icons[$type]} icon"></i>
+                                            &nbsp;{$names[$type]}
+                                        </a>
+                                    </li>
+                                {/foreach}
+                            </ul>
+                        {/if}
+                        {$shown = $types[0]|default:''}
                         <div class="card-body">
+                            {if $reset_price !== null}
+                                <div class="alert alert-info d-flex align-items-center" role="alert">
+                                    <span>你现在的套餐可以花 {$reset_price} 元把已用流量清零，到期时间和重置日不变</span>
+                                    <button class="btn btn-primary ms-auto" type="button" hx-post="/user/order/create" hx-swap="none"
+                                            hx-vals='{ "type": "reset" }'>
+                                        重置流量
+                                    </button>
+                                </div>
+                            {/if}
+                            {if $shown === ''}
+                                暂无商品
+                            {/if}
                             <div class="tab-content">
-                                <div class="tab-pane active show" id="tabp">
+                                <div class="tab-pane show{if $shown === 'tabp'} active{/if}" id="tabp">
                                     <div class="row">
                                         {foreach $tabps as $tabp}
                                             <div class="col-md-3 col-sm-12 my-3">
@@ -56,6 +63,16 @@
                                                             <p class="fw-bold">{$tabp->price}</p>
                                                             <i class="ti ti-currency-yuan"></i>
                                                         </div>
+                                                        {foreach $tabp->content->periods as $period}
+                                                            <div class="text-secondary">{$period->days} 天 {$period->price} 元</div>
+                                                        {/foreach}
+                                                        {if $tabp->content->description !== ''}
+                                                            <div class="my-3">
+                                                                {foreach $tabp->content->highlights() as $line}
+                                                                    <div>{$line}</div>
+                                                                {/foreach}
+                                                            </div>
+                                                        {/if}
                                                         <div class="list-group list-group-flush">
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
@@ -84,7 +101,7 @@
                                                                 <div class="row align-items-center">
                                                                     <div class="col text-truncate">
                                                                         <div class="text-reset d-block">{$tabp->content->bandwidth}
-                                                                            GB
+                                                                            GB{if $tabp->content->reset_days > 0} / {$tabp->content->reset_days} 天{/if}
                                                                         </div>
                                                                         <div class="d-block text-secondary text-truncate mt-n1">
                                                                             可用流量
@@ -95,7 +112,7 @@
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
                                                                     <div class="col text-truncate">
-                                                                        {if $tabp->content->speed_limit === '0'}
+                                                                        {if $tabp->content->speed_limit === 0}
                                                                             <div class="text-reset d-block">不限制</div>
                                                                         {else}
                                                                             <div class="text-reset d-block">{$tabp->content->speed_limit}
@@ -111,7 +128,7 @@
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
                                                                     <div class="col text-truncate">
-                                                                        {if $tabp->content->ip_limit === '0'}
+                                                                        {if $tabp->content->ip_limit === 0}
                                                                             <div class="text-reset d-block">不限制</div>
                                                                         {else}
                                                                             <div class="text-reset d-block">{$tabp->content->ip_limit}</div>
@@ -142,7 +159,7 @@
                                         {/foreach}
                                     </div>
                                 </div>
-                                <div class="tab-pane show" id="bandwidth">
+                                <div class="tab-pane show{if $shown === 'bandwidth'} active{/if}" id="bandwidth">
                                     <div class="row">
                                         {foreach $bandwidths as $bandwidth}
                                             <div class="col-md-3 col-sm-12 my-3">
@@ -156,6 +173,13 @@
                                                             <p class="fw-bold">{$bandwidth->price}</p>
                                                             <i class="ti ti-currency-yuan"></i>
                                                         </div>
+                                                        {if $bandwidth->content->description !== ''}
+                                                            <div class="my-3">
+                                                                {foreach $bandwidth->content->highlights() as $line}
+                                                                    <div>{$line}</div>
+                                                                {/foreach}
+                                                            </div>
+                                                        {/if}
                                                         <div class="list-group list-group-flush">
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
@@ -189,7 +213,7 @@
                                         {/foreach}
                                     </div>
                                 </div>
-                                <div class="tab-pane show" id="time">
+                                <div class="tab-pane show{if $shown === 'time'} active{/if}" id="time">
                                     <div class="row">
                                         {foreach $times as $time}
                                             <div class="col-md-3 col-sm-12 my-3">
@@ -204,6 +228,16 @@
                                                                     class="fw-bold">{$time->price}</p>
                                                             <i class="ti ti-currency-yuan"></i>
                                                         </div>
+                                                        {foreach $time->content->periods as $period}
+                                                            <div class="text-secondary">{$period->days} 天 {$period->price} 元</div>
+                                                        {/foreach}
+                                                        {if $time->content->description !== ''}
+                                                            <div class="my-3">
+                                                                {foreach $time->content->highlights() as $line}
+                                                                    <div>{$line}</div>
+                                                                {/foreach}
+                                                            </div>
+                                                        {/if}
                                                         <div class="list-group list-group-flush">
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
@@ -231,7 +265,7 @@
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
                                                                     <div class="col text-truncate">
-                                                                        {if $time->content->speed_limit === '0'}
+                                                                        {if $time->content->speed_limit === 0}
                                                                             <div class="text-reset d-block">不限制</div>
                                                                         {else}
                                                                             <div class="text-reset d-block">{$time->content->speed_limit}
@@ -247,7 +281,7 @@
                                                             <div class="list-group-item">
                                                                 <div class="row align-items-center">
                                                                     <div class="col text-truncate">
-                                                                        {if $time->content->ip_limit === '0'}
+                                                                        {if $time->content->ip_limit === 0}
                                                                             <div class="text-reset d-block">不限制</div>
                                                                         {else}
                                                                             <div class="text-reset d-block">{$time->content->ip_limit}</div>

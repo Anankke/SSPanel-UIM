@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\WebAPI;
 
 use App\Controllers\BaseController;
-use App\Models\DetectRule;
+use App\Services\Node\NodeService;
 use App\Utils\ResponseHelper;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
@@ -26,7 +26,7 @@ final class FuncController extends BaseController
      */
     public function getDetectRules(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $rules = DetectRule::all()->toArray();
+        $rules = NodeService::auditRules()->toArray();
 
         return ResponseHelper::successWithDataEtag($request, $response, $rules);
     }

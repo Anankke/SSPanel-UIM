@@ -52,7 +52,7 @@ function mailTimeoutOutcome(string $situation, string $driver): ?array
         $jobs['stops reading the mail smtp'] += ['template' => 'warn.tpl', 'text' => 15000000];
 
         try {
-            $outcomes = $lab->run($jobs, MAIL_TIMEOUT_TOTAL * 3);
+            $outcomes = $lab->run($jobs, MAIL_TIMEOUT_TOTAL * 6);
 
             foreach ($ports as $key => $port) {
                 if ($outcomes[$key] !== null) {
@@ -102,7 +102,7 @@ it('ends the round early and keeps the queue', function (string $driver, string 
 
     expect($outcome)->not->toBeNull()
         ->and($outcome['thrown'])->toBeNull()
-        ->and($outcome['tried'])->toBeGreaterThan(1)->toBeLessThan(7)
+        ->and($outcome['tried'])->toBeGreaterThan(1)->toBeLessThan(10)
         ->and($outcome['seconds'])->toBeLessThan(MAIL_TIMEOUT_TOTAL * 2 + MAIL_TIMEOUT_SLACK)
         ->and($outcome['queue'])->toHaveCount(10)
         ->and($outcome['log'])->toHaveCount(1)

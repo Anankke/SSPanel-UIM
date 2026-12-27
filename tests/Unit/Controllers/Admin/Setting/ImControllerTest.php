@@ -39,6 +39,8 @@ final class ImControllerTest extends TestCase
             $table->increments('id');
             $table->string('item');
             $table->text('value');
+            $table->string('class')->default('');
+            $table->unsignedTinyInteger('is_public')->default(0);
             $table->string('type')->default('string');
         });
 
@@ -52,6 +54,7 @@ final class ImControllerTest extends TestCase
             'value' => '',
             'type' => 'string',
         ]);
+        Config::reload();
 
         $response = $this->controller()->setWebhook(
             $this->request(['bot_token' => 'configured-bot-token']),
@@ -88,6 +91,7 @@ final class ImControllerTest extends TestCase
             'value' => '1',
             'type' => 'int',
         ]);
+        Config::reload();
 
         $response = $this->controller()->setWebhook(
             $this->request(['bot_token' => 'configured-bot-token']),
@@ -109,6 +113,7 @@ final class ImControllerTest extends TestCase
             'value' => 'webhook-secret',
             'type' => 'string',
         ]);
+        Config::reload();
 
         $response = $this->controller()->setWebhook(
             $this->request(['bot_token' => 'configured-bot-token']),
@@ -121,6 +126,27 @@ final class ImControllerTest extends TestCase
         self::assertSame('https://example.com/callback/telegram', TelegramApiSpy::$webhookUrl);
         self::assertSame('webhook-secret', TelegramApiSpy::$webhookSecret);
         self::assertSame(1, $this->json($response)['ret']);
+    }
+
+    public function testSetWebhookUsesTheCallbackAddress(): void
+    {
+        Config::query()->create(['item' => 'telegram_webhook_token', 'value' => 'webhook-secret', 'type' => 'string']);
+        Config::reload();
+        $env = $_ENV;
+        $urls = [];
+
+        foreach (['https://hooks.example', '', null] as $_ENV['callbackUrl']) {
+            $this->controller()->setWebhook($this->request(['bot_token' => 'token']), $this->response(), ['type' => 'telegram']);
+            $urls[] = TelegramApiSpy::$webhookUrl;
+        }
+
+        $_ENV = $env;
+
+        self::assertSame([
+            'https://hooks.example/callback/telegram',
+            'https://example.com/callback/telegram',
+            'https://example.com/callback/telegram',
+        ], $urls);
     }
 
     private function controller(): ImController

@@ -2,14 +2,12 @@
 
 declare(strict_types=1);
 
-use App\Models\Config;
 use App\Models\User;
 use App\Services\DB;
 
 beforeEach(function () {
     DB::connection()->beginTransaction();
     importTestSettings();
-    Config::set('telegram_token', '123456:test-token');
     $this->previousUser = $GLOBALS['user'] ?? null;
     $user = User::find(paymentUser('0')->id);
     $user->is_admin = 1;
@@ -23,23 +21,14 @@ afterEach(function () {
     DB::connection()->rollBack();
 });
 
-/** What the Telegram login widget hands to the page. */
-function sameOriginTelegramLogin(): string
-{
-    $login = ['auth_date' => time(), 'id' => 42];
-    $lines = "auth_date={$login['auth_date']}\nid=42";
-
-    return json_encode($login + ['hash' => hash_hmac('sha256', $lines, hash('sha256', '123456:test-token', true))]);
-}
-
 it('refuses a change from another origin', function (string $path, string $site) {
     $user = $GLOBALS['user'];
     $before = User::find($user->id)->getAttributes();
-    $response = $this->post($path, ['mail' => 1, 'user' => sameOriginTelegramLogin()], ['Sec-Fetch-Site' => $site]);
+    $response = $this->post($path, ['mail' => 1], ['Sec-Fetch-Site' => $site]);
 
     expect($response->getStatusCode())->toBe(403)
         ->and(User::find($user->id)->getAttributes())->toBe($before);
-})->with(['/user/edit/passwd_reset', '/oauth/telegram', '/admin/setting/im'])->with(['same-site', 'cross-site']);
+})->with(['/user/edit/passwd_reset', '/oauth/slack', '/admin/setting/im'])->with(['same-site', 'cross-site']);
 
 it('accepts a change from the panel and from clients that do not say where it comes from', function (array $headers) {
     $user = $GLOBALS['user'];
@@ -52,24 +41,24 @@ it('opens a page from a link on another site', function () {
     expect($this->get('/user/order/create?product_id=999999999', ['Sec-Fetch-Site' => 'cross-site'])->getStatusCode())->toBe(302);
 });
 
-it('binds a Telegram account from the page', function () {
+it('takes a change by POST', function () {
     $user = $GLOBALS['user'];
-    $bound = static fn (): string => User::find($user->id)->im_value;
-    $login = sameOriginTelegramLogin();
+    $password = static fn (): string => User::find($user->id)->passwd;
+    $before = $password();
 
-    expect($this->get('/oauth/telegram?user=' . rawurlencode($login))->getStatusCode())->toBe(405)
-        ->and($bound())->not->toBe('42');
+    expect($this->get('/user/edit/passwd_reset')->getStatusCode())->toBe(405)
+        ->and($password())->toBe($before);
 
-    $this->post('/oauth/telegram', ['user' => $login], ['Sec-Fetch-Site' => 'same-origin']);
+    $this->post('/user/edit/passwd_reset', [], ['Sec-Fetch-Site' => 'same-origin']);
 
-    expect($bound())->toBe('42');
+    expect($password())->not->toBe($before);
 });
 
-it('asks for a login before binding an account', function () {
+it('asks for a login before a change', function (string $path) {
     $GLOBALS['user'] = new User();
     $GLOBALS['user']->isLogin = false;
     $users = User::count();
 
-    expect($this->post('/oauth/telegram', ['user' => sameOriginTelegramLogin()])->getHeaderLine('Location'))->toBe('/auth/login')
+    expect($this->post($path, ['newusername' => 'nobody'])->getHeaderLine('Location'))->toBe('/auth/login')
         ->and(User::count())->toBe($users);
-});
+})->with(['/oauth/slack', '/user/edit/username']);

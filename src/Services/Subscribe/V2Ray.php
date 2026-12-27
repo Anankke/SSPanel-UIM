@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Models\Config;
-use App\Services\Subscribe;
+use App\Services\Node\NodeSpec;
 use function base64_encode;
-use function json_decode;
 use function json_encode;
 use const PHP_EOL;
 
@@ -21,10 +20,11 @@ final class V2Ray extends Base
             return $links;
         }
 
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $nodes_raw = $this->nodes($user);
 
         foreach ($nodes_raw as $node_raw) {
-            $node_custom_config = json_decode($node_raw->custom_config, true);
+            $spec = NodeSpec::of($node_raw);
+            $node_custom_config = $spec->config;
 
             if ((int) $node_raw->sort === 11) {
                 if (Vless::enabled($node_custom_config)) {
@@ -36,15 +36,14 @@ final class V2Ray extends Base
                     continue;
                 }
 
-                $v2_port = $node_custom_config['offset_port_user'] ?? ($node_custom_config['offset_port_node'] ?? 443);
+                $v2_port = $spec->clientPort();
                 $security = $node_custom_config['security'] ?? 'none';
                 $network = $node_custom_config['network'] ?? '';
                 $header = $node_custom_config['header'] ?? ['type' => 'none'];
                 $header_type = $header['type'] ?? '';
                 $host = $node_custom_config['header']['request']['headers']['Host'][0] ?? $node_custom_config['host'] ?? '';
                 // v2rayN share links carry the gRPC service name in path.
-                $path = $network === 'grpc' ? ($node_custom_config['servicename'] ?? '') :
-                    ($node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '/');
+                $path = $network === 'grpc' ? $spec->serviceName() : $spec->path();
 
                 $v2rayn_array = [
                     'v' => '2',
@@ -55,14 +54,24 @@ final class V2Ray extends Base
                     'aid' => 0,
                     'net' => $network,
                     'type' => $header_type,
-                    'host' => $host,
+                    'host' => $spec->transportHost($host),
                     'path' => $path,
                     'tls' => $security,
                 ];
 
+                if ($security === 'tls' && $v2rayn_array['host'] !== $host) {
+                    $v2rayn_array['sni'] = $host;
+                }
+
                 $links .= 'vmess://' . base64_encode(json_encode($v2rayn_array)) . PHP_EOL;
             } elseif ((int) $node_raw->sort === 15) {
                 $uri = Hysteria2::buildUri($node_raw, $user);
+                if ($uri !== null) {
+                    $links .= $uri . PHP_EOL;
+                }
+            } elseif ((int) $node_raw->sort === 16) {
+                $client = $this->anyTlsClient($node_raw, $user);
+                $uri = $client === null ? null : AnyTls::uri($node_raw, $user, $client);
                 if ($uri !== null) {
                     $links .= $uri . PHP_EOL;
                 }

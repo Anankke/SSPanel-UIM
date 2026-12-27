@@ -7,15 +7,22 @@ namespace App\Controllers\Admin;
 use App\Controllers\BaseController;
 use App\Models\Config;
 use App\Models\Node;
+use App\Models\User;
 use App\Services\I18n;
+use App\Services\Node\NodeSpec;
 use App\Services\Notification;
+use App\Services\Subscribe\AnyTls;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
+use Illuminate\Database\Eloquent\Builder;
+use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception as SmartyException;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use function in_array;
 use function json_decode;
 use function json_encode;
 use function round;
@@ -24,6 +31,23 @@ use function trim;
 
 final class NodeController extends BaseController
 {
+    private const array NUMBERS = [
+        'traffic_rate' => ['流量倍率', 0, 999.99],
+        'display_order' => ['次序', -2147483648, 2147483647],
+        'node_class' => ['等级', -32768, 32767],
+        'node_group' => ['组别', 0, 65535],
+        'node_bandwidth_limit' => ['可用流量', -8589934591, 8589934591.0],
+        'bandwidthlimit_resetday' => ['流量重置日', 0, 255],
+        'node_speedlimit' => ['速率限制', 0, 4294967295],
+    ];
+
+    private const array DYNAMIC_RATE_NUMBERS = [
+        'max_rate' => ['最大倍率', 0, 999.0],
+        'max_rate_time' => ['最大倍率时间', 0, 24],
+        'min_rate' => ['最小倍率', 0, 999.0],
+        'min_rate_time' => ['最小倍率时间', 0, 24],
+    ];
+
     private static array $details = [
         'field' => [
             'op' => '操作',
@@ -59,7 +83,13 @@ final class NodeController extends BaseController
         'node_class',
         'node_bandwidth_limit',
         'bandwidthlimit_resetday',
+        'ipv4',
+        'ipv6',
+        'parent_id',
+        'display_order',
     ];
+
+    private static string $name_taken_msg = '已有同名的显示节点，Clash 会拒收整份订阅';
 
     /**
      * 后台节点页面
@@ -85,6 +115,8 @@ final class NodeController extends BaseController
         return $response->write(
             $this->view()
                 ->assign('update_field', self::$update_field)
+                ->assign('resolve_node_ip', Config::obtain('resolve_node_ip'))
+                ->assign('landings', self::landings()->get())
                 ->fetch('admin/node/create.tpl')
         );
     }
@@ -94,6 +126,10 @@ final class NodeController extends BaseController
      */
     public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
+        if ($request->getParam('type') === 'true' && self::isNameTaken($request->getParam('name'))) {
+            return $response->withJson(['ret' => 0, 'msg' => self::$name_taken_msg]);
+        }
+
         $node = new Node();
 
         $node->name = $request->getParam('name');
@@ -110,7 +146,10 @@ final class NodeController extends BaseController
         ]);
 
         $custom_config = $request->getParam('custom_config') ?? '{}';
-        $error = $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config);
+        $error = self::numberProblem($request)
+            ?? $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config)
+            ?? $this->setAddresses($node, $request)
+            ?? $this->setParent($node, $request);
         if ($error) {
             return $response->withJson(['ret' => 0, 'msg' => $error]);
         }
@@ -127,6 +166,7 @@ final class NodeController extends BaseController
         $node->node_class = $request->getParam('node_class');
         $node->node_bandwidth_limit = Tools::gbToB($request->getParam('node_bandwidth_limit'));
         $node->bandwidthlimit_resetday = $request->getParam('bandwidthlimit_resetday');
+        $node->display_order = (int) $request->getParam('display_order');
         $node->password = Tools::genRandomChar(32);
 
         if (! $node->save()) {
@@ -142,7 +182,7 @@ final class NodeController extends BaseController
                     str_replace(
                         '%node_name%',
                         $request->getParam('name'),
-                        I18n::trans('bot.node_added', $_ENV['locale'])
+                        I18n::trans('bot.node_added', Config::obtain('locale'))
                     )
                 );
             } catch (TelegramSDKException | GuzzleException) {
@@ -189,6 +229,8 @@ final class NodeController extends BaseController
             $this->view()
                 ->assign('node', $node)
                 ->assign('update_field', self::$update_field)
+                ->assign('resolve_node_ip', Config::obtain('resolve_node_ip'))
+                ->assign('landings', self::landings($node->id)->get())
                 ->fetch('admin/node/edit.tpl')
         );
     }
@@ -198,7 +240,11 @@ final class NodeController extends BaseController
      */
     public function update(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $node = (new Node())->find($args['id']);
+        $node = (new Node())->findOrFail($args['id']);
+
+        if ($request->getParam('type') === 'true' && self::isNameTaken($request->getParam('name'), $node->id)) {
+            return $response->withJson(['ret' => 0, 'msg' => self::$name_taken_msg]);
+        }
 
         $node->name = $request->getParam('name');
         $node->node_group = $request->getParam('node_group') ?? 0;
@@ -214,7 +260,10 @@ final class NodeController extends BaseController
         ]);
 
         $custom_config = $request->getParam('custom_config') ?? '{}';
-        $error = $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config);
+        $error = self::numberProblem($request)
+            ?? $this->validateCustomConfig((int) $request->getParam('sort'), $custom_config)
+            ?? $this->setAddresses($node, $request)
+            ?? $this->setParent($node, $request);
         if ($error) {
             return $response->withJson(['ret' => 0, 'msg' => $error]);
         }
@@ -231,6 +280,7 @@ final class NodeController extends BaseController
         $node->node_class = $request->getParam('node_class');
         $node->node_bandwidth_limit = Tools::gbToB($request->getParam('node_bandwidth_limit'));
         $node->bandwidthlimit_resetday = $request->getParam('bandwidthlimit_resetday');
+        $node->display_order = (int) $request->getParam('display_order');
 
         if (! $node->save()) {
             return $response->withJson([
@@ -245,7 +295,7 @@ final class NodeController extends BaseController
                     str_replace(
                         '%node_name%',
                         $request->getParam('name'),
-                        I18n::trans('bot.node_updated', $_ENV['locale'])
+                        I18n::trans('bot.node_updated', Config::obtain('locale'))
                     )
                 );
             } catch (TelegramSDKException | GuzzleException) {
@@ -264,19 +314,20 @@ final class NodeController extends BaseController
 
     public function resetPassword(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $node = (new Node())->find($args['id']);
+        $node = (new Node())->findOrFail($args['id']);
         $node->password = Tools::genRandomChar(32);
         $node->save();
 
         return $response->withJson([
             'ret' => 1,
             'msg' => '重置节点通讯密钥成功',
+            'password' => $node->password,
         ]);
     }
 
     public function resetBandwidth(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $node = (new Node())->find($args['id']);
+        $node = (new Node())->findOrFail($args['id']);
         $node->node_bandwidth = 0;
         $node->save();
 
@@ -291,7 +342,7 @@ final class NodeController extends BaseController
      */
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $node = (new Node())->find($args['id']);
+        $node = (new Node())->findOrFail($args['id']);
 
         if (! $node->delete()) {
             return $response->withJson([
@@ -306,7 +357,7 @@ final class NodeController extends BaseController
                     str_replace(
                         '%node_name%',
                         $node->name,
-                        I18n::trans('bot.node_deleted', $_ENV['locale'])
+                        I18n::trans('bot.node_deleted', Config::obtain('locale'))
                     )
                 );
             } catch (TelegramSDKException | GuzzleException) {
@@ -325,11 +376,16 @@ final class NodeController extends BaseController
 
     public function copy($request, $response, $args)
     {
-        $old_node = (new Node())->find($args['id']);
+        $old_node = (new Node())->findOrFail($args['id']);
         $new_node = $old_node->replicate([
             'node_bandwidth',
+            'legacy_mu_last_used_at',
         ]);
-        $new_node->name .= ' (副本)';
+
+        do {
+            $new_node->name .= ' (副本)';
+        } while (self::isNameTaken($new_node->name));
+
         $new_node->node_bandwidth = 0;
         $new_node->password = Tools::genRandomChar(32);
 
@@ -372,6 +428,71 @@ final class NodeController extends BaseController
         ]);
     }
 
+    private function setAddresses(Node $node, ServerRequest $request): ?string
+    {
+        if (Config::obtain('resolve_node_ip')) {
+            return null;
+        }
+
+        $ipv4 = trim($request->getParam('ipv4') ?? '') ?: '127.0.0.1';
+        $ipv6 = trim($request->getParam('ipv6') ?? '') ?: '::1';
+
+        if (! Tools::isIPv4($ipv4) || ! Tools::isIPv6($ipv6)) {
+            return '节点的 IP 地址格式不正确';
+        }
+
+        $node->ipv4 = $ipv4;
+        $node->ipv6 = $ipv6;
+
+        return null;
+    }
+
+    private function setParent(Node $node, ServerRequest $request): ?string
+    {
+        $parent_id = $request->getParam('parent_id');
+
+        if ($parent_id === null) {
+            return null;
+        }
+
+        if ((int) $parent_id !== 0) {
+            if (! self::landings((int) $node->id)->where('id', (int) $parent_id)->exists()) {
+                return '落地节点不存在，或者它自己也是中转入口';
+            }
+
+            if ($node->exists && (new Node())->where('parent_id', $node->id)->exists()) {
+                return '有中转入口指向这个节点，它自己不能再当入口';
+            }
+        }
+
+        $node->parent_id = (int) $parent_id;
+
+        return null;
+    }
+
+    private static function numberProblem(ServerRequest $request): ?string
+    {
+        return Tools::numberProblem([
+            'display_order' => $request->getParam('display_order') ?: 0,
+            'node_bandwidth_limit' => $request->getParam('node_bandwidth_limit') ?: 0,
+        ] + $request->getParams(), self::NUMBERS + ($request->getParam('is_dynamic_rate') === 'true' ? self::DYNAMIC_RATE_NUMBERS : []));
+    }
+
+    private static function landings(int $except = 0): Builder
+    {
+        return Node::query()->where('parent_id', 0)->where('id', '!=', $except)->orderBy('id');
+    }
+
+    /**
+     * 在 PHP 里比：数据库的排序规则不分大小写，还把不同的 emoji 当成同一个，Clash 只拒收一字不差的重名
+     */
+    private static function isNameTaken(string $name, int $except = 0): bool
+    {
+        $names = (new Node())->where('type', 1)->where('id', '!=', $except)->pluck('name')->all();
+
+        return in_array($name, $names, true);
+    }
+
     private function validateCustomConfig(int $sort, mixed $raw): ?string
     {
         if ($sort === 11) {
@@ -394,6 +515,18 @@ final class NodeController extends BaseController
             }
 
             return null;
+        }
+
+        if ($sort === 1) {
+            return $this->validateShadowsocks($raw);
+        }
+
+        if ($sort === 16) {
+            return $this->validateAnyTls($raw);
+        }
+
+        if ($sort === 17) {
+            return $this->validateMieru($raw);
         }
 
         if ($sort !== 15) {
@@ -489,6 +622,90 @@ final class NodeController extends BaseController
         }
 
         return null;
+    }
+
+    private function validateShadowsocks(mixed $raw): ?string
+    {
+        $config = is_string($raw) ? json_decode($raw, true) : null;
+        $method = $config['method'] ?? '';
+
+        return is_string($method) && (new NodeSpec($config, 1))->ssUserKey((object) ['uuid' => '', 'passwd' => '']) !== null
+            ? null
+            : '单端口 Shadowsocks 不支持这种 method';
+    }
+
+    private function validateAnyTls(mixed $raw): ?string
+    {
+        $config = $this->decodeConfig('AnyTLS', $raw);
+        if (is_string($config)) {
+            return $config;
+        }
+        if (! is_string($config['host'] ?? '')) {
+            return 'AnyTLS 的 host 必须是字符串';
+        }
+        $hosts = $config['hosts'] ?? [];
+        if (! is_array($hosts) || $hosts !== array_filter($hosts, is_string(...))) {
+            return 'AnyTLS 的 hosts 必须是字符串数组';
+        }
+        $padding = $config['padding_scheme'] ?? [];
+        if ($padding !== [] && (! is_array($padding) || ! array_is_list($padding) ||
+            $padding !== array_filter($padding, is_string(...)) || preg_grep('/^stop=\d+$/D', $padding) === [])) {
+            return 'AnyTLS 的 padding_scheme 必须是字符串数组，其中一项为 stop=数字';
+        }
+
+        $node = new Node();
+        $node->sort = 16;
+        $node->server = '';
+        $node->custom_config = $raw;
+
+        try {
+            AnyTls::client($node, new User());
+        } catch (InvalidArgumentException | RuntimeException $error) {
+            return 'AnyTLS custom_config 无效：' . $error->getMessage();
+        }
+
+        return null;
+    }
+
+    private function validateMieru(mixed $raw): ?string
+    {
+        $config = $this->decodeConfig('Mieru', $raw);
+        if (is_string($config)) {
+            return $config;
+        }
+        if (! in_array($config['transport'] ?? 'TCP', ['TCP', 'UDP'], true)) {
+            return 'Mieru 的 transport 必须是 TCP 或 UDP';
+        }
+        $multiplexing = ['', 'MULTIPLEXING_OFF', 'MULTIPLEXING_LOW', 'MULTIPLEXING_MIDDLE', 'MULTIPLEXING_HIGH'];
+        if (! in_array($config['multiplexing'] ?? '', $multiplexing, true)) {
+            return 'Mieru 的 multiplexing 必须是 ' . implode('、', array_slice($multiplexing, 1)) . ' 之一，或留空';
+        }
+        $pattern = $config['traffic_pattern'] ?? '';
+        if (! is_string($pattern) || base64_decode($pattern, true) === false) {
+            return 'Mieru 的 traffic_pattern 必须是 Base64 字符串，或留空';
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array|string 端口已查过的配置，或者错在哪
+     */
+    private function decodeConfig(string $protocol, mixed $raw): array|string
+    {
+        $config = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($config) || ! is_object(json_decode($raw))) {
+            return 'custom_config 必须是有效的 JSON 对象';
+        }
+        $port = ['options' => ['min_range' => 1, 'max_range' => 65535]];
+        if (filter_var($config['offset_port_node'] ?? null, FILTER_VALIDATE_INT, $port) === false) {
+            return $protocol . ' 的 offset_port_node 必须是 1-65535 的端口';
+        }
+        if (isset($config['offset_port_user']) && filter_var($config['offset_port_user'], FILTER_VALIDATE_INT, $port) === false) {
+            return 'offset_port_user 必须是 1-65535 的端口';
+        }
+
+        return $config;
     }
 
     private function validateHopPorts(string $ports): ?string

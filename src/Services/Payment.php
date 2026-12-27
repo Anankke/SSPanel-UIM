@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Purchase\Refused;
 use App\Utils\ClassHelper;
 use Psr\Http\Message\ResponseInterface;
 
@@ -80,7 +81,15 @@ final class Payment
 
         if ($payment !== null) {
             $instance = new $payment();
-            return $instance->purchase($request, $response, $args);
+
+            try {
+                return $instance->purchase($request, $response, $args);
+            } catch (Refused $e) {
+                return $response->withJson([
+                    'ret' => 0,
+                    'msg' => $e->getMessage(),
+                ]);
+            }
         }
 
         return $response->withStatus(404);

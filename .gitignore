@@ -23,16 +23,19 @@ index.html
 config/.config.php
 config/.config.php.bak
 config/appprofile.php
+config/appprofile.php.bak
+config/surge.conf
+config/surge.conf.bak
+config/surfboard.conf
+config/surfboard.conf.bak
 
 public/clients/*.*
 !public/clients/.gitkeep
 
 storage/framework/smarty/cache/*
 storage/framework/smarty/compile/*
-storage/framework/twig/cache/*
 !storage/framework/smarty/cache/.gitkeep
 !storage/framework/smarty/compile/.gitkeep
-!storage/framework/twig/cache/.gitkeep
 
 .user.ini
 public/.user.ini
@@ -51,4 +54,7 @@ package-lock.json
 
 storage/LocalClientVersion.json
 storage/.install_lock
+storage/backups
+storage/maintenance
+storage/update.*
 coverage/

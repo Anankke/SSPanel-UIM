@@ -36,6 +36,14 @@ final class Smtp extends Base
             $mail->SMTPSecure = ($configs['smtp_port'] === '587' ? 'tls' : 'ssl');
         }
 
+        if ($configs['smtp_reply_to'] !== '') {
+            try {
+                $mail->addReplyTo($configs['smtp_reply_to']);
+            } catch (Exception $e) {
+                error_log($e->getMessage());
+            }
+        }
+
         if ($configs['smtp_bbc'] !== '') {
             try {
                 $mail->addBCC($configs['smtp_bbc']);

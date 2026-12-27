@@ -24,6 +24,8 @@ $database->schema()->create('config', static function ($table): void {
     $table->increments('id');
     $table->string('item');
     $table->text('value');
+    $table->string('class')->default('');
+    $table->unsignedTinyInteger('is_public')->default(0);
     $table->string('type');
 });
 

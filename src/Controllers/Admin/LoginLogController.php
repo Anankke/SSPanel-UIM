@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\LoginIp;
+use App\Services\GeoIP2;
 use App\Utils\DataTable;
 use App\Utils\Tools;
 use Exception;
@@ -38,7 +39,7 @@ final class LoginLogController extends BaseController
     {
         return $response->write(
             $this->view()
-                ->assign('details', self::$details)
+                ->assign('details', self::$details + ['hidden' => GeoIP2::isConfigured() ? [] : ['location']])
                 ->fetch('admin/log/login.tpl')
         );
     }
@@ -56,12 +57,7 @@ final class LoginLogController extends BaseController
 
         $login_log = LoginIp::query();
 
-        $search = $request->getParam('search')['value'];
-
-        if ($search !== '') {
-            $login_log->where('userid', '=', $search)
-                ->orWhere('ip', 'LIKE', "%{$search}%");
-        }
+        DataTable::applySearch($login_log, $request, ['userid'], ['ip']);
 
         DataTable::applyOrder(
             $login_log,

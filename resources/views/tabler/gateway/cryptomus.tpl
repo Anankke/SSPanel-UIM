@@ -9,8 +9,7 @@
                 hx-vals='js:{
                     price: {$invoice->price},
                     invoice_id: {$invoice->id},
-                    type: "cryptomus",
-                    redir: window.location.href
+                    type: "cryptomus"
                 }'>
             <span>Pay</span>
         </button>

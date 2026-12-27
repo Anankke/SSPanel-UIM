@@ -16,12 +16,12 @@ use function base64_encode;
 use function bin2hex;
 use function ceil;
 use function closedir;
-use function count;
 use function date;
 use function filter_var;
 use function floor;
 use function hash;
 use function in_array;
+use function is_int;
 use function is_numeric;
 use function json_decode;
 use function log;
@@ -55,7 +55,7 @@ final class Tools
         $city = null;
         $country = null;
 
-        if ($_ENV['maxmind_license_key'] !== '') {
+        if (GeoIP2::isConfigured()) {
             try {
                 $geoip = new GeoIP2();
             } catch (InvalidDatabaseException) {
@@ -177,7 +177,7 @@ final class Tools
             return 0;
         }
 
-        return (int) $traffic * 1073741824;
+        return (int) ($traffic * 1073741824);
     }
 
     public static function bToMB($traffic): float
@@ -200,7 +200,7 @@ final class Tools
 
     public static function genSubToken(): string
     {
-        return self::genRandomChar(max($_ENV['sub_token_len'], 8));
+        return self::genRandomChar(max(Config::obtain('sub_token_len'), 8));
     }
 
     public static function genRandomChar(int $length = 8): string|false
@@ -244,10 +244,21 @@ final class Tools
 
     public static function toDateTime(int $time): string
     {
-        return date('Y-m-d H:i:s', $time);
+        return $time === 0 ? '-' : date('Y-m-d H:i:s', $time);
     }
 
+    /**
+     * One that no user has, or 0
+     */
     public static function getSsPort(): int
+    {
+        return self::freeSsPorts()[0] ?? 0;
+    }
+
+    /**
+     * @return list<int> in random order
+     */
+    public static function freeSsPorts(): array
     {
         $max_port = Config::obtain('max_port');
         $min_port = Config::obtain('min_port');
@@ -257,16 +268,15 @@ final class Tools
             || $max_port > 65535
             || $max_port <= 0
             || $min_port > $max_port
-            || count(User::all()) >= $max_port - $min_port + 1
         ) {
-            return 0;
+            return [];
         }
 
-        $det = (new User())->pluck('port')->toArray();
-        $port = array_diff(range($min_port, $max_port), $det);
-        shuffle($port);
+        $taken = User::query()->toBase()->distinct()->pluck('port')->all();
+        $free = array_diff(range($min_port, $max_port), $taken);
+        shuffle($free);
 
-        return $port[0];
+        return $free;
     }
 
     /**
@@ -352,6 +362,33 @@ final class Tools
         return true;
     }
 
+    /**
+     * What is wrong with the numbers in a form, null when nothing is. A field that is not there is left alone.
+     *
+     * @param array<string, mixed> $form
+     * @param array<string, array{string, int, int|float}> $fields name => label, least and most, a float where fractions will do
+     */
+    public static function numberProblem(array $form, array $fields): ?string
+    {
+        foreach ($fields as $name => [$label, $least, $most]) {
+            $value = $form[$name] ?? null;
+
+            if ($value === null) {
+                continue;
+            }
+
+            if (! is_numeric($value) || (is_int($most) && floor((float) $value) !== (float) $value)) {
+                return $label . '要填' . (is_int($most) ? '整数' : '数字');
+            }
+
+            if ($value < $least || $value > $most) {
+                return $label . '要在 ' . $least . ' 到 ' . $most . ' 之间';
+            }
+        }
+
+        return null;
+    }
+
     public static function isInt($input): bool
     {
         if (! filter_var($input, FILTER_VALIDATE_INT)) {
@@ -372,6 +409,16 @@ final class Tools
         }
 
         return true;
+    }
+
+    /**
+     * Where others call the panel: payment gateways and Telegram
+     */
+    public static function callbackUrl(string $path): string
+    {
+        $url = $_ENV['callbackUrl'] ?? '';
+
+        return ($url === '' ? $_ENV['baseUrl'] : $url) . $path;
     }
 
     /**

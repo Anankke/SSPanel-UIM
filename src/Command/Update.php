@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Services\AppProfile;
+use App\Services\LegacyConfigFile;
+use RuntimeException;
 use function array_diff;
 use function copy;
 use function file_get_contents;
 use function file_put_contents;
+use function implode;
+use function in_array;
 use function preg_match;
 use function preg_match_all;
+use function preg_quote;
 use function str_replace;
-use function strpos;
 use function substr;
 use const BASE_PATH;
 use const PHP_EOL;
@@ -35,6 +40,12 @@ END;
 
         echo '.config.php 文件备份成功。' . PHP_EOL;
 
+        $adopted = LegacyConfigFile::adopt();
+
+        if ($adopted !== []) {
+            echo '这些设置已按 .config.php 里的值搬进后台「设置 → 站点」：' . implode('、', $adopted) . PHP_EOL;
+        }
+
         $config_old = file_get_contents(BASE_PATH . '/config/.config.php');
         $config_new = file_get_contents(BASE_PATH . '/config/.config.example.php');
         //将旧config迁移到新config上
@@ -46,6 +57,10 @@ END;
             preg_match($regex, $config_new, $matches_new);
 
             if (! isset($matches_new[0])) {
+                if (in_array($key, $adopted)) {
+                    continue;
+                }
+
                 echo '未找到配置项：' . $key . ' 未能在新版本 .config.php 文件中找到，可能已被更名或废弃。' . PHP_EOL;
                 continue;
             }
@@ -63,37 +78,47 @@ END;
         $differences = array_diff($matches_new_all[0], $migrated);
 
         foreach ($differences as $difference) {
-            //匹配注释
-            $regex_comment = '/' . $difference . '.*?;.*?(?=\n)/s';
-            $regex_comment = str_replace(['[', ']'], ['\[', '\]'], $regex_comment);
-            $matches_comment = [];
-            preg_match($regex_comment, $config_new, $matches_comment);
-            $comment = '';
+            $comment = [];
+            preg_match('/' . preg_quote($difference, '/') . '[^;\n]*;\s*\/\/\s*(.*)/', $config_new, $comment);
 
-            if (isset($matches_comment[0])) {
-                $comment = $matches_comment[0];
-                $comment = substr(
-                    $comment,
-                    strpos(
-                        $comment,
-                        '//',
-                        strpos($comment, ';') //查找';'之后的第一个'//'，然后substr其后面的comment
-                    ) + 2
-                );
-            }
-            //裁去首尾
-            $difference = substr($difference, 15);
-            $difference = substr($difference, 0, -2);
-
-            echo '新增 .config.php 配置项：' . $difference . ':' . $comment . PHP_EOL;
+            echo '新增 .config.php 配置项：' . substr($difference, 6, -2)
+                . (isset($comment[1]) ? '，' . $comment[1] : '') . PHP_EOL;
         }
 
-        echo '没有任何新 .config.php 配置项需要添加。' . PHP_EOL;
         if (file_put_contents(BASE_PATH . '/config/.config.php', $config_new) === false) {
             echo '.config.php 写入失败，请用 .config.php.bak 恢复。' . PHP_EOL;
             exit(1);
         }
 
+        $this->updateAppProfile();
+
         echo '迁移完成。' . PHP_EOL;
+    }
+
+    private function updateAppProfile(): void
+    {
+        $profile = new AppProfile();
+
+        try {
+            $parts = $profile->shrink();
+        } catch (RuntimeException $e) {
+            echo '订阅模板：' . $e->getMessage() . PHP_EOL;
+            return;
+        }
+
+        $where = '和默认模板的差别在后台「系统状态」的「订阅模板」里看。';
+
+        if ($parts !== null) {
+            echo '订阅模板：' . implode('、', $parts['followed']) . ' 没有改过，以后跟着默认模板更新。' . PHP_EOL
+                . 'config/appprofile.php 只留下了改过的部分，原文件在 config/appprofile.php.bak。' . PHP_EOL
+                . ($parts['kept'] === [] ? '' : '改过的是 ' . implode('、', $parts['kept']) . '，仍用你的，' . $where . PHP_EOL);
+            return;
+        }
+
+        $missed = $profile->missedUpdates();
+
+        if ($missed !== []) {
+            echo '订阅模板：' . implode('、', $missed) . ' 的默认模板这次有更新，你用的是自己的，没有跟着变，' . $where . PHP_EOL;
+        }
     }
 }

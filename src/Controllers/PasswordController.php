@@ -11,7 +11,6 @@ use App\Services\Captcha;
 use App\Services\Mail\MailException;
 use App\Services\Password;
 use App\Services\RateLimit;
-use App\Utils\Hash;
 use App\Utils\ResponseHelper;
 use Psr\Http\Message\ResponseInterface;
 use RedisException;
@@ -21,25 +20,18 @@ use Smarty\Exception;
 use function error_log;
 use function strlen;
 use function strtolower;
+use function trim;
 
 final class PasswordController extends BaseController
 {
+    private const LINK_EXPIRED = '这个重置链接已经失效或用过，请重新发送邮件';
+
     /**
      * @throws Exception
      */
     public function reset(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $captcha = [];
-
-        if (Config::obtain('enable_reset_password_captcha')) {
-            $captcha = Captcha::generate();
-        }
-
-        return $response->write(
-            $this->view()
-                ->assign('captcha', $captcha)
-                ->fetch('password/reset.tpl')
-        );
+        return $this->resetPage($response, '');
     }
 
     public function handleReset(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -52,7 +44,7 @@ final class PasswordController extends BaseController
             }
         }
 
-        $email = strtolower($this->antiXss->xss_clean($request->getParam('email')));
+        $email = strtolower(trim($this->antiXss->xss_clean(self::input($request, 'email'))));
 
         if ($email === '') {
             return ResponseHelper::error($response, '未填写邮箱');
@@ -96,7 +88,7 @@ final class PasswordController extends BaseController
         }
 
         if (! $email) {
-            return $response->withStatus(302)->withHeader('Location', '/password/reset');
+            return $this->resetPage($response, self::LINK_EXPIRED);
         }
 
         return $response->write(
@@ -106,9 +98,9 @@ final class PasswordController extends BaseController
 
     public function handleToken(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $token = $this->antiXss->xss_clean($request->getParam('token'));
-        $password = $request->getParam('password');
-        $confirm_password = $request->getParam('confirm_password');
+        $token = $this->antiXss->xss_clean(self::input($request, 'token'));
+        $password = self::input($request, 'password');
+        $confirm_password = self::input($request, 'confirm_password');
 
         if ($password !== $confirm_password) {
             return ResponseHelper::error($response, '两次输入不符合');
@@ -123,35 +115,40 @@ final class PasswordController extends BaseController
         try {
             [$email] = $redis->multi()->get('password_reset:' . $token)->del('password_reset:' . $token)->exec();
         } catch (RedisException) {
-            return ResponseHelper::error($response, '链接无效');
+            return ResponseHelper::error($response, self::LINK_EXPIRED);
         }
 
         if (! $email) {
-            return ResponseHelper::error($response, '链接无效');
+            return ResponseHelper::error($response, self::LINK_EXPIRED);
         }
 
         $user = (new User())->where('email', $email)->first();
 
         if ($user === null) {
-            return ResponseHelper::error($response, '链接无效');
-        }
-        // reset password
-        $hashPassword = Hash::passwordHash($password);
-        $user->pass = $hashPassword;
-        $forced_replacement = Config::obtain('enable_forced_replacement');
-
-        if ($forced_replacement) {
-            $user->renewConnection();
+            return ResponseHelper::error($response, self::LINK_EXPIRED);
         }
 
-        if (! $user->save()) {
-            return ResponseHelper::error($response, '重置失败，请重试');
+        Password::reset($user, $password);
+
+        return ResponseHelper::success($response->withHeader('HX-Redirect', '/auth/login'), '重置成功');
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function resetPage(Response $response, string $notice): ResponseInterface
+    {
+        $captcha = [];
+
+        if (Config::obtain('enable_reset_password_captcha')) {
+            $captcha = Captcha::generate();
         }
 
-        if ($forced_replacement) {
-            $user->removeLink();
-        }
-
-        return ResponseHelper::success($response, '重置成功');
+        return $response->write(
+            $this->view()
+                ->assign('captcha', $captcha)
+                ->assign('notice', $notice)
+                ->fetch('password/reset.tpl')
+        );
     }
 }

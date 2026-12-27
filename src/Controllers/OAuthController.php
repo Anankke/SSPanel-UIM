@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\Config;
-use App\Models\User;
 use App\Services\Cache;
 use App\Services\IM\ImType;
 use App\Utils\ResponseHelper;
@@ -19,20 +18,13 @@ use Psr\Http\Message\ResponseInterface;
 use RedisException;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
-use Smarty\Exception as SmartyException;
-use function hash;
-use function hash_hmac;
-use function implode;
 use function json_decode;
-use function strcmp;
-use function time;
 
 final class OAuthController extends BaseController
 {
     private static string $err_msg = 'OAuth 请求失败';
 
     /**
-     * @throws SmartyException
      * @throws GuzzleException
      * @throws RedisException
      */
@@ -41,8 +33,6 @@ final class OAuthController extends BaseController
         return match ($args['type']) {
             'slack' => $this->slack($request, $response, $args),
             'discord' => $this->discord($request, $response, $args),
-            'telegram' => $this->telegram($request, $response, $args),
-            default => $response->withStatus(404)->write($this->view()->fetch('404.tpl')),
         };
     }
 
@@ -63,12 +53,12 @@ final class OAuthController extends BaseController
             $team_id = Config::obtain('slack_team_id');
             $redirect_uri = $_ENV['baseUrl'] . '/oauth/slack';
 
-            return $response->withJson([
-                'ret' => 1,
-                'redir' => 'https://slack.com/openid/connect/authorize?response_type=code&scope=openid profile&client_id='
+            return $response->withHeader(
+                'HX-Redirect',
+                'https://slack.com/openid/connect/authorize?response_type=code&scope=openid profile&client_id='
                     . $client_id . '&state=' . $state . '&team=' . $team_id .
-                    '&nonce=' . $state . '&redirect_uri=' . $redirect_uri,
-            ]);
+                    '&nonce=' . $state . '&redirect_uri=' . $redirect_uri
+            );
         }
 
         $code = $request->getParam('code');
@@ -108,14 +98,9 @@ final class OAuthController extends BaseController
 
         $slack_user_id = $id_token->claims()->get('https://slack.com/user_id');
 
-        if ((new User())->where('im_type', ImType::Slack->value)->where('im_value', $slack_user_id)->first() !== null ||
-            ($user->im_type === ImType::Slack->value && $user->im_value === $slack_user_id)) {
+        if (! $user->bindIM(ImType::Slack, $slack_user_id)) {
             return ResponseHelper::error($response, 'Slack 账户已绑定');
         }
-
-        $user->im_type = ImType::Slack->value;
-        $user->im_value = $slack_user_id;
-        $user->save();
 
         return $response->withRedirect($_ENV['baseUrl'] . '/user/edit');
     }
@@ -135,12 +120,12 @@ final class OAuthController extends BaseController
             $client_id = Config::obtain('discord_client_id');
             $redirect_uri = $_ENV['baseUrl'] . '/oauth/discord';
 
-            return $response->withJson([
-                'ret' => 1,
-                'redir' => 'https://discord.com/api/oauth2/authorize?client_id=' . $client_id .
+            return $response->withHeader(
+                'HX-Redirect',
+                'https://discord.com/api/oauth2/authorize?client_id=' . $client_id .
                     '&redirect_uri=' . $redirect_uri .
-                    '&response_type=code&scope=guilds.join identify&state=' . $state,
-            ]);
+                    '&response_type=code&scope=guilds.join identify&state=' . $state
+            );
         }
 
         $code = $request->getParam('code');
@@ -193,14 +178,9 @@ final class OAuthController extends BaseController
 
         $discord_user_id = json_decode($user_response->getBody()->getContents(), true)['id'];
 
-        if ((new User())->where('im_type', ImType::Discord->value)->where('im_value', $discord_user_id)->first() !== null ||
-            ($user->im_type === ImType::Discord->value && $user->im_value === $discord_user_id)) {
+        if (! $user->bindIM(ImType::Discord, $discord_user_id)) {
             return ResponseHelper::error($response, 'Discord 账户已绑定');
         }
-
-        $user->im_type = ImType::Discord->value;
-        $user->im_value = $discord_user_id;
-        $user->save();
 
         if (Config::obtain('discord_guild_id') !== 0) {
             $discord_guild_url = 'https://discord.com/api/guilds/' . Config::obtain('discord_guild_id') .
@@ -222,42 +202,5 @@ final class OAuthController extends BaseController
         }
 
         return $response->withRedirect($_ENV['baseUrl'] . '/user/edit');
-    }
-
-    public function telegram(ServerRequest $request, Response $response, array $args): ResponseInterface
-    {
-        $user_auth = json_decode($request->getParam('user'), true);
-
-        $check_hash = $user_auth['hash'];
-        unset($user_auth['hash']);
-        $data_check_arr = [];
-
-        foreach ($user_auth as $key => $value) {
-            $data_check_arr[] = $key . '=' . $value;
-        }
-
-        sort($data_check_arr);
-        $data_check_string = implode("\n", $data_check_arr);
-        $secret_key = hash('sha256', Config::obtain('telegram_token'), true);
-        $hash = hash_hmac('sha256', $data_check_string, $secret_key);
-
-        if (strcmp($hash, $check_hash) !== 0 || (time() - $user_auth['auth_date']) > 86400) {
-            return ResponseHelper::error($response, self::$err_msg);
-        }
-
-        $telegram_id = $this->antiXss->xss_clean($user_auth['id']);
-        $user = $this->user;
-
-        if ((new User())->where('im_type', ImType::Telegram->value)->where('im_value', $telegram_id)->first() !== null ||
-            ($user->im_type === ImType::Telegram->value && $user->im_value === $telegram_id)) {
-            return ResponseHelper::error($response, 'Telegram 账户已绑定');
-        }
-
-        $user->im_type = ImType::Telegram->value;
-        $user->im_value = $telegram_id;
-
-        $user->save();
-
-        return ResponseHelper::success($response, '绑定成功');
     }
 }

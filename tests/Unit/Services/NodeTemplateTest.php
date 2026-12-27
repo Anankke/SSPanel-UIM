@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Smarty\Smarty;
 
-it('renders Hysteria2 defaults without interpreting JavaScript objects as Smarty tags', function (string $page) {
+it('renders the script of the node form without leaving Smarty tags in it', function (string $page) {
     $templatePath = dirname(__DIR__, 3) . '/resources/views/tabler/admin/node/' . $page . '.tpl';
     expect(is_readable($templatePath))->toBeTrue("Template is not readable: {$templatePath}");
     $source = file_get_contents($templatePath);
@@ -35,9 +35,7 @@ it('renders Hysteria2 defaults without interpreting JavaScript objects as Smarty
         $rendered = $smarty->fetch('string:' . $source);
 
         expect($rendered)
-            ->toContain("masquerade: {type: '404'}")
-            ->toContain("quicParams: {congestion: 'bbr'}")
-            ->toContain("portHopping: {enabled: false, autoConfigureFirewall: false, ports: ''}")
+            ->toContain('followNodeType(editor);')
             ->toContain("name: $('#name').val()")
             ->toContain('1234);')
             ->not->toContain('{literal}')

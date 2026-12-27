@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Models\Config;
+use App\Models\EmailQueue;
+use App\Models\InviteCode;
+use App\Models\Link;
 use App\Models\Order;
+use App\Models\Paylist;
 use App\Models\User;
 use App\Services\Cron;
 use App\Services\DB;
@@ -53,7 +58,7 @@ it('adds a bandwidth order to the user and marks the order activated', function 
     $order = cronTestOrder($user->id, 'bandwidth', ['bandwidth' => 2]);
 
     ob_start();
-    Cron::processBandwidthOrderActivation();
+    Cron::processOrderActivation();
     ob_end_clean();
 
     expect(User::find($user->id)->transfer_enable)->toBe(1000 + Tools::gbToB(2))
@@ -67,24 +72,107 @@ it('adds the stored value on top of the current database value', function () {
     User::where('id', $user->id)->update(['transfer_enable' => 500]);
 
     ob_start();
-    Cron::processBandwidthOrderActivation();
+    Cron::processOrderActivation();
     ob_end_clean();
 
     expect(User::find($user->id)->transfer_enable)->toBe(500 + Tools::gbToB(1))
         ->and(Order::find($order->id)->status)->toBe('activated');
 });
 
-it('credits the other top-ups when the account of one is gone', function () {
-    $user = cronTestUser();
-    $orphan = cronTestOrder($user->id + 1000, 'topup', ['amount' => 5]);
-    $order = cronTestOrder($user->id, 'topup', ['amount' => 7]);
+it('resets the traffic of the day it is given', function () {
+    $users = array_map(static function (int $day): User {
+        $user = cronTestUser();
+        User::where('id', $user->id)->update(['auto_reset_day' => $day, 'auto_reset_bandwidth' => 1, 'u' => 5]);
+
+        return $user;
+    }, [24, 25]);
 
     ob_start();
-    Cron::processTopupOrderActivation();
-    $output = ob_get_clean();
+    Cron::resetFreeUserBandwidth(new DateTimeImmutable('2026-12-24 23:55'));
+    ob_end_clean();
 
-    expect(Order::find($order->id)->status)->toBe('activated')
-        ->and(User::find($user->id)->money)->toBe(7.0)
-        ->and(Order::find($orphan->id)->status)->toBe('pending_activation')
-        ->and($output)->toContain('#' . $orphan->id);
+    expect(array_map(static fn (User $user): int => User::find($user->id)->u, $users))->toBe([0, 5]);
+});
+
+it('takes the class away when it ends, and the traffic only when it is to be reset', function (int $reset, array $traffic) {
+    $user = cronTestUser();
+    User::where('id', $user->id)->update([
+        'class' => 2,
+        'class_expire' => date('Y-m-d H:i:s', time() - 60),
+        'transfer_enable' => 1000,
+        'u' => 100,
+        'd' => 200,
+        'transfer_today' => 30,
+    ]);
+    siteSetting('class_expire_reset_traffic', $reset);
+
+    ob_start();
+    Cron::expirePaidUserAccount();
+    ob_end_clean();
+
+    expect(User::find($user->id)->only(['class', 'transfer_enable', 'u', 'd', 'transfer_today']))
+        ->toBe(['class' => 0, ...$traffic]);
+})->with([
+    'kept' => [-1, ['transfer_enable' => 1000, 'u' => 100, 'd' => 200, 'transfer_today' => 30]],
+    'reset' => [0, ['transfer_enable' => 0, 'u' => 0, 'd' => 0, 'transfer_today' => 0]],
+]);
+
+it('tells a paying user once that the traffic runs low, and again after it did not', function () {
+    importTestSettings();
+    Config::set('notify_limit_mode', 'per');
+    Config::set('notify_limit_value', '20');
+    $user = cronTestUser();
+    $without_traffic = cronTestUser();
+    User::whereIn('id', [$user->id, $without_traffic->id])->update(['class' => 1]);
+    $mails = [];
+
+    foreach ([79, 81, 81, 10, 90] as $used) {
+        User::where('id', $user->id)->update(['transfer_enable' => 100, 'd' => $used]);
+        ob_start();
+        Cron::sendPaidUserUsageLimitNotification();
+        ob_end_clean();
+        $mails[] = EmailQueue::where('to_email', $user->email)->count();
+    }
+
+    expect($mails)->toBe([0, 1, 1, 1, 2])
+        ->and(EmailQueue::where('to_email', $without_traffic->email)->count())->toBe(0);
+});
+
+it('takes the links and invitations of inactive users only', function () {
+    [$inactive, $active] = [cronTestUser(), cronTestUser()];
+    User::where('id', $inactive->id)->update(['is_inactive' => 1]);
+
+    foreach ([$inactive, $active] as $user) {
+        Link::query()->insert(['token' => bin2hex(random_bytes(8)), 'userid' => $user->id]);
+        InviteCode::query()->insert(['code' => bin2hex(random_bytes(8)), 'user_id' => $user->id]);
+    }
+
+    ob_start();
+    Cron::removeInactiveUserLinkAndInvite();
+    ob_end_clean();
+    $ids = [$inactive->id, $active->id];
+
+    expect(Link::whereIn('userid', $ids)->pluck('userid')->all())->toBe([$active->id])
+        ->and(InviteCode::whereIn('user_id', $ids)->pluck('user_id')->all())->toBe([$active->id]);
+});
+
+it('mails what was paid yesterday, also by a user who is gone', function () {
+    importTestSettings();
+    $admin = cronTestUser();
+    User::where('id', $admin->id)->update(['is_admin' => 1]);
+    $payer = cronTestUser();
+    $end = new DateTimeImmutable('today');
+
+    foreach ([$payer->id, 4000000] as $user_id) {
+        Paylist::query()->insert([
+            'userid' => $user_id, 'total' => 5, 'status' => 1, 'tradeno' => bin2hex(random_bytes(8)), 'datetime' => $end->getTimestamp() - 60,
+        ]);
+    }
+
+    ob_start();
+    Cron::sendDailyFinanceMail($end);
+    ob_end_clean();
+    $text = json_decode(EmailQueue::where('to_email', $admin->email)->value('array'))->text;
+
+    expect($text)->toContain($payer->user_name)->toContain('>4000000<');
 });

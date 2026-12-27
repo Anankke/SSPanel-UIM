@@ -1,0 +1,130 @@
+body.dark {
+    color-scheme: dark;
+    background-color: #15171c;
+}
+
+.dark,
+.dark legend,
+.dark .menu-content .nav a,
+.dark .dropdown-menu a,
+.dark .menu-logo,
+.dark .modal-title,
+.dark .card-heading,
+.dark .nodetitle a span,
+.dark .nodetitle a i,
+.dark .text-white,
+.dark .text-black-hint,
+.dark .user-info .nodetype,
+.dark .user-info .nodeinfo span,
+.dark .progressbar .label,
+.dark .btn-flat:not(.btn-checkin),
+.dark .shop-price,
+.dark .shop-name,
+.dark .shop-content-left,
+.dark .shop-text,
+.dark .shop-content span,
+.dark .data-table th {
+    color: #d5d9e0 !important;
+}
+
+.dark .card,
+.dark .menu-scroll,
+.dark .dropdown-menu,
+.dark .modal-content,
+.dark .table,
+.dark .tile,
+.dark .node-card,
+.dark .nodetitle>a,
+.dark .view-switch,
+.dark .shop-drop,
+.dark .auth-main,
+.dark .progressbar .label,
+.dark .progressbar .before,
+.dark .pay-buttons .btn {
+    background-color: #20242c;
+    border-color: #343a45;
+}
+
+.dark .ui-footer {
+    background-color: rgba(32, 36, 44, .5);
+    border-color: #343a45;
+}
+
+.dark .form-control,
+.dark .data-table-bar select,
+.dark .data-table-bar input {
+    background-color: #2b303a;
+    border-color: #4a5160;
+    opacity: 1;
+}
+
+.dark select.form-control {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23d5d9e0'%3E%3Cpath d='m7 10 5 5 5-5z'/%3E%3C/svg%3E");
+    background-size: 20px;
+    background-position: calc(100% - 8px) center;
+}
+
+.dark .floating-label {
+    z-index: 2;
+    color: #8f97a5;
+    pointer-events: none;
+}
+
+.dark .nodetraffic span,
+.dark .nodecheck span,
+.dark .btn-checkin {
+    color: #a3abb8 !important;
+}
+
+.dark .card-side,
+.dark .btn-dl,
+.dark .view-switch button[aria-pressed=true],
+.dark .data-table tbody tr:hover,
+.dark .table-hover tr:hover,
+.dark .table th,
+.dark .menu-content .nav a:hover,
+.dark .menu-content .nav a:focus,
+.dark .dropdown-menu a:hover,
+.dark .dropdown-menu a:focus,
+.dark code {
+    background-color: #2b303a;
+    border-color: #343a45;
+}
+
+.dark .card,
+.dark .tile,
+.dark .btn-dl:hover,
+.dark .node-card,
+.dark .nodetitle>a,
+.dark .view-switch,
+.dark dialog.modal-dialog {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .5);
+}
+
+.dark .menu-logo,
+.dark .table tr,
+.dark .table td,
+.dark .table th,
+.dark .table,
+.dark .data-table td,
+.dark .data-table th,
+.dark .user-info .nodeinfo,
+.dark hr,
+.dark .tab-nav {
+    border-color: #343a45;
+}
+
+.dark .card-tag {
+    background-color: transparent;
+}
+
+.dark .ui-content-header {
+    background-blend-mode: multiply;
+    background-color: #6b7280;
+}
+
+.dark .json-editor .jsoneditor-outer,
+.dark .json-editor .jsoneditor-statusbar,
+.dark .json-editor .jsoneditor-navigation-bar {
+    filter: invert(.86) hue-rotate(180deg);
+}

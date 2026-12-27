@@ -11,7 +11,7 @@ beforeEach(function () {
     DB::connection()->beginTransaction();
     $this->env = $_ENV;
     // The subscription templates are not part of the test config, load the shipped example profile.
-    require BASE_PATH . '/config/appprofile.example.php';
+    \App\Services\AppProfile::get('Clash_Config');
     $this->profile = static fn (User $user): array => yaml_parse(Subscribe::getContent($user, 'clash'));
 });
 

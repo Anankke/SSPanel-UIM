@@ -56,6 +56,10 @@
                                         <td>{$moneylog->remark}</td>
                                         <td>{$moneylog->create_time}</td>
                                     </tr>
+                                {foreachelse}
+                                    <tr>
+                                        <td colspan="6">暂无余额记录</td>
+                                    </tr>
                                 {/foreach}
                                 </tbody>
                             </table>

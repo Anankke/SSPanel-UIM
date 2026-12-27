@@ -6,8 +6,14 @@ use App\Middleware\Admin;
 use App\Middleware\BodyLimit;
 use App\Middleware\Guest;
 use App\Middleware\NodeToken;
+use App\Middleware\PPanelToken;
 use App\Middleware\SameOrigin;
+use App\Middleware\SogaToken;
+use App\Middleware\UniProxyToken;
 use App\Middleware\User;
+use App\Middleware\UserApi;
+use App\Middleware\UserApiToken;
+use App\Models\Config;
 use Slim\Routing\RouteCollectorProxy;
 
 return static function (Slim\App $app): void {
@@ -15,6 +21,7 @@ return static function (Slim\App $app): void {
     $app->get('/', App\Controllers\HomeController::class . ':index');
     $app->get('/tos', App\Controllers\HomeController::class . ':tos');
     $app->get('/staff', App\Controllers\HomeController::class . ':staff');
+    $app->get('/healthz', App\Controllers\HealthController::class . ':index');
     // Error Page
     $app->get('/404', App\Controllers\HomeController::class . ':notFound');
     $app->get('/405', App\Controllers\HomeController::class . ':methodNotAllowed');
@@ -23,18 +30,18 @@ return static function (Slim\App $app): void {
     $app->post('/callback/{type}', App\Controllers\CallbackController::class . ':index');
     // OAuth
     $app->group('/oauth', static function (RouteCollectorProxy $group): void {
-        $group->post('/{type}', App\Controllers\OAuthController::class . ':index');
-        // Slack 与 Discord 跳回来是 GET，Telegram 由页面 POST
-        $group->get('/{type:slack|discord}', App\Controllers\OAuthController::class . ':index');
+        $group->map(['GET', 'POST'], '/{type:slack|discord}', App\Controllers\OAuthController::class . ':index');
     })->add(new User())->add(new SameOrigin());
     // 通用订阅
-    $app->get('/sub/{token}/{subtype}', App\Controllers\SubController::class . ':index');
+    $app->get('/sub/{token}[/{subtype}]', App\Controllers\SubController::class . ':index')->add(new BodyLimit());
     // User
     $app->group('/user', static function (RouteCollectorProxy $group): void {
         $group->get('', App\Controllers\UserController::class . ':index');
         $group->get('/', App\Controllers\UserController::class . ':index');
         // 签到
         $group->post('/checkin', App\Controllers\UserController::class . ':checkin');
+        // 用等级天数换流量
+        $group->post('/trade_days', App\Controllers\UserController::class . ':tradeDays');
         // 公告
         $group->get('/announcement', App\Controllers\UserController::class . ':announcement');
         // 文档
@@ -45,6 +52,8 @@ return static function (Slim\App $app): void {
         // Invite
         $group->get('/invite', App\Controllers\User\InviteController::class . ':index');
         $group->post('/invite/reset', App\Controllers\User\InviteController::class . ':reset');
+        $group->post('/invite/transfer', App\Controllers\User\InviteController::class . ':transfer');
+        $group->post('/invite/withdraw', App\Controllers\User\InviteController::class . ':withdraw');
         // 封禁
         $group->get('/banned', App\Controllers\UserController::class . ':banned');
         // 节点
@@ -71,6 +80,7 @@ return static function (Slim\App $app): void {
         $group->post('/edit/method', App\Controllers\User\InfoController::class . ':updateMethod');
         $group->post('/edit/url_reset', App\Controllers\User\InfoController::class . ':resetUrl');
         $group->post('/edit/daily_mail', App\Controllers\User\InfoController::class . ':updateDailyMail');
+        $group->post('/edit/auto_day_trade', App\Controllers\User\InfoController::class . ':updateAutoDayTrade');
         $group->post('/edit/contact_method', App\Controllers\User\InfoController::class . ':updateContactMethod');
         $group->post('/edit/theme', App\Controllers\User\InfoController::class . ':updateTheme');
         $group->post('/edit/theme_mode', App\Controllers\User\InfoController::class . ':updateThemeMode');
@@ -97,6 +107,8 @@ return static function (Slim\App $app): void {
         $group->get('/order/create', App\Controllers\User\OrderController::class . ':create');
         $group->post('/order/create', App\Controllers\User\OrderController::class . ':process');
         $group->get('/order/{id:[0-9]+}/view', App\Controllers\User\OrderController::class . ':detail');
+        $group->post('/order/{id:[0-9]+}/cancel', App\Controllers\User\OrderController::class . ':cancel');
+        $group->post('/order/{id:[0-9]+}/auto_renew', App\Controllers\User\OrderController::class . ':autoRenew');
         $group->post('/order/ajax', App\Controllers\User\OrderController::class . ':ajax');
         // 账单页面
         $group->get('/invoice', App\Controllers\User\InvoiceController::class . ':index');
@@ -202,6 +214,7 @@ return static function (Slim\App $app): void {
         $group->get('/user', App\Controllers\Admin\UserController::class . ':index');
         $group->get('/user/{id:[0-9]+}/edit', App\Controllers\Admin\UserController::class . ':edit');
         $group->put('/user/{id:[0-9]+}', App\Controllers\Admin\UserController::class . ':update');
+        $group->delete('/user/{id:[0-9]+}/mfa', App\Controllers\Admin\UserController::class . ':disableMfa');
         $group->post('/user/create', App\Controllers\Admin\UserController::class . ':create');
         $group->delete('/user/{id}', App\Controllers\Admin\UserController::class . ':delete');
         $group->post('/user/ajax', App\Controllers\Admin\UserController::class . ':ajax');
@@ -223,6 +236,11 @@ return static function (Slim\App $app): void {
         // 返利日志
         $group->get('/payback', App\Controllers\Admin\PaybackController::class . ':index');
         $group->post('/payback/ajax', App\Controllers\Admin\PaybackController::class . ':ajax');
+        // 提现申请
+        $group->get('/withdrawal', App\Controllers\Admin\WithdrawalController::class . ':index');
+        $group->post('/withdrawal/ajax', App\Controllers\Admin\WithdrawalController::class . ':ajax');
+        $group->post('/withdrawal/{id:[0-9]+}/pay', App\Controllers\Admin\WithdrawalController::class . ':pay');
+        $group->post('/withdrawal/{id:[0-9]+}/reject', App\Controllers\Admin\WithdrawalController::class . ':reject');
         // 用户余额日志
         $group->get('/money', App\Controllers\Admin\MoneyLogController::class . ':index');
         $group->post('/money/ajax', App\Controllers\Admin\MoneyLogController::class . ':ajax');
@@ -235,7 +253,9 @@ return static function (Slim\App $app): void {
         $group->post('/syslog/ajax', App\Controllers\Admin\SysLogController::class . ':ajax');
         // 系统状态
         $group->get('/system', App\Controllers\Admin\SystemController::class . ':index');
+        $group->get('/system/template', App\Controllers\Admin\SystemController::class . ':template');
         $group->post('/system/check_update', App\Controllers\Admin\SystemController::class . ':checkUpdate');
+        $group->post('/system/check_certificate', App\Controllers\Admin\SystemController::class . ':checkCertificate');
         // 设置中心
         $group->get('/setting/billing', App\Controllers\Admin\Setting\BillingController::class . ':index');
         $group->post('/setting/billing', App\Controllers\Admin\Setting\BillingController::class . ':save');
@@ -271,6 +291,8 @@ return static function (Slim\App $app): void {
         $group->post('/setting/ref', App\Controllers\Admin\Setting\RefController::class . ':save');
         $group->get('/setting/reg', App\Controllers\Admin\Setting\RegController::class . ':index');
         $group->post('/setting/reg', App\Controllers\Admin\Setting\RegController::class . ':save');
+        $group->get('/setting/site', App\Controllers\Admin\Setting\SiteController::class . ':index');
+        $group->post('/setting/site', App\Controllers\Admin\Setting\SiteController::class . ':save');
         $group->get('/setting/sub', App\Controllers\Admin\Setting\SubController::class . ':index');
         $group->post('/setting/sub', App\Controllers\Admin\Setting\SubController::class . ':save');
         $group->get('/setting/support', App\Controllers\Admin\Setting\SupportController::class . ':index');
@@ -333,24 +355,103 @@ return static function (Slim\App $app): void {
         $group->get('/func/ping', App\Controllers\WebAPI\FuncController::class . ':ping');
     })->add(new NodeToken());
 
-    // Admin REST API
-    //$app->group('/admin/api/v1', function (RouteCollectorProxy $group): void {
-    //    $group->post('/{action}', App\Controllers\Api\AdminApiV1Controller::class . ':actionHandler');
-    //})->add(new AdminApi());
+    // PPanel 节点接口
+    $app->group('', static function (RouteCollectorProxy $group): void {
+        $group->get('/v2/server/{id:[0-9]+}', App\Controllers\NodeApi\PPanel::class . ':config');
+        $group->get('/v1/server/user', App\Controllers\NodeApi\PPanel::class . ':users');
+        $group->get('/v1/server/alivelist', App\Controllers\NodeApi\PPanel::class . ':alive');
+        $group->post('/v1/server/push', App\Controllers\NodeApi\PPanel::class . ':traffic');
+        $group->post('/v1/server/online', App\Controllers\NodeApi\PPanel::class . ':online');
+        $group->post('/v1/server/device', App\Controllers\NodeApi\PPanel::class . ':device');
+        $group->post('/v1/server/status', App\Controllers\NodeApi\PPanel::class . ':status');
+    })->add(new PPanelToken());
 
-    // User REST API
-    //$app->group('/user/api/v1', function (RouteCollectorProxy $group): void {
-    //    $group->post('/{action}', App\Controllers\Api\UserApiV1Controller::class . ':actionHandler');
-    //})->add(new UserApi());
+    // V2Board 一系的节点接口：v2node、V2bX、Xboard-Node
+    $app->group('/api', static function (RouteCollectorProxy $group): void {
+        $group->get('/v1/server/UniProxy/config', App\Controllers\NodeApi\UniProxy::class . ':config');
+        $group->get('/v1/server/UniProxy/user', App\Controllers\NodeApi\UniProxy::class . ':user');
+        $group->get('/v1/server/UniProxy/alivelist', App\Controllers\NodeApi\UniProxy::class . ':aliveList');
+        $group->post('/v1/server/UniProxy/push', App\Controllers\NodeApi\UniProxy::class . ':push');
+        $group->post('/v1/server/UniProxy/alive', App\Controllers\NodeApi\UniProxy::class . ':alive');
+        $group->post('/v1/server/UniProxy/status', App\Controllers\NodeApi\UniProxy::class . ':status');
+        $group->get('/v2/server/config', App\Controllers\NodeApi\UniProxy::class . ':v2nodeConfig');
+        $group->post('/v2/server/handshake', App\Controllers\NodeApi\UniProxy::class . ':handshake');
+        $group->post('/v2/server/report', App\Controllers\NodeApi\UniProxy::class . ':report');
+    })->add(new UniProxyToken());
 
-    // WebAPI V2(Aka Node API V1)
-    //$app->group('/node/api/v1', function (RouteCollectorProxy $group): void {
-    //    $group->put('/heartbeat', App\Controllers\Api\NodeApiV1Controller::class . ':getHeartbeat');
-    //    $group->get('/info', App\Controllers\Api\NodeApiV1Controller::class . ':getInfo');
-    //    $group->get('/user', App\Controllers\Api\NodeApiV1Controller::class . ':getUser');
-    //    $group->get('/detect_rule', App\Controllers\Api\NodeApiV1Controller::class . ':getDetectRule');
-    //    $group->post('/user/traffic', App\Controllers\Api\NodeApiV1Controller::class . ':addUserTraffic');
-    //    $group->post('/user/online_ip', App\Controllers\Api\NodeApiV1Controller::class . ':addUserOnlineIp');
-    //    $group->post('/user/detect_log', App\Controllers\Api\NodeApiV1Controller::class . ':addUserDetectLog');
-    //})->add(new NodeApi());
+    // soga-v1 节点接口
+    $app->group('/api/v1', static function (RouteCollectorProxy $group): void {
+        $group->get('/node', App\Controllers\NodeApi\SogaV1::class . ':config');
+        $group->get('/users', App\Controllers\NodeApi\SogaV1::class . ':users');
+        $group->get('/audit_rules', App\Controllers\NodeApi\SogaV1::class . ':auditRules');
+        $group->get('/white_list', App\Controllers\NodeApi\SogaV1::class . ':whiteList');
+        $group->post('/traffic', App\Controllers\NodeApi\SogaV1::class . ':traffic');
+        $group->post('/alive_ip', App\Controllers\NodeApi\SogaV1::class . ':aliveIp');
+        $group->post('/audit_log', App\Controllers\NodeApi\SogaV1::class . ':auditLog');
+        $group->post('/status', App\Controllers\NodeApi\SogaV1::class . ':status');
+    })->add(new SogaToken());
+
+    // V2Board 用户接口
+    $app->group('/api/v1', static function (RouteCollectorProxy $group): void {
+        $group->get('/guest/comm/config', App\Controllers\UserApi\ConfigController::class . ':guest');
+        $group->post('/passport/auth/login', App\Controllers\UserApi\PassportController::class . ':login');
+        $group->post('/passport/auth/register', App\Controllers\UserApi\PassportController::class . ':register');
+        $group->post('/passport/auth/forget', App\Controllers\UserApi\PassportController::class . ':forget');
+        $group->post('/passport/comm/sendEmailVerify', App\Controllers\UserApi\PassportController::class . ':sendCode');
+        $group->get('/client/subscribe', App\Controllers\UserApi\ServerController::class . ':subscribe');
+
+        $group->group('/user', static function (RouteCollectorProxy $group): void {
+            $group->get('/checkLogin', App\Controllers\UserApi\AccountController::class . ':checkLogin');
+            $group->get('/info', App\Controllers\UserApi\AccountController::class . ':info');
+            $group->get('/getSubscribe', App\Controllers\UserApi\AccountController::class . ':subscription');
+            $group->get('/resetSecurity', App\Controllers\UserApi\AccountController::class . ':resetSecurity');
+            $group->post('/changePassword', App\Controllers\UserApi\AccountController::class . ':changePassword');
+            $group->get('/getStat', App\Controllers\UserApi\AccountController::class . ':stat');
+            $group->get('/stat/getTrafficLog', App\Controllers\UserApi\AccountController::class . ':trafficLog');
+            $group->post('/redeemgiftcard', App\Controllers\UserApi\AccountController::class . ':redeemGiftCard');
+            $group->get('/comm/config', App\Controllers\UserApi\ConfigController::class . ':member');
+            $group->get('/plan/fetch', App\Controllers\UserApi\OrderController::class . ':plans');
+            $group->post('/coupon/check', App\Controllers\UserApi\OrderController::class . ':checkCoupon');
+            $group->post('/order/save', App\Controllers\UserApi\OrderController::class . ':save');
+            $group->get('/order/fetch', App\Controllers\UserApi\OrderController::class . ':fetch');
+            $group->get('/order/detail', App\Controllers\UserApi\OrderController::class . ':detail');
+            $group->get('/order/check', App\Controllers\UserApi\OrderController::class . ':check');
+            $group->post('/order/cancel', App\Controllers\UserApi\OrderController::class . ':cancel');
+            $group->get(
+                '/order/getPaymentMethod',
+                App\Controllers\UserApi\OrderController::class . ':paymentMethods'
+            );
+            $group->post('/order/checkout', App\Controllers\UserApi\OrderController::class . ':checkout');
+            $group->get('/server/fetch', App\Controllers\UserApi\ServerController::class . ':fetch');
+            $group->get('/notice/fetch', App\Controllers\UserApi\ContentController::class . ':notices');
+            $group->get('/knowledge/fetch', App\Controllers\UserApi\ContentController::class . ':knowledge');
+            $group->get('/ticket/fetch', App\Controllers\UserApi\TicketController::class . ':fetch');
+            $group->post('/ticket/save', App\Controllers\UserApi\TicketController::class . ':save');
+            $group->post('/ticket/reply', App\Controllers\UserApi\TicketController::class . ':reply');
+            $group->post('/ticket/close', App\Controllers\UserApi\TicketController::class . ':close');
+            $group->get('/invite/fetch', App\Controllers\UserApi\InviteController::class . ':fetch');
+            $group->get('/invite/save', App\Controllers\UserApi\InviteController::class . ':save');
+            $group->get('/invite/details', App\Controllers\UserApi\InviteController::class . ':details');
+            $group->post('/transfer', App\Controllers\UserApi\InviteController::class . ':transfer');
+            $group->post('/ticket/withdraw', App\Controllers\UserApi\InviteController::class . ':withdraw');
+        })->add(new UserApiToken());
+
+        // 浏览器先发 OPTIONS；没做的地址也要带跨域头，页面才读得到 404
+        $group->any(
+            '/{area:guest|passport|user|client}/{path:.*}',
+            App\Controllers\UserApi\ConfigController::class . ':missing'
+        );
+    })->add(new BodyLimit())->add(new UserApi());
+
+    // 旧站的订阅路径，Xboard 的令牌在路径里。写成变量：静态路径和上面哪条撞上，FastRoute 就抛错，整个站都打不开
+    $old_subscribe_path = trim((string) Config::obtain('v2board_subscribe_path'), '/');
+    $token_in_path = str_ends_with($old_subscribe_path, '/{token}') ? '/{token}' : '';
+    $old_subscribe_path = substr($old_subscribe_path, 0, strlen($old_subscribe_path) - strlen($token_in_path));
+
+    if ($old_subscribe_path !== '') {
+        $app->get(
+            '/{old_subscribe_path:' . preg_quote($old_subscribe_path, '~') . '}' . $token_in_path,
+            App\Controllers\UserApi\ServerController::class . ':subscribe'
+        )->add(new BodyLimit())->add(new UserApi());
+    }
 };

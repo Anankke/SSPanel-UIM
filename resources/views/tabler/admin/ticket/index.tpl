@@ -40,10 +40,11 @@
     {include file='datatable.tpl'}
 
     <script>
+        tableConfig.serverSide = true;
         tableConfig.ajax = {
             url: '/admin/ticket/ajax',
             type: 'POST',
-            dataSrc: 'tickets'
+            dataSrc: 'tickets.data'
         };
         tableConfig.order = [
             [1, 'desc']
@@ -67,7 +68,7 @@
             $('#notice-confirm').off('click').on('click', function () {
                 $.ajax({
                     url: "/admin/ticket/" + ticket_id + '/close',
-                    type: 'PUT',
+                    type: 'POST',
                     dataType: "json",
                     success: function (data) {
                         if (data.ret === 1) {

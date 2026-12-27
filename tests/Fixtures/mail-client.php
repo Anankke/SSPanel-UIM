@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 /*
  * Runs one job of the panel's mail code in its own process and prints the outcome as JSON.
- * The settings, the queue and the system log are temporary tables, so jobs can run side by side. A job with a
- * "database" keeps its queue and its system log there instead, for other processes to work on as well.
+ * It works on the database of the job, which other jobs may be working on as well, but with settings of its own.
  */
 
 use App\Services\Cron;
 use App\Services\DB;
 use App\Services\Mail;
+use App\Services\Migrations;
+use Illuminate\Database\Schema\Blueprint;
+use Tests\Fixtures\LabDatabase;
 
 use const PHP_EOL;
 
@@ -20,20 +22,25 @@ $job = json_decode($argv[1], true);
 ini_set('display_errors', 'stderr');
 ini_set('memory_limit', '-1');
 
+$_ENV['db_database'] = LabDatabase::name($job['database']);
 DB::init();
+$tables = (require array_first((new Migrations())->files()))->tables();
 
-if (isset($job['database'])) {
-    DB::statement("CREATE DATABASE IF NOT EXISTS {$job['database']}");
-    DB::statement("CREATE TABLE IF NOT EXISTS {$job['database']}.email_queue LIKE email_queue");
-    DB::statement("CREATE TABLE IF NOT EXISTS {$job['database']}.syslog LIKE syslog");
-    DB::statement("CREATE TEMPORARY TABLE {$job['database']}.config LIKE config");
-    DB::statement("USE {$job['database']}");
-} else {
-    foreach (['config', 'email_queue', 'syslog'] as $table) {
-        DB::statement("CREATE TEMPORARY TABLE lab_{$table} LIKE {$table}");
-        DB::statement("ALTER TABLE lab_{$table} RENAME {$table}");
+foreach (['email_queue', 'syslog'] as $table) {
+    if (! DB::schema()->hasTable($table)) {
+        DB::schema()->create($table, $tables[$table]);
     }
 }
+
+if (DB::connection()->getDriverName() === 'sqlsrv') {
+    // A temporary table has another name there, so jobs on one database share the settings of the last to start.
+    DB::schema()->dropIfExists('config');
+}
+
+DB::schema()->create('config', static function (Blueprint $table) use ($tables): void {
+    DB::connection()->getDriverName() === 'sqlsrv' || $table->temporary();
+    $tables['config']($table);
+});
 
 foreach (json_decode(file_get_contents(BASE_PATH . '/config/settings.json'), true) as $row) {
     $row['value'] = $job['config'][$row['item']] ?? $row['value'];
@@ -58,11 +65,18 @@ foreach ($job['queue'] ?? [] as $to => $age) {
  */
 function pass(int $seconds): void
 {
-    DB::statement(
-        "UPDATE email_queue SET `time` = `time` - ?, `array` = IF(JSON_EXISTS(`array`, '$._retry.due'), "
-        . "JSON_SET(`array`, '$._retry.due', JSON_VALUE(`array`, '$._retry.due') - ?), `array`)",
-        [$seconds, $seconds]
-    );
+    foreach (DB::table('email_queue')->get() as $mail) {
+        $array = json_decode($mail->array);
+
+        if (isset($array->_retry)) {
+            $array->_retry->due -= $seconds;
+        }
+
+        DB::table('email_queue')->where('id', $mail->id)->update([
+            'time' => $mail->time - $seconds,
+            'array' => json_encode($array),
+        ]);
+    }
 }
 
 $outcome = ['thrown' => null, 'message' => null, 'previous' => null];

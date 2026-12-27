@@ -129,7 +129,7 @@ final class ImController extends BaseController
                 $telegram = new Api($request->getParam('bot_token'), false, new HttpClient());
                 $telegram->removeWebhook();
                 $telegram->setWebhook([
-                    'url' => $_ENV['baseUrl'] . '/callback/telegram',
+                    'url' => Tools::callbackUrl('/callback/telegram'),
                     'secret_token' => $webhook_token,
                 ]);
 
@@ -156,7 +156,7 @@ final class ImController extends BaseController
         try {
             (new Telegram())->send(
                 (int) $request->getParam('telegram_chat_id'),
-                I18n::trans('bot.test_message', $_ENV['locale']),
+                I18n::trans('bot.test_message', Config::obtain('locale')),
             );
         } catch (TelegramSDKException|\Exception $e) {
             return $response->withJson([
@@ -176,7 +176,7 @@ final class ImController extends BaseController
         try {
             (new Discord())->send(
                 (string) $request->getParam('discord_channel_id'),
-                I18n::trans('bot.test_message', $_ENV['locale']),
+                I18n::trans('bot.test_message', Config::obtain('locale')),
             );
         } catch (GuzzleException|\Exception $e) {
             return $response->withJson([
@@ -196,7 +196,7 @@ final class ImController extends BaseController
         try {
             (new Slack())->send(
                 (string) $request->getParam('slack_channel_id'),
-                I18n::trans('bot.test_message', $_ENV['locale']),
+                I18n::trans('bot.test_message', Config::obtain('locale')),
             );
         } catch (GuzzleException|\Exception $e) {
             return $response->withJson([

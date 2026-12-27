@@ -56,6 +56,16 @@ final class Mail
         };
     }
 
+    public static function isOff(): bool
+    {
+        return Config::obtain('email_driver') === 'none';
+    }
+
+    public static function siteUrl(): string
+    {
+        return $_ENV['mailUrl'] ?? $_ENV['baseUrl'];
+    }
+
     /**
      * @throws Exception
      */
@@ -65,7 +75,7 @@ final class Mail
         $smarty->setTemplateDir(BASE_PATH . '/resources/email/');
         $smarty->setCompileDir(BASE_PATH . '/storage/framework/smarty/compile/');
         $smarty->setCacheDir(BASE_PATH . '/storage/framework/smarty/cache/');
-        $smarty->assign('config', View::getConfig());
+        $smarty->assign('config', ['baseUrl' => self::siteUrl()] + View::getConfig());
 
         foreach ($ary as $key => $value) {
             $smarty->assign($key, $value);
@@ -85,8 +95,10 @@ final class Mail
             $body = self::genHtml($template, $array);
 
             self::getClient()->send($to, $subject, $body);
+            Health::mailSent();
         } catch (Throwable $e) {
             $reason = self::redact($e->getMessage());
+            Health::mailFailed();
 
             if ($channel !== null) {
                 self::log($channel, "邮件发送失败 ({$template}) {$to}: {$reason}");
@@ -101,7 +113,6 @@ final class Mail
         try {
             $logger = new Logger($channel);
             $logger->pushHandler(new DBHandler());
-            // syslog.level is an unsigned TINYINT, WARNING (300) and above do not fit.
             $logger->notice(mb_substr($message, 0, 1024));
         } catch (Throwable) {
             error_log($message);

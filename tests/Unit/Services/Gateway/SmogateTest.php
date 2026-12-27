@@ -26,6 +26,7 @@ namespace {
     use App\Models\User;
     use App\Services\DB;
     use App\Services\Gateway\Smogate;
+    use Illuminate\Database\MySqlConnection;
 
     final class SmogateApi
     {
@@ -99,7 +100,10 @@ namespace {
     ]);
 
     it('charges the invoice price whatever amount the request carries', function (string $amount) {
-        DB::connection()->statement("SET SESSION sql_mode = ''");
+        if (DB::connection() instanceof MySqlConnection) {
+            DB::connection()->statement("SET SESSION sql_mode = ''");
+        }
+
         $user = paymentUser('0');
         $invoice = paymentInvoice($user, '19.99');
 

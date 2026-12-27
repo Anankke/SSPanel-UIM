@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Bot\Telegram;
 
 use App\Models\Config;
+use App\Services\Extension;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Message\RequestInterface;
 use Telegram\Bot\Api;
@@ -28,6 +29,7 @@ final class Telegram
             new Commands\StartCommand(),
             new Commands\UnbindCommand(),
             new Commands\CheckinCommand(),
+            ...Extension::get()->telegramCommands(),
         ]);
 
         $bot->commandsHandler(true, $request);

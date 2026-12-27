@@ -184,6 +184,35 @@ describe('SS subscription output', function () {
             ->and($counts)->not->toHaveKey($this->ssVmess);
     });
 
+    it('gives a single-port node to every format, once in each', function () {
+        $name = 'ss-single-' . substr($this->ssPlain, -8);
+        $this->ssNodes[] = ssSubCreateNode($name, 'single.example.com', '{"offset_port_node":"8388","method":"aes-128-gcm"}', 1);
+        $uuid = $this->ssUser->uuid;
+        $get = fn (string $format): string => Subscribe::getContent($this->ssUser, $format);
+        $named = static fn (array $nodes, string $key): array => array_values(array_filter($nodes, static fn (array $node): bool => ($node[$key] ?? '') === $name));
+        $link = 'ss://' . rtrim(strtr(base64_encode("aes-128-gcm:$uuid"), '+/', '-_'), '=') . "@single.example.com:8388#$name";
+        $env = $_ENV;
+
+        try {
+            expect(ssSubLine($get('sip002'), $name))->toBe($link)
+                ->and(array_count_values(explode(PHP_EOL, base64_decode($get('links'))))[$link])->toBe(1)
+                ->and(ssSubLine($get('ss'), $name))
+                ->toBe('ss://' . rtrim(strtr(base64_encode("aes-128-gcm:$uuid@single.example.com:8388"), '+/', '-_'), '=') . "#$name")
+                ->and($named(json_decode($get('sip008'), true)['servers'], 'remarks')[0])
+                ->toMatchArray(['server_port' => 8388, 'password' => $uuid, 'method' => 'aes-128-gcm'])
+                ->and($named(yaml_parse($get('clash'))['proxies'], 'name')[0])
+                ->toMatchArray(['type' => 'ss', 'port' => 8388, 'password' => $uuid, 'cipher' => 'aes-128-gcm'])
+                ->and($named(json_decode($get('singbox'), true)['outbounds'], 'tag')[0])
+                ->toMatchArray(['type' => 'shadowsocks', 'server_port' => 8388, 'password' => $uuid, 'method' => 'aes-128-gcm'])
+                ->and($named(json_decode($get('v2rayjson'), true)['outbounds'], 'tag')[0])
+                ->toMatchArray(['protocol' => 'shadowsocks', 'settings' => [
+                    'address' => 'single.example.com', 'port' => 8388, 'method' => 'aes-128-gcm', 'password' => $uuid,
+                ]]);
+        } finally {
+            $_ENV = $env;
+        }
+    });
+
     it('does not start SIP008 with an empty server when the first node is not Shadowsocks', function () {
         $this->ssNodes[] = ssSubCreateNode('0-trojan-' . substr($this->ssPlain, -8), 'trojan.example.com', '{}', 14);
 

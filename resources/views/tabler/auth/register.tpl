@@ -57,7 +57,7 @@
                     </div>
                     <div class="mb-3">
                         <div class="input-group mb-3">
-                        {if $public_setting['enable_reg_captcha']}
+                        {if $captcha !== []}
                             {include file='captcha/div.tpl'}
                         {/if}
                         </div>
@@ -68,7 +68,7 @@
                                     {if $public_setting['reg_email_verify']}
                                         emailcode: document.getElementById("emailcode").value,
                                     {/if}
-                                    {if $public_setting['enable_reg_captcha']}
+                                    {if $captcha !== []}
                                         {include file='captcha/ajax.tpl'}
                                     {/if}
                                     name: document.getElementById("name").value,
@@ -94,7 +94,7 @@
     </div>
 </div>
 
-{if $public_setting['enable_reg_captcha']}
+{if $captcha !== []}
     {include file='captcha/js.tpl'}
 {/if}
 

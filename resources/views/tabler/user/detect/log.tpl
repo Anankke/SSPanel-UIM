@@ -48,6 +48,10 @@
                                         <td>{$log->rule->type}</td>
                                         <td>{$log->datetime}</td>
                                     </tr>
+                                {foreachelse}
+                                    <tr>
+                                        <td colspan="9">暂无审计记录</td>
+                                    </tr>
                                 {/foreach}
                                 </tbody>
                             </table>

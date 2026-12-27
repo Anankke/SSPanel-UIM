@@ -6,22 +6,20 @@ namespace App\Controllers\User;
 
 use App\Controllers\BaseController;
 use App\Models\Invoice;
+use App\Models\Order;
 use App\Models\Paylist;
-use App\Models\User;
-use App\Services\DB;
 use App\Services\Payment;
-use App\Services\Wallet;
+use App\Services\Purchase\PlanValue;
+use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Refused;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
-use function bccomp;
 use function bcsub;
-use function count;
 use function json_decode;
-use function json_encode;
-use function time;
+use function sprintf;
 
 final class InvoiceController extends BaseController
 {
@@ -69,6 +67,11 @@ final class InvoiceController extends BaseController
             $paylist = (new Paylist())->where('invoice_id', $invoice->id)->where('status', 1)->first();
         }
 
+        $order = (new Order())->find($invoice->order_id);
+        $paid_part = $invoice->status === 'partially_paid' ? bcsub($order->price, $invoice->price, 2) : null;
+        $returned = $invoice->acceptsPayment() && $order !== null ? PlanValue::returnedFor($this->user, $order) : null;
+        $money = sprintf('%.2F', $this->user->money);
+
         $invoice->status_text = $invoice->status();
         $invoice->create_time = Tools::toDateTime($invoice->create_time);
         $invoice->update_time = Tools::toDateTime($invoice->update_time);
@@ -80,6 +83,11 @@ final class InvoiceController extends BaseController
                 ->assign('invoice', $invoice)
                 ->assign('invoice_content', $invoice_content)
                 ->assign('paylist', $paylist)
+                ->assign('money', $money)
+                ->assign('rest', bcsub($invoice->price, $money, 2))
+                ->assign('missing', PlanValue::lacking($this->user, $invoice->price, $returned))
+                ->assign('returned', $returned)
+                ->assign('paid_part', $paid_part)
                 ->assign('payments', Payment::getPaymentsEnabled())
                 ->fetch('user/invoice/view.tpl')
         );
@@ -98,77 +106,16 @@ final class InvoiceController extends BaseController
             ]);
         }
 
-        $user = $this->user;
-
-        if ($user->is_shadow_banned) {
+        try {
+            $invoice = Purchase::payWithBalance($invoice, ! $request->getParam('whole'));
+        } catch (Refused $e) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '支付失败，请稍后再试',
+                'msg' => $e->getMessage(),
             ]);
         }
 
-        // 账单是否为充值
-        if ($invoice->type === 'topup') {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '该账单不支持使用余额支付',
-            ]);
-        }
-
-        $status = DB::connection()->transaction(static function () use ($invoice, $user): string {
-            $invoice = (new Invoice())->lockForUpdate()->find($invoice->id);
-
-            if (! $invoice->acceptsPayment()) {
-                return 'not_payable';
-            }
-
-            $money = (string) (new User())->lockForUpdate()->find($user->id)->money;
-
-            if (bccomp($money, '0', 2) <= 0) {
-                return 'insufficient';
-            }
-
-            // 组合支付
-            if (bccomp($money, (string) $invoice->price, 2) >= 0) {
-                $paid = (string) $invoice->price;
-                $invoice->status = 'paid_balance';
-            } else {
-                $paid = $money;
-                $invoice->status = 'partially_paid';
-                $invoice->price = bcsub((string) $invoice->price, $paid, 2);
-                $invoice_content = json_decode($invoice->content);
-                $invoice_content[] = [
-                    'content_id' => count($invoice_content),
-                    'name' => '余额部分支付',
-                    'price' => '-' . $paid,
-                ];
-                $invoice->content = json_encode($invoice_content);
-            }
-
-            Wallet::debit($user->id, $paid, '支付账单 #' . $invoice->id);
-
-            $invoice->update_time = time();
-            $invoice->pay_time = time();
-            $invoice->save();
-
-            return $invoice->status;
-        }, 3);
-
-        if ($status === 'not_payable') {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '账单已支付或已取消',
-            ]);
-        }
-
-        if ($status === 'insufficient') {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => '余额不足',
-            ]);
-        }
-
-        if ($status === 'paid_balance') {
+        if ($invoice->isPaid()) {
             return $response->withHeader('HX-Redirect', '/user/invoice');
         }
 

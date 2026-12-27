@@ -12,7 +12,7 @@
                         <span class="home-subtitle">你可以在这里查看工单消息并添加回复</span>
                     </div>
                 </div>
-                {if $ticket->status !== 'closed'}
+                {if ! $ticket->closed}
                 <div class="col-auto">
                     <div class="btn-list">
                         <a href="#" class="btn btn-primary" data-bs-toggle="modal"

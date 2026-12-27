@@ -1,7 +1,7 @@
 {include file='user/header.tpl'}
 
-<script src="//{$config['jsdelivr_url']}/npm/jquery/dist/jquery.min.js"></script>
-<script src="https://unpkg.com/@simplewebauthn/browser/dist/bundle/index.umd.min.js"></script>
+<script src="//{$config['jsdelivr_url']}/npm/jquery@v4/dist/jquery.min.js"></script>
+<script src="/assets/js/simplewebauthn.min.js"></script>
 
 <div class="page-wrapper">
     <div class="container-xl">
@@ -126,50 +126,38 @@
                                                 </div>
                                             </div>
                                         </div>
+                                        {if $user->im_type !== $im_types.None || $im_services}
                                         <div class="col-sm-12 col-md-6">
                                             <div class="card">
                                                 <div class="card-body">
                                                     <h3 class="card-title">IM 账号绑定</h3>
-                                                    <div class="mb-3">
-                                                        <select id="imtype" class="form-select"
-                                                                {if $user->im_type !== $im_types.None && $user->im_value !== ''}disabled=""{/if}>
-                                                            <option value="{$im_types.None}" {if $user->im_type === $im_types.None}selected{/if}>
-                                                                未绑定
-                                                            </option>
-                                                            <option value="{$im_types.Slack}" {if $user->im_type === $im_types.Slack}selected{/if}>
-                                                                Slack
-                                                            </option>
-                                                            <option value="{$im_types.Discord}" {if $user->im_type === $im_types.Discord}selected{/if}>
-                                                                Discord
-                                                            </option>
-                                                            <option value="{$im_types.Telegram}" {if $user->im_type === $im_types.Telegram}selected{/if}>
-                                                                Telegram
-                                                            </option>
-                                                        </select>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <input id="imvalue" type="text" class="form-control"
-                                                               value="{$user->im_value}" disabled>
-                                                    </div>
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex btn-list justify-content-end"
-                                                         id="oauth-provider"></div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-6">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">解绑 IM 账户</h3>
-                                                    {if $user->im_type === $im_types.None}
-                                                    <p>你的账户当前没有绑定任何 IM 服务</p>
-                                                    {else}
+                                                    {if $user->im_type !== $im_types.None}
                                                     <p>
                                                         当前绑定的 IM 服务：{$user->imType()}
                                                         <br>
                                                         账户 ID：<code>{$user->im_value}</code>
                                                     </p>
+                                                    {else}
+                                                    <div class="btn-list">
+                                                        {foreach $im_services as $service}
+                                                        {if $service === 'Telegram'}
+                                                        <a class="btn btn-primary" target="_blank"
+                                                           href="https://t.me/{$public_setting['telegram_bot']}?start={$telegram_code}">
+                                                            绑定 Telegram
+                                                        </a>
+                                                        {else}
+                                                        <button class="btn btn-primary"
+                                                                hx-post="/oauth/{$service|lower}" hx-swap="none">
+                                                            绑定 {$service}
+                                                        </button>
+                                                        {/if}
+                                                        {/foreach}
+                                                    </div>
+                                                    {if $telegram_code !== null}
+                                                    <p class="mt-3 mb-0">
+                                                        打不开就把 <code>/start {$telegram_code}</code> 私聊发给 @{$public_setting['telegram_bot']}。10 分钟内有效，只能用一次。
+                                                    </p>
+                                                    {/if}
                                                     {/if}
                                                 </div>
                                                 {if $user->im_type !== $im_types.None}
@@ -184,6 +172,7 @@
                                                 {/if}
                                             </div>
                                         </div>
+                                        {/if}
                                     </div>
                                 </div>
                                 <div class="tab-pane" id="login_security" role="tabpanel">
@@ -445,6 +434,31 @@
                                                 </div>
                                             </div>
                                         </div>
+                                        {if $can_trade_days}
+                                            <div class="col-sm-12 col-md-6">
+                                                <div class="card">
+                                                    <div class="card-body">
+                                                        <h3 class="card-title">自动换流量</h3>
+                                                        <p>剩余流量不多时，自动用等级天数换流量。只对按周期重置流量的套餐有效，换完会通知你</p>
+                                                        <div class="mb-3">
+                                                            <select id="auto-day-trade" class="form-select">
+                                                                <option value="0" {if ! $user->auto_day_trade}selected{/if}>关闭</option>
+                                                                <option value="1" {if $user->auto_day_trade}selected{/if}>开启</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                    <div class="card-footer">
+                                                        <div class="d-flex">
+                                                            <button class="btn btn-primary ms-auto"
+                                                                    hx-post="/user/edit/auto_day_trade" hx-swap="none"
+                                                                    hx-vals='js:{ on: document.getElementById("auto-day-trade").value }'>
+                                                                修改
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        {/if}
                                         <div class="col-sm-12 col-md-6">
                                             <div class="card">
                                                 <div class="card-body">
@@ -636,203 +650,15 @@
     {include file='user/footer.tpl'}
     <script>
         {if not $totpDevices}
-        document.querySelector('#enableTotp').addEventListener('click', async () => {
-            const resp = await fetch('/user/totp');
-            const data = await resp.json();
-            var modal = new tabler.bootstrap.Modal(document.getElementById('totpModal'), {
-                backdrop: 'static',
-                keyboard: false
-            });
-            if (data.ret === 1) {
-                let qrcodeElement = document.getElementById('qrcode');
-                qrcodeElement.innerHTML = '';
-                let totpSecret = document.getElementById('totpSecret');
-                totpSecret.textContent = data.token;
-                let qrcode = new QRCode(qrcodeElement, {
-                    text: data.url,
-                    width: 256,
-                    height: 256,
-                    colorDark: '#000000',
-                    colorLight: '#ffffff',
-                    correctLevel: QRCode.CorrectLevel.H
-                });
-                modal.show();
-            } else {
-                var fail_modal = new tabler.bootstrap.Modal(document.getElementById('fail-dialog'));
-                document.getElementById('fail-message').innerText = data.msg;
-                fail_modal.show();
-            }
+        const totpModal = () => tabler.bootstrap.Modal.getOrCreateInstance(document.getElementById('totpModal'), {
+            backdrop: 'static',
+            keyboard: false
         });
 
-        document.getElementById('submitTotp').addEventListener('click', function () {
-            var totpCode = document.getElementById('totpCode').value;
-
-            fetch('/user/totp', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                {literal}
-                body: JSON.stringify({code: totpCode}),
-                {/literal}
-            })
-                .then(response => response.json())
-                .then(data => {
-                    var totpModal = new tabler.bootstrap.Modal(document.getElementById('totpModal'));
-
-                    if (data.ret === 1) {
-                        totpModal.hide();
-                        document.getElementById("success-message").textContent = data.msg;
-                        successDialog.show();
-                        setTimeout(function () {
-                            location.reload();
-                        }, 1000);
-                    } else {
-                        document.getElementById("fail-message").textContent = data.msg;
-                        failDialog.show();
-                    }
-                })
-        });
+        document.getElementById('enableTotp').addEventListener('click', () => startTotp(() => totpModal().show()));
+        document.getElementById('submitTotp').addEventListener('click', () => confirmTotp(() => totpModal().hide()));
         {/if}
-        const { startRegistration } = SimpleWebAuthnBrowser;
-        document.getElementById('fidoReg').addEventListener('click', async () => {
-            const resp = await fetch('/user/fido');
-            let attResp;
-            const options = await resp.json();
-            try {
-                attResp = await startRegistration({ optionsJSON: options });
-            } catch (error) {
-                $('#fail-message').text(error.message);
-                failDialog.show();
-                throw error;
-            }
-            attResp.name = prompt("请输入设备名称:");
-            const verificationResp = await fetch('/user/fido', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(attResp),
-            });
 
-            const verificationJSON = await verificationResp.json();
-            if (verificationJSON.ret === 1) {
-                $('#success-message').text(verificationJSON.msg);
-                successDialog.show();
-                setTimeout(function () {
-                    location.reload();
-                }, 1000);
-            } else {
-                $('#fail-message').text(verificationJSON.msg);
-                failDialog.show();
-            }
-        });
-        document.getElementById('webauthnReg').addEventListener('click', async () => {
-            const resp = await fetch('/user/webauthn');
-            const options = await resp.json();
-            let attResp;
-            try {
-                attResp = await startRegistration({ optionsJSON: options });
-            } catch (error) {
-                $('#fail-message').text(error.message);
-                failDialog.show();
-                throw error;
-            }
-            attResp.name = prompt("请输入设备名称:");
-            const verificationResp = await fetch('/user/webauthn', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(attResp),
-            });
-            const verificationJSON = await verificationResp.json();
-            if (verificationJSON.ret === 1) {
-                $('#success-message').text(verificationJSON.msg);
-                successDialog.show();
-                setTimeout(function () {
-                    location.reload();
-                }, 1000);
-            } else {
-                $('#fail-message').text(verificationJSON.msg);
-                failDialog.show();
-            }
-        });
-        {if $user->im_type === $im_types.None && $user->im_value === ''}
-        let oauthProvider = $('#oauth-provider');
-
-        $("#imtype").on('change', function () {
-            if ($(this).val() === '{$im_types.None}') {
-                oauthProvider.empty();
-            } else if ($(this).val() === '{$im_types.Slack}') {
-                oauthProvider.empty();
-                oauthProvider.append(
-                    "<a id='bind-slack' class='btn btn-azure ms-auto'>绑定 Slack</a>"
-                );
-            } else if ($(this).val() === '{$im_types.Discord}') {
-                oauthProvider.empty();
-                oauthProvider.append(
-                    "<a id='bind-discord' class='btn btn-indigo ms-auto'>绑定 Discord</a>"
-                );
-            } else if ($(this).val() === '{$im_types.Telegram}') {
-                oauthProvider.empty();
-                oauthProvider.append(
-                    '<script async src=\"https://telegram.org/js/telegram-widget.js?22\"' +
-                    ' data-telegram-login=\"' + {$public_setting['telegram_bot']|js nofilter} +
-                    '\" data-size=\"large" data-onauth=\"onTelegramAuth(user)\"' +
-                    ' data-request-access=\"write\"><\/script>'
-                );
-            }
-        });
-
-        oauthProvider.on('click', '#bind-slack', function () {
-            $.ajax({
-                type: "POST",
-                url: "/oauth/slack",
-                dataType: "json",
-                success: function (data) {
-                    handleOauthResult(data, 'slack')
-                }
-            })
-        });
-
-        oauthProvider.on('click', '#bind-discord', function () {
-            $.ajax({
-                type: "POST",
-                url: "/oauth/discord",
-                dataType: "json",
-                success: function (data) {
-                    handleOauthResult(data, 'discord')
-                }
-            })
-        });
-
-        function onTelegramAuth(user) {
-            $.ajax({
-                type: "POST",
-                url: "/oauth/telegram",
-                dataType: "json",
-                data: {
-                    user: JSON.stringify(user),
-                },
-                success: function (data) {
-                    handleOauthResult(data, 'telegram')
-                }
-            })
-        }
-
-        function handleOauthResult(data, type = 'telegram') {
-            if (data.ret === 1) {
-                if (type === 'telegram') {
-                    $('#success-message').text(data.msg);
-                    successDialog.show();
-                } else {
-                    window.location.replace(data.redir);
-                }
-            } else {
-                $('#fail-message').text(data.msg);
-                failDialog.show();
-            }
-        }
-        {/if}
+        document.getElementById('fidoReg').addEventListener('click', () => registerDevice('/user/fido'));
+        document.getElementById('webauthnReg').addEventListener('click', () => registerDevice('/user/webauthn'));
     </script>

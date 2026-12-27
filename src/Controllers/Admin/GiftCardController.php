@@ -6,12 +6,16 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Models\GiftCard;
+use App\Services\GiftCards;
+use App\Utils\DataTable;
 use App\Utils\Tools;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
-use function time;
+use function array_keys;
+use function implode;
+use function round;
 use const PHP_EOL;
 
 final class GiftCardController extends BaseController
@@ -69,56 +73,42 @@ final class GiftCardController extends BaseController
 
     public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $card_number = $request->getParam('card_number') ?? 0;
-        $card_value = $request->getParam('card_value') ?? 0;
-        $card_length = $request->getParam('card_length') ?? 0;
-        $card_added = '';
+        $count = (int) $request->getParam('card_number');
+        $balance = (int) round((float) $request->getParam('card_value'));
+        $length = (int) $request->getParam('card_length');
 
-        if ($card_number === '' || $card_number <= 0) {
+        if ($count <= 0) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '生成数量不能为空或小于0',
             ]);
         }
 
-        if ($card_value === '' || $card_value <= 0) {
+        if ($balance <= 0) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '礼品卡面值不能为空或小于0',
             ]);
         }
 
-        if ($card_length === '' || $card_length <= 0) {
+        if ($length <= 0) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '礼品卡长度不能为空或小于0',
             ]);
         }
 
-        for ($i = 0; $i < $card_number; $i++) {
-            $card = Tools::genRandomChar((int) $card_length);
-            // save to database
-            $giftcard = new GiftCard();
-            $giftcard->card = $card;
-            $giftcard->balance = $card_value;
-            $giftcard->create_time = time();
-            $giftcard->status = 0;
-            $giftcard->use_time = 0;
-            $giftcard->use_user = 0;
-            $giftcard->save();
-            $card_added .= $card . PHP_EOL;
-        }
+        $codes = GiftCards::issue($count, $balance, $length);
 
         return $response->withJson([
             'ret' => 1,
-            'msg' => '添加成功' . PHP_EOL . $card_added,
+            'msg' => '添加成功' . PHP_EOL . implode(PHP_EOL, $codes) . PHP_EOL,
         ]);
     }
 
     public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $card_id = $args['id'];
-        (new GiftCard())->find($card_id)->delete();
+        GiftCards::delete((int) $args['id']);
 
         return $response->withJson([
             'ret' => 1,
@@ -128,7 +118,24 @@ final class GiftCardController extends BaseController
 
     public function ajax(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $giftcards = (new GiftCard())->orderBy('id', 'desc')->get();
+        $length = $request->getParam('length');
+        $page = $request->getParam('start') / $length + 1;
+        $draw = $request->getParam('draw');
+
+        $query = GiftCard::query();
+
+        DataTable::applySearch($query, $request, ['id', 'use_user'], ['card'], ['status' => GiftCard::STATUSES]);
+
+        DataTable::applyOrder(
+            $query,
+            $request,
+            array_keys(self::$details['field']),
+            ['id', 'card', 'balance', 'create_time', 'status', 'use_time', 'use_user'],
+            'id'
+        );
+
+        $total = (new GiftCard())->count();
+        $giftcards = $query->paginate($length, '*', '', $page);
 
         foreach ($giftcards as $giftcard) {
             $giftcard->op = '<button class="btn btn-red" id="delete-gift-card-' . $giftcard->id . '" 
@@ -139,6 +146,9 @@ final class GiftCardController extends BaseController
         }
 
         return $response->withJson([
+            'draw' => $draw,
+            'recordsTotal' => $total,
+            'recordsFiltered' => $giftcards->total(),
             'giftcards' => $giftcards,
         ]);
     }

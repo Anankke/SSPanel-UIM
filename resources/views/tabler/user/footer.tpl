@@ -69,7 +69,7 @@
 </footer>
 </div>
 </div>
-<script src="//{$config['jsdelivr_url']}/npm/@tabler/core@latest/dist/js/tabler.min.js"></script>
+<script src="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/js/tabler.min.js"></script>
 <script>
     function showToast(message, type = 'success') {
         const toast = document.createElement('div');
@@ -130,63 +130,19 @@
         });
     }
 
-    htmx.on("htmx:afterRequest", function(evt) {
-        if (evt.detail.xhr.getResponseHeader('HX-Refresh') === 'true' ||
-            evt.detail.xhr.getResponseHeader('HX-Redirect') ||
-            evt.detail.xhr.getResponseHeader('HX-Trigger'))
-        {
-            return;
+    function showResult(success, message) {
+        const dialog = success ? window.successDialog : window.failDialog;
+
+        document.getElementById(success ? 'success-message' : 'fail-message').textContent = message;
+
+        if (dialog) {
+            dialog.show();
+        } else {
+            showToast(message, success ? 'success' : 'danger');
         }
-
-        try {
-            let res = JSON.parse(evt.detail.xhr.response);
-
-            if (typeof res.data !== 'undefined') {
-                // Update DOM elements with response data
-                for (let key in res.data) {
-                    if (res.data.hasOwnProperty(key)) {
-                        if (key === "ga-url" && typeof qrcode !== 'undefined') {
-                            qrcode.clear();
-                            qrcode.makeCode(res.data[key]);
-                            continue;
-                        }
-
-                        if (key === "last-checkin-time") {
-                            const checkInBtn = document.getElementById("check-in");
-                            checkInBtn.textContent = "已签到";
-                            checkInBtn.disabled = true;
-                            continue;
-                        }
-
-                        const element = document.getElementById(key);
-                        if (element) {
-                            if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") {
-                                element.value = res.data[key];
-                            } else {
-                                element.textContent = res.data[key];
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Show success or error message
-            const isSuccess = res.ret === 1;
-            const messageId = isSuccess ? "success-message" : "fail-message";
-            const dialog = isSuccess ? window.successDialog : window.failDialog;
-            
-            document.getElementById(messageId).textContent = res.msg;
-            if (dialog) {
-                dialog.show();
-            } else {
-                showToast(res.msg, isSuccess ? 'success' : 'danger');
-            }
-        } catch (e) {
-            console.error("Failed to parse HTMX response:", e);
-            showToast('发生了意外错误', 'danger');
-        }
-    });
+    }
 </script>
+<script src="/assets/js/panel.js"></script>
 <script>console.table([['数据库查询', '执行时间'], ['{count($queryLog)} 次', '{$optTime} ms']])</script>
 
 {include file='live_chat.tpl'}

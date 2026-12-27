@@ -115,7 +115,7 @@
                             <div class="datagrid-item">
                                 <div class="datagrid-title">速率限制 (Mbps)</div>
                                 <div class="datagrid-content">
-                                    {if $order->content->ip_limit === '0'}
+                                    {if $order->content->speed_limit === 0}
                                         不限制
                                     {else}
                                         {$order->content->speed_limit}
@@ -125,7 +125,7 @@
                             <div class="datagrid-item">
                                 <div class="datagrid-title">同时连接IP限制</div>
                                 <div class="datagrid-content">
-                                    {if $order->content->ip_limit === '0'}
+                                    {if $order->content->ip_limit === 0}
                                         不限制
                                     {else}
                                         {$order->content->ip_limit}

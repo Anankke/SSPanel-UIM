@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\LLM;
 
 use App\Models\Config;
-use GuzzleHttp\Exception\GuzzleException;
+use App\Services\LLMFailed;
 use function json_decode;
 
 final class HuggingFace extends Base
@@ -20,16 +20,11 @@ final class HuggingFace extends Base
         ]);
     }
 
-    public function textPromptWithContext(array $context): string
-    {
-        return 'This service does not support context';
-    }
-
     private function makeRequest(array $conversation): string
     {
         if (Config::obtain('huggingface_api_key') === '' ||
             Config::obtain('huggingface_endpoint_url') === '') {
-            return 'Hugging Face API key or Endpoint URL not set';
+            throw new LLMFailed('没有填写 Hugging Face 的 API Key 或 Endpoint URL');
         }
 
         $headers = [
@@ -43,16 +38,12 @@ final class HuggingFace extends Base
             ],
         ];
 
-        try {
-            $response = json_decode($this->client->post(Config::obtain('huggingface_endpoint_url'), [
-                'headers' => $headers,
-                'json' => $data,
-                'timeout' => 30,
-            ])->getBody()->getContents());
-        } catch (GuzzleException $e) {
-            return '';
-        }
+        $response = json_decode($this->client->post(Config::obtain('huggingface_endpoint_url'), [
+            'headers' => $headers,
+            'json' => $data,
+            'timeout' => 30,
+        ])->getBody()->getContents(), true);
 
-        return $response->answer;
+        return $response['answer'] ?? '';
     }
 }

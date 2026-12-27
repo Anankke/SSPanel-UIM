@@ -6,6 +6,10 @@ use App\Models\Config;
 use App\Models\User;
 use App\Services\Cache;
 use App\Services\DB;
+use GuzzleHttp\Promise\Utils;
+use Psr\Http\Message\ResponseInterface;
+use Tests\Fixtures\MailLab;
+use Tests\Fixtures\Site;
 
 const EMAIL_CODE_WRONG = ['ret' => 0, 'msg' => '你的邮箱验证码不正确'];
 
@@ -14,11 +18,31 @@ function emailCodeAddress(): string
     return 'email-code-' . bin2hex(random_bytes(6)) . '@example.com';
 }
 
+/**
+ * It sets cookies, for which it is too late once the test run has printed something.
+ */
+function emailCodeSignIn(Closure $request): mixed
+{
+    set_error_handler(static fn (int $level, string $message): bool => str_contains($message, 'headers already sent'));
+
+    try {
+        return $request();
+    } finally {
+        restore_error_handler();
+    }
+}
+
 beforeEach(function () {
     DB::connection()->beginTransaction();
     importTestSettings();
     Config::set('reg_email_verify', 1);
     Config::set('email_request_ip_limit', 1000);
+    $this->lab = new MailLab();
+
+    foreach (MailLab::job('smtp', $this->lab->serve(['type' => 'smtp']))['config'] as $item => $value) {
+        Config::set($item, $value);
+    }
+
     $this->previousUser = $GLOBALS['user'] ?? null;
     $this->previousServer = $_SERVER;
     $GLOBALS['user'] = null;
@@ -29,17 +53,18 @@ beforeEach(function () {
         true
     );
     $this->code = function (string $uri, string $address): string {
-        $redis = (new Cache())->initRedis();
-        $before = $redis->keys('email_verify:*');
         expect(($this->send)($uri, ['email' => $address])['ret'])->toBe(1);
+        $code = (new Cache())->initRedis()->get('email_verify:' . strtolower($address));
+        expect($code)->toMatch('/^\d{6}$/');
 
-        return substr(array_values(array_diff($redis->keys('email_verify:*'), $before))[0], strlen('email_verify:'));
+        return $code;
     };
 });
 
 afterEach(function () {
     $GLOBALS['user'] = $this->previousUser;
     $_SERVER = $this->previousServer;
+    $this->lab->close();
     DB::connection()->rollBack();
 });
 
@@ -57,14 +82,7 @@ it('registers the address that the code was sent to and no other', function () {
     expect(($this->send)('/auth/register', ['email' => $other] + $form))->toBe(EMAIL_CODE_WRONG)
         ->and((new User())->where('email', $other)->exists())->toBeFalse();
 
-    // The sign-in that follows sets cookies, for which it is too late once the test run has printed something.
-    set_error_handler(static fn (int $level, string $message): bool => str_contains($message, 'headers already sent'));
-
-    try {
-        $this->post('/auth/register', ['email' => strtoupper($sent)] + $form);
-    } finally {
-        restore_error_handler();
-    }
+    emailCodeSignIn(fn () => $this->post('/auth/register', ['email' => strtoupper($sent)] + $form));
 
     expect((new User())->where('email', $sent)->exists())->toBeTrue();
 });
@@ -78,6 +96,57 @@ it('changes an account to the address that the code was sent to and no other', f
 
     expect(($this->send)('/user/edit/email', ['newemail' => emailCodeAddress(), 'emailcode' => $code]))->toBe(EMAIL_CODE_WRONG)
         ->and((new User())->find($user->id)->email)->toBe($old)
-        ->and(($this->send)('/user/edit/email', ['newemail' => $sent, 'emailcode' => $code])['ret'])->toBe(1)
-        ->and((new User())->find($user->id)->email)->toBe($sent);
+        ->and(emailCodeSignIn(fn () => ($this->send)('/user/edit/email', ['newemail' => $sent, 'emailcode' => $code]))['ret'])->toBe(1)
+        ->and((new User())->find($user->id)->email)->toBe(strtolower($sent));
+});
+
+it('limits the tries for a code', function () {
+    $address = emailCodeAddress();
+    $code = ($this->code)('/auth/send', $address);
+    $form = [
+        'email' => $address,
+        'tos' => 'true',
+        'name' => 'email code',
+        'password' => 'correct horse battery',
+        'confirm_password' => 'correct horse battery',
+        'invite_code' => '',
+    ];
+
+    for ($try = 0; $try < 10; $try++) {
+        expect(($this->send)('/auth/register', ['emailcode' => 'wrong'] + $form))->toBe(EMAIL_CODE_WRONG);
+    }
+
+    expect(($this->send)('/auth/register', ['emailcode' => $code] + $form)['ret'])->toBe(0)
+        ->and((new User())->where('email', $address)->exists())->toBeFalse();
+});
+
+it('registers an account once', function () {
+    putenv('PHP_CLI_SERVER_WORKERS=2');
+    $site = new Site();
+    putenv('PHP_CLI_SERVER_WORKERS');
+
+    try {
+        $site->install();
+        $site->db->table('config')->where('item', 'reg_email_verify')->update(['value' => 1]);
+        $redis = (new Cache())->initRedis();
+        $address = emailCodeAddress();
+        $redis->setex('email_verify:' . $address, 60, '123456');
+        $register = fn () => $site->requestAsync('POST', '/auth/register', ['form_params' => [
+            'tos' => 'true',
+            'name' => 'email code',
+            'email' => $address,
+            'password' => 'correct horse battery',
+            'confirm_password' => 'correct horse battery',
+            'invite_code' => '',
+            'emailcode' => '123456',
+        ]]);
+
+        $redis->rawCommand('CLIENT', 'PAUSE', '1500', 'WRITE');
+        $answers = Utils::unwrap([$register(), $register()]);
+    } finally {
+        $site->remove();
+    }
+
+    expect(array_map(static fn (ResponseInterface $answer): int => $answer->getStatusCode(), $answers))->toBe([200, 200])
+        ->and(array_filter($answers, static fn (ResponseInterface $answer): bool => $answer->hasHeader('HX-Redirect')))->toHaveCount(1);
 });

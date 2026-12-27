@@ -31,6 +31,10 @@ Point the domain at this host and open ports 80 and 443 first; the certificate i
 | `mariadb` | MariaDB 11.8 |
 | `redis` | Redis 8，只保存限流计数与临时验证状态，不持久化 / Holds rate limits and short-lived verification state only, not persisted |
 
+外部监控可以探测 `/healthz`：正常返回 200；数据库连不上、定时任务停止、发信一直失败或目录不可写时返回 503。
+
+Monitors can probe `/healthz`: 200 when all is well, 503 when the database is unreachable, the scheduled tasks have stopped, mail keeps failing or a directory is not writable.
+
 支持的部署形态是单机 `docker compose`；多个 `web` 副本同时首次启动不在支持范围内。
 
 The supported deployment is a single-host `docker compose`; several `web` replicas starting for the first time at once is not supported.
@@ -46,7 +50,7 @@ The supported deployment is a single-host `docker compose`; several `web` replic
 | `SSPANEL_VERSION` | `latest` | 镜像版本 / Image tag |
 | `SSPANEL_IMAGE` | `ghcr.io/anankke/sspanel-uim` | 镜像仓库，可换成镜像站 / Image repository, e.g. a mirror |
 | `SSPANEL_HTTP_PORT`、`SSPANEL_HTTPS_PORT` | `80`、`443` | 宿主机端口，可写成 `127.0.0.1:8080` / Host ports, may be `127.0.0.1:8080` |
-| `SERVER_NAME` | `SSPANEL_BASE_URL` 的域名 / host of `SSPANEL_BASE_URL` | Caddy 站点地址；`:80` 表示只提供 HTTP / Caddy site address; `:80` serves plain HTTP only |
+| `SERVER_NAME` | `SSPANEL_BASE_URL` 的域名 / host of `SSPANEL_BASE_URL` | Caddy 站点地址，几个域名用逗号隔开；`:80` 表示只提供 HTTP / Caddy site address, several separated by commas; `:80` serves plain HTTP only |
 | `SSPANEL_KEY`、`SSPANEL_MU_KEY` | 首次启动随机生成 / generated on first start | Cookie 密钥与节点通信密钥 / Cookie key and node API key |
 | `SSPANEL_DB_HOST`、`SSPANEL_DB_PORT`、`SSPANEL_DB_DATABASE`、`SSPANEL_DB_USERNAME` | `mariadb`、`3306`、`sspanel`、`sspanel` | 外部数据库时修改 / Change for an external database |
 | `SSPANEL_REDIS_HOST`、`SSPANEL_REDIS_PORT`、`SSPANEL_REDIS_PASSWORD` | `redis`、`6379`、空 empty | 外部 Redis 时修改 / Change for an external Redis |
@@ -55,9 +59,13 @@ The supported deployment is a single-host `docker compose`; several `web` replic
 
 Every `SSPANEL_*` variable can instead be given as `<NAME>_FILE` pointing at a file whose content is the value, e.g. a Docker secret at `/run/secrets/db_password`.
 
-其余设置：首次启动在数据卷中生成 `/data/sspanel/.config.php` 与 `/data/sspanel/appprofile.php`，之后不再覆盖。未在文件末尾改写的设置与订阅模板使用当前镜像的默认值，随镜像升级更新。修改方式：
+其余设置在后台「设置」里改，存在数据库中。
 
-Other settings: the first start creates `/data/sspanel/.config.php` and `/data/sspanel/appprofile.php` in the data volume and never overwrites them. Settings and subscription templates not reassigned at the end of these files take the defaults of the running image and follow its upgrades. To edit:
+Everything else is set in the admin area and kept in the database.
+
+少数设置（密钥、时区、Redis 细节等）和订阅模板在数据卷里：首次启动生成 `/data/sspanel/.config.php` 与 `/data/sspanel/appprofile.php`，之后不再覆盖。没有在这两个文件里改写的，用当前镜像的默认值，随镜像升级更新。要改 Surge、Surfboard 的模板，把 `/app/resources/subscribe/` 里的 `surge.conf`、`surfboard.conf` 复制到 `/data/sspanel/` 再改。修改方式：
+
+A few settings (keys, time zone, Redis details) and the subscription templates live in the data volume: the first start creates `/data/sspanel/.config.php` and `/data/sspanel/appprofile.php` and never overwrites them. What is not reassigned there takes the defaults of the running image and follows its upgrades. To change the Surge or Surfboard template, copy `surge.conf` or `surfboard.conf` from `/app/resources/subscribe/` to `/data/sspanel/` and edit it there. To edit:
 
 ```bash
 docker compose exec web vi /data/sspanel/.config.php   # 例如 $_ENV['timeZone'] = 'Asia/Shanghai';
@@ -108,30 +116,52 @@ docker compose pull
 docker compose up -d
 ```
 
-固定版本时修改 `.env` 中的 `SSPANEL_VERSION` 后执行 `docker compose up -d`。`init` 用新镜像自动运行迁移；迁移失败时 `docker compose up -d` 报错，`web` 与 `cron` 不启动，原因见 `docker compose logs init`。
+固定版本时修改 `.env` 中的 `SSPANEL_VERSION` 后执行 `docker compose up -d`。`init` 用新镜像自动运行迁移；迁移失败时 `docker compose up -d` 报错，`web` 与 `cron` 不启动，原因见 `docker compose logs init`。改好以后再运行一次 `docker compose up -d`，或者照下面退回旧版本。
 
-With a pinned version, change `SSPANEL_VERSION` in `.env` and run `docker compose up -d`. `init` runs the migrations of the new image; if one fails `docker compose up -d` reports it, `web` and `cron` are not started, and `docker compose logs init` shows why.
+With a pinned version, change `SSPANEL_VERSION` in `.env` and run `docker compose up -d`. `init` runs the migrations of the new image; if one fails `docker compose up -d` reports it, `web` and `cron` are not started, and `docker compose logs init` shows why. Fix that and run `docker compose up -d` again, or go back to the old version as below.
 
-## 备份与回滚 | Backup and Rollback
+上一次升级中途断电、数据库停掉或者被强行结束的，日志里会是 `Another migration is running`。先清掉它留下的锁再运行：
 
-迁移运行后不支持换回旧版本镜像：旧代码不保证能使用新的数据库结构。升级前备份：
-
-Going back to an older image after its migrations have run is not supported: older code is not guaranteed to work with the newer schema. Back up before upgrading:
+When the last try was cut off by a power failure, a stopped database or a kill, the log says `Another migration is running`. Remove the lock it left behind first:
 
 ```bash
-docker compose exec mariadb sh -c 'mariadb-dump -usspanel -p"$MARIADB_PASSWORD" sspanel' > sspanel-$(date +%F).sql
-docker run --rm -v "$(basename "$PWD")_data:/data" -v "$PWD:/backup" alpine tar czf /backup/data-$(date +%F).tgz -C /data .
+docker compose exec mariadb sh -c 'mariadb -u sspanel -p"$MARIADB_PASSWORD" sspanel -e "TRUNCATE migration_locks"'
+docker compose up -d
 ```
 
-回滚：`docker compose down`，恢复数据库与 `data` 卷的备份，把 `SSPANEL_VERSION` 改回旧版本，`docker compose up -d`。
+## 备份与恢复 | Backup and Restore
 
-Rollback: `docker compose down`, restore the database and the `data` volume from the backup, set `SSPANEL_VERSION` back, `docker compose up -d`.
+换成另一个版本的镜像后第一次 `docker compose up -d`，`init` 会先备份再运行迁移；备份失败则停下，数据库不动。也可以随时手动备份：
+
+The first `docker compose up -d` with an image of another version makes `init` back up the site before it runs migrations; if the backup fails it stops and leaves the database alone. To back up at any time:
+
+```bash
+docker compose exec web php xcat Backup
+docker compose cp web:/data/sspanel/backups .   # 拷出来，存到别的机器 / copy them out and keep them elsewhere
+```
+
+每份备份是一个 zip，包含整个数据库、`.config.php` 与站点自己的订阅模板，存放在 `/data/sspanel/backups`，不会自动删除。
+
+Each backup is a zip with the whole database, `.config.php` and the subscription templates of the site, kept in `/data/sspanel/backups` and never deleted automatically.
+
+恢复 / To restore:
+
+```bash
+docker compose stop web cron
+docker compose run --rm init php xcat Restore   # 列出备份，文件名里是站点时区的备份时间 / list them, named after the time of the backup in the time zone of the site
+docker compose run --rm init php xcat Restore storage/backups/<文件 file>.zip   # 问到时输入 y / answer y
+docker compose up -d
+```
+
+迁移运行后不支持直接换回旧版本镜像：旧代码不保证能使用新的数据库结构。要退回旧版本，先照上面恢复升级前的备份，在 `docker compose up -d` 之前把 `.env` 里的 `SSPANEL_VERSION` 改成旧版本，没有这一行就加上。升级失败后又运行过 `docker compose up -d` 的，每次都会多一份备份，要用的是第一次升级时的那份。
+
+Going back to an older image after its migrations have run is not supported by itself: older code is not guaranteed to work with the newer schema. To go back, restore the backup taken before the upgrade as above and set `SSPANEL_VERSION` in `.env` to the old version, adding the line if there is none, before `docker compose up -d`. Each `docker compose up -d` after a failed upgrade adds a backup; the one to restore is that of the first try.
 
 ## 数据 | Data
 
 | 位置 Location | 内容 Content |
 |---|---|
-| 卷 volume `data` → `/data` | `sspanel/.config.php`、`sspanel/appprofile.php`、`caddy/`（证书 certificates） |
+| 卷 volume `data` → `/data` | `sspanel/.config.php`、`sspanel/appprofile.php`、`sspanel/surge.conf`、`sspanel/surfboard.conf`、`sspanel/backups/`（备份 backups）、`caddy/`（证书 certificates） |
 | 卷 volume `db` → `/var/lib/mysql` | 数据库 Database |
 
 GeoIP 数据库随镜像发布，镜像升级时更新；容器内运行 `xcat Tool updateGeoIP2` 的结果在容器重建后丢失。客户端下载（`xcat ClientDownload`）请使用 R2 模式。

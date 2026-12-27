@@ -9,35 +9,41 @@ use App\Models\Config;
 use App\Models\DetectLog;
 use App\Models\EmailQueue;
 use App\Models\HourlyUsage;
-use App\Models\Invoice;
+use App\Models\InviteCode;
+use App\Models\Link;
 use App\Models\Node;
 use App\Models\OnlineLog;
-use App\Models\Order;
 use App\Models\Paylist;
 use App\Models\SubscribeLog;
 use App\Models\SysLog;
 use App\Models\User;
 use App\Services\Mail\MailException;
+use App\Services\Node\NodeService;
+use App\Services\Purchase\DayTrade;
+use App\Services\Purchase\Notice;
+use App\Services\Purchase\PlanTime;
+use App\Services\Purchase\Purchase;
+use App\Services\Purchase\Refused;
 use App\Utils\Tools;
-use DateTime;
-use Exception;
+use Closure;
+use DateTimeImmutable;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
+use RuntimeException;
+use stdClass;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use Throwable;
 use function array_chunk;
-use function array_diff_key;
 use function array_keys;
 use function array_push;
 use function array_values;
 use function count;
 use function date;
 use function implode;
-use function in_array;
 use function json_decode;
 use function json_encode;
 use function microtime;
 use function str_replace;
-use function strtotime;
 use function time;
 use const PHP_EOL;
 
@@ -49,6 +55,8 @@ final class Cron
     // In seconds, doubled on every retry. The grace is for cron runs that start a bit early.
     private const EMAIL_RETRY_AFTER = 300;
     private const EMAIL_RETRY_GRACE = 60;
+    // Must be longer than sending one mail can take, or another round sends it a second time.
+    private const EMAIL_HOLD = 120;
 
     public static function cleanDb(): void
     {
@@ -64,6 +72,7 @@ final class Cron
         )->delete();
         (new DetectLog())->where('datetime', '<', time() - 86400 * 3)->delete();
         (new OnlineLog())->where('last_time', '<', time() - 86400)->delete();
+        NodeService::forgetOldTrafficReports();
 
         echo Tools::toDateTime(time()) . ' 数据库清理完成' . PHP_EOL;
     }
@@ -83,9 +92,11 @@ final class Cron
 
         (new User())->where('is_admin', 0)
             ->where('is_inactive', 1)
-            ->where('last_check_in_time', '>', time() - 86400 * $checkin_days)
-            ->where('last_login_time', '>', time() - 86400 * $login_days)
-            ->where('last_use_time', '>', time() - 86400 * $use_days)
+            ->where(static function ($query) use ($checkin_days, $login_days, $use_days): void {
+                $query->where('last_check_in_time', '>=', time() - 86400 * $checkin_days)
+                    ->orWhere('last_login_time', '>=', time() - 86400 * $login_days)
+                    ->orWhere('last_use_time', '>=', time() - 86400 * $use_days);
+            })
             ->update(['is_inactive' => 0]);
 
         echo Tools::toDateTime(time()) .
@@ -106,7 +117,7 @@ final class Cron
 
                 try {
                     Notification::notifyAdmin(
-                        $_ENV['appName'] . '-系统警告',
+                        Config::obtain('appName') . '-系统警告',
                         '管理员你好，系统发现节点 ' . $node->name . ' 掉线了，请你及时处理。'
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
@@ -119,7 +130,7 @@ final class Cron
                             str_replace(
                                 '%node_name%',
                                 $node->name,
-                                I18n::trans('bot.node_offline', $_ENV['locale'])
+                                I18n::trans('bot.node_offline', Config::obtain('locale'))
                             ),
                         );
                     } catch (TelegramSDKException | GuzzleException $e) {
@@ -138,7 +149,7 @@ final class Cron
 
                 try {
                     Notification::notifyAdmin(
-                        $_ENV['appName'] . '-系统提示',
+                        Config::obtain('appName') . '-系统提示',
                         '管理员你好，系统发现节点 ' . $node->name . ' 恢复上线了。'
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
@@ -151,7 +162,7 @@ final class Cron
                             str_replace(
                                 '%node_name%',
                                 $node->name,
-                                I18n::trans('bot.node_online', $_ENV['locale'])
+                                I18n::trans('bot.node_online', Config::obtain('locale'))
                             ),
                         );
                     } catch (TelegramSDKException | GuzzleException $e) {
@@ -169,29 +180,13 @@ final class Cron
 
     public static function expirePaidUserAccount(): void
     {
-        $paidUsers = (new User())->where('class', '>', 0)->get();
+        $traffic = Config::obtain('class_expire_reset_traffic') >= 0 ? Config::obtain('class_expire_reset_traffic') : null;
+        $text = '你好，系统发现你的账号等级已经过期了。'
+            . ($traffic === null ? '' : '流量已经被重置为' . $traffic . 'GB。');
 
-        foreach ($paidUsers as $user) {
-            if (strtotime($user->class_expire) < time()) {
-                $text = '你好，系统发现你的账号等级已经过期了。';
-                $reset_traffic = $_ENV['class_expire_reset_traffic'];
-
-                if ($reset_traffic >= 0) {
-                    $user->transfer_enable = Tools::gbToB($reset_traffic);
-                    $text .= '流量已经被重置为' . $reset_traffic . 'GB。';
-                }
-
-                try {
-                    Notification::notifyUser($user, $_ENV['appName'] . '-你的账号等级已经过期了', $text);
-                } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                    echo $e->getMessage() . PHP_EOL;
-                }
-
-                $user->u = 0;
-                $user->d = 0;
-                $user->transfer_today = 0;
-                $user->class = 0;
-                $user->save();
+        foreach (Entitlement::ended() as $id) {
+            if (Entitlement::end($id, $traffic)) {
+                self::tellUser($id, '你的账号等级已经过期了', $text);
             }
         }
 
@@ -204,8 +199,9 @@ final class Cron
 
         // From the start of the cron run, so that slow jobs before the queue do not delay a retry.
         $run = (int) $_SERVER['REQUEST_TIME'];
-        $ids = (new EmailQueue())->whereRaw("COALESCE(CAST(JSON_EXTRACT(`array`, '$._retry.due') AS UNSIGNED), 0) <= ?", [$run])
-            ->orderBy('id')
+        $ids = (new EmailQueue())->select(['id', 'array'])
+            ->lazyById()
+            ->filter(static fn (EmailQueue $email): bool => $email->due() <= $run)
             ->pluck('id')
             ->all();
 
@@ -232,28 +228,26 @@ final class Cron
                 break;
             }
 
-            DB::beginTransaction();
-            $email_queues = DB::select('SELECT * FROM email_queue WHERE id = ? FOR UPDATE SKIP LOCKED', [$id]);
+            $email = (new EmailQueue())->find($id);
 
-            if ($email_queues === []) {
-                DB::commit();
+            if ($email === null || $email->due() > $run || ! $email->hold(time() + self::EMAIL_HOLD)) {
                 continue;
             }
 
-            $email_queue = (array) $email_queues[0];
-            $array = (object) json_decode($email_queue['array']);
-            $tries = $array->_retry->tries ?? 0;
+            $array = (object) json_decode($email->array);
+            $tries = $array->_retry->tries;
             unset($array->_retry);
-            echo '发送邮件至 ' . $email_queue['to_email'] . PHP_EOL;
+            $retry = null;
+            echo '发送邮件至 ' . $email->to_email . PHP_EOL;
 
-            if (Tools::isEmail($email_queue['to_email'])) {
+            if (Tools::isEmail($email->to_email)) {
                 $started = microtime(true);
 
                 try {
                     Mail::send(
-                        $email_queue['to_email'],
-                        $email_queue['subject'],
-                        $email_queue['template'],
+                        $email->to_email,
+                        $email->subject,
+                        $email->template,
                         $array,
                         null
                     );
@@ -264,22 +258,23 @@ final class Cron
                     $failed++;
                     $failed_in_a_row++;
                     $seconds_lost += microtime(true) - $started;
-                    $reason = $email_queue['to_email'] . ': ' . $e->getMessage();
+                    $reason = $email->to_email . ': ' . $e->getMessage();
                     $array->_retry = [
                         'tries' => $tries + 1,
                         'due' => $run + self::EMAIL_RETRY_AFTER * 2 ** $tries - self::EMAIL_RETRY_GRACE,
                     ];
-                    $email_queue['array'] = json_encode($array);
                     // To the back of the queue, so that failing mails do not hold up the others.
-                    (new EmailQueue())->insert(array_diff_key($email_queue, ['id' => null]));
+                    $retry = $email->replicate()->fill(['array' => json_encode($array)]);
                 }
             } else {
-                echo $email_queue['to_email'] . ' 邮箱格式错误，已跳过' . PHP_EOL;
-                $malformed[] = $email_queue['to_email'];
+                echo $email->to_email . ' 邮箱格式错误，已跳过' . PHP_EOL;
+                $malformed[] = $email->to_email;
             }
 
-            DB::delete('DELETE FROM email_queue WHERE id = ?', [$id]);
-            DB::commit();
+            DB::connection()->transaction(static function () use ($email, $retry): void {
+                $retry?->save();
+                $email->delete();
+            });
         }
 
         if ($malformed !== []) {
@@ -287,281 +282,126 @@ final class Cron
         }
 
         if ($failed > 0) {
-            self::logEmailFailure("这一轮 {$failed} 封，最近一封 {$reason}");
+            self::logOnceAnHour('邮件队列有信没发出去，会再试，满 24 小时丢弃。', "这一轮 {$failed} 封，最近一封 {$reason}");
         }
 
         echo Tools::toDateTime(time()) . ' 邮件队列处理完成' . PHP_EOL;
     }
 
-    public static function processTabpOrderActivation(): void
-    {
-        $users = User::all();
-
-        foreach ($users as $user) {
-            $user_id = $user->id;
-            // 获取用户账户已激活的TABP订单，一个用户同时只能有一个已激活的TABP订单
-            $activated_order = (new Order())->where('user_id', $user_id)
-                ->where('status', 'activated')
-                ->where('product_type', 'tabp')
-                ->orderBy('id')
-                ->first();
-            // 获取用户账户等待激活的TABP订单
-            $pending_activation_orders = (new Order())->where('user_id', $user_id)
-                ->where('status', 'pending_activation')
-                ->where('product_type', 'tabp')
-                ->orderBy('id')
-                ->get();
-            // 如果用户账户中有已激活的TABP订单，则判断是否过期
-            if ($activated_order !== null) {
-                $content = json_decode($activated_order->product_content);
-
-                if ($activated_order->update_time + $content->time * 86400 < time()) {
-                    $activated_order->status = 'expired';
-                    $activated_order->update_time = time();
-                    $activated_order->save();
-                    echo "TABP订单 #{$activated_order->id} 已过期。\n";
-                    $activated_order = null; // 先检查过期，再激活新订单，避免服务中断
-                }
-            }
-            // 如果用户账户中没有已激活的TABP订单，且有等待激活的TABP订单，则激活最早的等待激活TABP订单
-            if ($activated_order === null && count($pending_activation_orders) > 0) {
-                $order = $pending_activation_orders[0];
-                // 获取TABP订单内容准备激活
-                $content = json_decode($order->product_content);
-                // 激活TABP
-                $user->u = 0;
-                $user->d = 0;
-                $user->transfer_today = 0;
-                $user->transfer_enable = Tools::gbToB($content->bandwidth);
-                $user->class = $content->class;
-                $old_class_expire = new DateTime();
-                $user->class_expire = $old_class_expire
-                    ->modify('+' . $content->class_time . ' days')->format('Y-m-d H:i:s');
-                $user->node_group = $content->node_group;
-                $user->node_speedlimit = $content->speed_limit;
-                $user->node_iplimit = $content->ip_limit;
-                $user->save();
-                $order->status = 'activated';
-                $order->update_time = time();
-                $order->save();
-                echo "TABP订单 #{$order->id} 已激活。\n";
-            }
-        }
-
-        echo Tools::toDateTime(time()) . ' TABP订单激活处理完成' . PHP_EOL;
-    }
-
-    public static function processBandwidthOrderActivation(): void
-    {
-        $users = User::all();
-
-        foreach ($users as $user) {
-            $user_id = $user->id;
-            // 获取用户账户等待激活的流量包订单
-            $order = (new Order())->where('user_id', $user_id)
-                ->where('status', 'pending_activation')
-                ->where('product_type', 'bandwidth')
-                ->orderBy('id')
-                ->first();
-
-            if ($order !== null) {
-                // 获取流量包订单内容准备激活
-                $content = json_decode($order->product_content);
-                // 激活流量包
-                $user->increment('transfer_enable', Tools::gbToB($content->bandwidth));
-                $order->status = 'activated';
-                $order->update_time = time();
-                $order->save();
-                echo "流量包订单 #{$order->id} 已激活。\n";
-            }
-        }
-
-        echo Tools::toDateTime(time()) . ' 流量包订单激活处理完成' . PHP_EOL;
-    }
-
-    /**
-     * @throws Exception
-     */
-    public static function processTimeOrderActivation(): void
-    {
-        $users = User::all();
-
-        foreach ($users as $user) {
-            $user_id = $user->id;
-            // 获取用户账户等待激活的时间包订单
-            $order = (new Order())->where('user_id', $user_id)
-                ->where('status', 'pending_activation')
-                ->where('product_type', 'time')
-                ->orderBy('id')
-                ->first();
-
-            if ($order !== null) {
-                $content = json_decode($order->product_content);
-                // 跳过当前账户等级不等于时间包等级的非免费用户订单
-                if ($user->class !== (int) $content->class && $user->class > 0) {
-                    continue;
-                }
-                // 激活时间包
-                $user->class = $content->class;
-                $old_class_expire = new DateTime($user->class_expire);
-                $user->class_expire = $old_class_expire
-                    ->modify('+' . $content->class_time . ' days')->format('Y-m-d H:i:s');
-                $user->node_group = $content->node_group;
-                $user->node_speedlimit = $content->speed_limit;
-                $user->node_iplimit = $content->ip_limit;
-                $user->save();
-                $order->status = 'activated';
-                $order->update_time = time();
-                $order->save();
-                echo "时间包订单 #{$order->id} 已激活。\n";
-            }
-        }
-
-        echo Tools::toDateTime(time()) . ' 时间包订单激活处理完成' . PHP_EOL;
-    }
-
-    /**
-     * @throws Exception
-     */
-    public static function processTopupOrderActivation(): void
-    {
-        // 获取等待激活的充值订单，允许同时处理多个充值订单
-        $orders = (new Order())->where('status', 'pending_activation')
-            ->where('product_type', 'topup')
-            ->orderBy('id')
-            ->get();
-
-        foreach ($orders as $order) {
-            if (! (new User())->where('id', $order->user_id)->exists()) {
-                echo "充值订单 #{$order->id} 的账户已不存在，没有入账。\n";
-                continue;
-            }
-
-            $activated = DB::connection()->transaction(static function () use ($order): bool {
-                $locked_order = (new Order())->lockForUpdate()->find($order->id);
-
-                if ($locked_order === null || $locked_order->status !== 'pending_activation') {
-                    return false;
-                }
-
-                $content = json_decode($locked_order->product_content);
-                // 充值
-                Wallet::credit($locked_order->user_id, $content->amount, "充值订单 #{$locked_order->id}");
-                $locked_order->status = 'activated';
-                $locked_order->update_time = time();
-                $locked_order->save();
-
-                return true;
-            }, 3);
-
-            if ($activated) {
-                echo "充值订单 #{$order->id} 已激活。\n";
-            }
-        }
-
-        echo Tools::toDateTime(time()) . ' 充值订单激活处理完成' . PHP_EOL;
-    }
-
     public static function processPendingOrder(): void
     {
-        $pending_payment_orders = (new Order())->where('status', 'pending_payment')->get();
+        self::each('订单', Purchase::ordersIn('pending_payment'), static function (int $id): void {
+            $order = Purchase::chase($id);
 
-        foreach ($pending_payment_orders as $order) {
-            // 检查账单支付状态
-            $invoice = (new Invoice())->where('order_id', $order->id)->first();
-
-            if ($invoice === null) {
-                continue;
+            if ($order !== null) {
+                echo "订单 #{$id} 现在是{$order->status()}。\n";
             }
-            // 标记订单为等待激活
-            if (in_array($invoice->status, ['paid_gateway', 'paid_balance', 'paid_admin'])) {
-                $order->status = 'pending_activation';
-                $order->update_time = time();
-                $order->save();
-                echo "已标记订单 #{$order->id} 为等待激活。\n";
-                continue;
-            }
-            // 取消超时未支付的订单和关联账单，跳过账单已经部分支付的订单
-            if ($order->create_time + 86400 < time() && $invoice->status !== 'partially_paid') {
-                $order->status = 'cancelled';
-                $order->update_time = time();
-                $order->save();
-                echo "已取消超时订单 #{$order->id}。\n";
-                $invoice->status = 'cancelled';
-                $invoice->update_time = time();
-                $invoice->save();
-                echo "已取消超时账单 #{$invoice->id}。\n";
-            }
-        }
+        });
 
         echo Tools::toDateTime(time()) . ' 等待中订单处理完成' . PHP_EOL;
     }
 
+    public static function renewPlans(): void
+    {
+        self::each('订单', PlanTime::renewals(), static function (int $id): void {
+            self::tellBuyer($id, Purchase::renew($id));
+        });
+
+        echo Tools::toDateTime(time()) . ' 自动续费处理完成' . PHP_EOL;
+    }
+
+    public static function expirePlans(): void
+    {
+        self::each('订单', PlanTime::overdue(), static function (int $id): void {
+            if (Purchase::expire($id)) {
+                echo "TABP订单 #{$id} 已过期。\n";
+            }
+        });
+
+        echo Tools::toDateTime(time()) . ' 订单到期处理完成' . PHP_EOL;
+    }
+
+    public static function resetPlanTraffic(): void
+    {
+        self::each('订单', PlanTime::resets(), static function (int $id): void {
+            self::tellBuyer($id, Purchase::reset($id));
+        });
+
+        echo Tools::toDateTime(time()) . ' 套餐流量重置完成' . PHP_EOL;
+    }
+
+    public static function processOrderActivation(): void
+    {
+        self::each('订单', Purchase::ordersIn('pending_activation'), static function (int $id): void {
+            if (Purchase::activate($id)) {
+                echo "订单 #{$id} 已激活。\n";
+            }
+        });
+
+        echo Tools::toDateTime(time()) . ' 订单激活处理完成' . PHP_EOL;
+    }
+
+    public static function processAuditBans(): void
+    {
+        self::each('用户', AccountStanding::detected(), AccountStanding::countDetections(...));
+
+        echo Tools::toDateTime(time()) . ' 审计封禁检查结束' . PHP_EOL;
+
+        self::each('用户', AccountStanding::detectBansOver(), AccountStanding::endDetectBan(...));
+
+        echo Tools::toDateTime(time()) . ' 审计解封检查结束' . PHP_EOL;
+    }
+
     public static function removeInactiveUserLinkAndInvite(): void
     {
-        $inactive_users = (new User())->where('is_inactive', 1)->get();
-
-        foreach ($inactive_users as $user) {
-            $user->removeLink();
-            $user->removeInvite();
-        }
+        $inactive = User::query()->select('id')->where('is_inactive', 1);
+        Link::query()->whereIn('userid', $inactive)->delete();
+        InviteCode::query()->whereIn('user_id', $inactive)->delete();
 
         echo Tools::toDateTime(time()) . ' Successfully removed inactive user\'s Link and Invite' . PHP_EOL;
     }
 
-    public static function resetNodeBandwidth(): void
+    public static function resetNodeBandwidth(DateTimeImmutable $day): void
     {
-        (new Node())->where('bandwidthlimit_resetday', date('d'))->update(['node_bandwidth' => 0]);
+        (new Node())->where('bandwidthlimit_resetday', (int) $day->format('j'))->update(['node_bandwidth' => 0]);
 
         echo Tools::toDateTime(time()) . ' 重设节点流量完成' . PHP_EOL;
     }
 
     public static function resetTodayBandwidth(): void
     {
-        (new User())->query()->update(['transfer_today' => 0]);
+        Entitlement::clearToday();
 
         echo Tools::toDateTime(time()) . ' 重设用户每日流量完成' . PHP_EOL;
     }
 
-    public static function resetFreeUserBandwidth(): void
+    public static function resetFreeUserBandwidth(DateTimeImmutable $day): void
     {
-        $freeUsers = (new User())->where('class', 0)
-            ->where('auto_reset_day', date('d'))->get();
+        foreach (Entitlement::freeResets((int) $day->format('j')) as $id) {
+            $traffic = Entitlement::resetFreeTraffic($id);
 
-        foreach ($freeUsers as $user) {
-            try {
-                Notification::notifyUser(
-                    $user,
-                    $_ENV['appName'] . '-免费流量重置通知',
-                    '你好，你的免费流量已经被重置为' . $user->auto_reset_bandwidth . 'GB。'
-                );
-            } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                echo $e->getMessage() . PHP_EOL;
+            if ($traffic !== null) {
+                self::tellUser($id, '免费流量重置通知', '你好，你的免费流量已经被重置为' . $traffic . 'GB。');
             }
-
-            $user->u = 0;
-            $user->d = 0;
-            $user->transfer_enable = $user->auto_reset_bandwidth * 1024 * 1024 * 1024;
-            $user->save();
         }
 
         echo Tools::toDateTime(time()) . ' 免费用户流量重置完成' . PHP_EOL;
     }
 
-    public static function sendDailyFinanceMail(): void
+    public static function sendDailyFinanceMail(DateTimeImmutable $end): void
     {
-        $today = strtotime('00:00:00');
         $paylists = (new Paylist())->where('status', 1)
-            ->whereBetween('datetime', [strtotime('-1 day', $today), $today])->get();
+            ->whereBetween('datetime', [$end->modify('-1 day')->getTimestamp(), $end->getTimestamp()])->get();
 
         if (count($paylists) > 0) {
+            $names = User::query()->whereIn('id', $paylists->pluck('userid')->unique())->pluck('user_name', 'id');
             $text_html = '<table><tr><td>金额</td><td>用户ID</td><td>用户名</td><td>充值时间</td></tr>';
 
             foreach ($paylists as $paylist) {
                 $text_html .= '<tr>';
                 $text_html .= '<td>' . $paylist->total . '</td>';
                 $text_html .= '<td>' . $paylist->userid . '</td>';
-                $text_html .= '<td>' . (new User())->find($paylist->userid)->user_name . '</td>';
+                $text_html .= '<td>' . ($names[$paylist->userid] ?? '') . '</td>';
                 $text_html .= '<td>' . Tools::toDateTime((int) $paylist->datetime) . '</td>';
                 $text_html .= '</tr>';
             }
@@ -597,11 +437,10 @@ final class Cron
         }
     }
 
-    public static function sendWeeklyFinanceMail(): void
+    public static function sendWeeklyFinanceMail(DateTimeImmutable $end): void
     {
-        $today = strtotime('00:00:00');
         $paylists = (new Paylist())->where('status', 1)
-            ->whereBetween('datetime', [strtotime('-1 week', $today), $today])
+            ->whereBetween('datetime', [$end->modify('-1 week')->getTimestamp(), $end->getTimestamp()])
             ->get();
 
         $text_html = '<br>上周总收入笔数：' . count($paylists) . '<br>上周总收入金额：' . $paylists->sum('total');
@@ -620,11 +459,10 @@ final class Cron
         echo Tools::toDateTime(time()) . ' 成功发送财务周报' . PHP_EOL;
     }
 
-    public static function sendMonthlyFinanceMail(): void
+    public static function sendMonthlyFinanceMail(DateTimeImmutable $end): void
     {
-        $today = strtotime('00:00:00');
         $paylists = (new Paylist())->where('status', 1)
-            ->whereBetween('datetime', [strtotime('-1 month', $today), $today])
+            ->whereBetween('datetime', [$end->modify('-1 month')->getTimestamp(), $end->getTimestamp()])
             ->get();
 
         $text_html = '<br>上月总收入笔数：' . count($paylists) . '<br>上月总收入金额：' . $paylists->sum('total');
@@ -645,44 +483,45 @@ final class Cron
 
     public static function sendPaidUserUsageLimitNotification(): void
     {
-        $paidUsers = (new User())->where('class', '>', 0)->get();
+        $unit_text = ['per' => '%', 'mb' => 'MB'][Config::obtain('notify_limit_mode')] ?? '';
+        $paid = User::query()->toBase()->where('class', '>', 0)->orderBy('id')
+            ->get(['id', 'u', 'd', 'transfer_enable', 'traffic_notified']);
 
-        foreach ($paidUsers as $user) {
-            $user_traffic_left = $user->transfer_enable - $user->u - $user->d;
-            $under_limit = false;
-            $unit_text = '';
+        foreach ($paid as $usage) {
+            $under_limit = self::isTrafficLow($usage);
 
-            if ($_ENV['notify_limit_mode'] === 'per' &&
-                $user_traffic_left / $user->transfer_enable * 100 < $_ENV['notify_limit_value']
-            ) {
-                $under_limit = true;
-                $unit_text = '%';
-            } elseif ($_ENV['notify_limit_mode'] === 'mb' &&
-                Tools::bToMB($user_traffic_left) < $_ENV['notify_limit_value']
-            ) {
-                $under_limit = true;
-                $unit_text = 'MB';
+            if ($under_limit === (bool) $usage->traffic_notified) {
+                continue;
             }
 
-            if ($under_limit && ! $user->traffic_notified) {
+            $user = (new User())->find($usage->id);
+
+            if ($user === null) {
+                continue;
+            }
+
+            if ($under_limit) {
+                $trade = self::tradeDays($user);
+
                 try {
                     Notification::notifyUser(
                         $user,
-                        $_ENV['appName'] . '-你的剩余流量过低',
-                        '你好，系统发现你剩余流量已经低于 ' . $_ENV['notify_limit_value'] . $unit_text . ' 。',
+                        Config::obtain('appName') . '-你的剩余流量过低',
+                        '你好，系统发现你剩余流量已经低于 ' . Config::obtain('notify_limit_value') . $unit_text . ' 。'
+                            . ($trade === null ? '' : '按你的设置，已经用 ' . $trade->days . ' 天等级时间换了 ' . $trade->gb . ' GB 流量。'),
                     );
 
                     $user->traffic_notified = true;
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
-                    $user->traffic_notified = false;
+                    // Or the next run would take more days.
+                    $user->traffic_notified = $trade !== null;
                     echo $e->getMessage() . PHP_EOL;
                 }
-
-                $user->save();
-            } elseif (! $under_limit && $user->traffic_notified) {
+            } else {
                 $user->traffic_notified = false;
-                $user->save();
             }
+
+            $user->save();
         }
 
         echo Tools::toDateTime(time()) . ' 付费用户用量限制提醒完成' . PHP_EOL;
@@ -690,7 +529,7 @@ final class Cron
 
     public static function sendDailyTrafficReport(): void
     {
-        $users = (new User())->whereIn('daily_mail_enable', [1, 2])->get();
+        $users = User::query()->whereIn('daily_mail_enable', [1, 2])->lazyById();
         $ann_latest_raw = (new Ann())->where('status', '>', 0)
             ->orderBy('status', 'desc')
             ->orderBy('sort')
@@ -713,7 +552,7 @@ final class Cron
     {
         try {
             Notification::notifyUserGroup(
-                I18n::trans('bot.daily_job_run', $_ENV['locale'])
+                I18n::trans('bot.daily_job_run', Config::obtain('locale'))
             );
         } catch (TelegramSDKException | GuzzleException $e) {
             echo $e->getMessage() . PHP_EOL;
@@ -735,7 +574,7 @@ final class Cron
                         Analytics::getTodayCheckinUser(),
                         Analytics::getTodayTrafficUsage(),
                     ],
-                    I18n::trans('bot.diary', $_ENV['locale'])
+                    I18n::trans('bot.diary', Config::obtain('locale'))
                 )
             );
         } catch (TelegramSDKException | GuzzleException $e) {
@@ -747,6 +586,10 @@ final class Cron
 
     public static function updateNodeIp(): void
     {
+        if (! Config::obtain('resolve_node_ip')) {
+            return;
+        }
+
         $nodes = (new Node())->where('type', 1)->get();
 
         foreach ($nodes as $node) {
@@ -757,16 +600,29 @@ final class Cron
         echo Tools::toDateTime(time()) . ' 更新节点 IP 完成' . PHP_EOL;
     }
 
+    private static function isTrafficLow(stdClass $usage): bool
+    {
+        $left = $usage->transfer_enable - $usage->u - $usage->d;
+
+        return match (Config::obtain('notify_limit_mode')) {
+            'per' => $left * 100 < Config::obtain('notify_limit_value') * $usage->transfer_enable,
+            'mb' => Tools::bToMB($left) < Config::obtain('notify_limit_value'),
+            default => false,
+        };
+    }
+
     private static function dropExpiredEmails(): void
     {
         $expired = (new EmailQueue())->where('time', '<', time() - 86400)->pluck('id')->all();
         $dropped = [];
 
         foreach (array_chunk($expired, 1000) as $ids) {
-            DB::beginTransaction();
-            $emails = (new EmailQueue())->whereIn('id', $ids)->lock('FOR UPDATE SKIP LOCKED')->pluck('to_email', 'id')->all();
-            (new EmailQueue())->whereIn('id', array_keys($emails))->delete();
-            DB::commit();
+            $emails = DB::connection()->transaction(static function () use ($ids): array {
+                $emails = (new EmailQueue())->whereIn('id', $ids)->lockForUpdate()->pluck('to_email', 'id')->all();
+                (new EmailQueue())->whereIn('id', array_keys($emails))->delete();
+
+                return $emails;
+            });
             array_push($dropped, ...array_values($emails));
         }
 
@@ -775,11 +631,74 @@ final class Cron
         }
     }
 
-    private static function logEmailFailure(string $detail): void
+    /**
+     * One that cannot be processed must not hold up the ones after it.
+     */
+    private static function each(string $what, array $ids, Closure $process): void
     {
-        $title = '邮件队列有信没发出去，会再试，满 24 小时丢弃。';
+        $failed = [];
+        $last = null;
+
+        foreach ($ids as $id) {
+            try {
+                $process($id);
+            } catch (Throwable $e) {
+                $failed[] = '#' . $id;
+                $last = $e;
+            }
+        }
+
+        if ($last !== null) {
+            throw new RuntimeException($what . ' ' . implode('、', $failed) . ' 处理失败：' . $last->getMessage(), 0, $last);
+        }
+    }
+
+    private static function tellBuyer(int $order_id, ?Notice $notice): void
+    {
+        if ($notice !== null) {
+            echo "订单 #{$order_id}：{$notice->title}。\n";
+            self::tellUser($notice->user_id, $notice->title, $notice->text);
+        }
+    }
+
+    private static function tradeDays(User $user): ?DayTrade
+    {
+        if ($user->auto_day_trade === 0) {
+            return null;
+        }
+
+        try {
+            $trade = DayTrade::offer($user);
+
+            if ($trade !== null) {
+                DayTrade::accept($user->id, $trade->days);
+            }
+
+            return $trade;
+        } catch (Refused) {
+            return null;
+        }
+    }
+
+    private static function tellUser(int $user_id, string $title, string $text): void
+    {
+        $user = (new User())->find($user_id);
+
+        if ($user === null) {
+            return;
+        }
+
+        try {
+            Notification::notifyUser($user, Config::obtain('appName') . '-' . $title, $text);
+        } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
+            echo $e->getMessage() . PHP_EOL;
+        }
+    }
+
+    private static function logOnceAnHour(string $title, string $detail): void
+    {
         $logged = (new SysLog())->where('channel', 'cron')
-            ->where('message', 'LIKE', $title . '%')
+            ->whereLike('message', $title . '%')
             ->where('datetime', '>', time() - 3600)
             ->exists();
 

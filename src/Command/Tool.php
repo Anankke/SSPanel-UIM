@@ -8,18 +8,20 @@ use App\Models\Config;
 use App\Models\Link;
 use App\Models\Node;
 use App\Models\User as ModelsUser;
+use App\Services\Entitlement;
+use App\Services\LegacyConfigFile;
 use App\Utils\Hash;
 use App\Utils\Tools;
 use danielsreichenbach\GeoIP2Update\Client;
 use Exception;
 use Ramsey\Uuid\Uuid;
+use function array_pop;
 use function count;
 use function date;
 use function fgets;
-use function file_get_contents;
 use function fwrite;
+use function implode;
 use function in_array;
-use function json_decode;
 use function method_exists;
 use function strtolower;
 use function trim;
@@ -74,14 +76,17 @@ EOL;
             $setting->save();
         }
 
+        Config::reload();
+
         echo '已使用默认值覆盖所有数据库设置' . PHP_EOL;
     }
 
     public function importSetting(): void
     {
-        $json_settings = file_get_contents('./config/settings.json');
-        $settings = json_decode($json_settings, true);
+        // Throws if a file cannot be read: what is missing from $settings is deleted below.
+        $settings = Config::shipped();
         $config = [];
+        $ignored = [];
         $add_counter = 0;
         $update_counter = 0;
         $del_counter = 0;
@@ -95,7 +100,7 @@ EOL;
             if ($query === null) {
                 $new_item = new Config();
                 $new_item->item = $item['item'];
-                $new_item->value = $item['value'];
+                $new_item->value = LegacyConfigFile::firstValue($item);
                 $new_item->class = $item['class'];
                 $new_item->is_public = $item['is_public'];
                 $new_item->type = $item['type'];
@@ -106,6 +111,10 @@ EOL;
                 echo '添加新数据库设置：' . $item_name . PHP_EOL;
                 $add_counter += 1;
                 continue;
+            }
+
+            if (LegacyConfigFile::value($item) !== null) {
+                $ignored[] = $item_name;
             }
 
             // class, type and is_public are owned by settings.json, value stays as configured by the site
@@ -131,6 +140,8 @@ EOL;
             }
         }
 
+        Config::reload();
+
         if ($add_counter !== 0) {
             echo '添加了 ' . $add_counter . ' 项新数据库设置' . PHP_EOL;
         }
@@ -141,6 +152,10 @@ EOL;
 
         if ($del_counter !== 0) {
             echo '移除了 ' . $del_counter . ' 项数据库设置' . PHP_EOL;
+        }
+
+        if ($ignored !== []) {
+            echo '.config.php 里的 ' . implode('、', $ignored) . ' 已不起作用，请到后台「设置 → 站点」修改' . PHP_EOL;
         }
     }
 
@@ -158,12 +173,7 @@ EOL;
 
     public function resetNodeBandwidth(): void
     {
-        $nodes = Node::all();
-
-        foreach ($nodes as $node) {
-            $node->node_bandwidth = 0;
-            $node->save();
-        }
+        Node::query()->update(['node_bandwidth' => 0]);
 
         echo '已重置所有节点流量' . PHP_EOL;
     }
@@ -173,19 +183,18 @@ EOL;
      */
     public function resetPort(): void
     {
-        $users = ModelsUser::all();
+        $count = ModelsUser::query()->count();
 
-        if (count($users) === 0 || count($users) >= 65535) {
+        if ($count === 0 || $count >= 65535) {
             echo '无效的用户数量' . PHP_EOL;
             return;
         }
 
-        (new ModelsUser())->update([
-            'port' => 0,
-        ]);
+        ModelsUser::query()->update(['port' => 0]);
+        $ports = Tools::freeSsPorts();
 
-        foreach ($users as $user) {
-            $user->port = Tools::getSsPort();
+        foreach (ModelsUser::query()->lazyById() as $user) {
+            $user->port = array_pop($ports) ?? 0;
             $user->save();
         }
 
@@ -197,11 +206,7 @@ EOL;
      */
     public function resetBandwidth(): void
     {
-        (new ModelsUser())->where('is_banned', 0)->update([
-            'd' => 0,
-            'u' => 0,
-            'transfer_today' => 0,
-        ]);
+        Entitlement::clearUsage();
 
         echo '已重置所有用户流量' . PHP_EOL;
     }
@@ -211,7 +216,7 @@ EOL;
      */
     public function resetTodayBandwidth(): void
     {
-        (new ModelsUser())->query()->update(['transfer_today' => 0]);
+        Entitlement::clearToday();
 
         echo '已重置今日流量' . PHP_EOL;
     }
@@ -221,10 +226,9 @@ EOL;
      */
     public function resetPassword(): void
     {
-        $users = ModelsUser::all();
-
-        foreach ($users as $user) {
+        foreach (ModelsUser::query()->lazyById() as $user) {
             $user->pass = Hash::passwordHash(Tools::genRandomChar(32));
+            $user->api_token = Tools::genRandomChar(32);
             $user->save();
         }
 
@@ -236,9 +240,7 @@ EOL;
      */
     public function resetPasswd(): void
     {
-        $users = ModelsUser::all();
-
-        foreach ($users as $user) {
+        foreach (ModelsUser::query()->lazyById() as $user) {
             $user->passwd = Tools::genRandomChar(16);
             $user->save();
         }
@@ -261,9 +263,7 @@ EOL;
      */
     public function generateUUID(): void
     {
-        $users = ModelsUser::all();
-
-        foreach ($users as $user) {
+        foreach (ModelsUser::query()->lazyById() as $user) {
             $user->uuid = Uuid::uuid4();
             $user->save();
         }
@@ -276,9 +276,7 @@ EOL;
      */
     public function generateApiToken(): void
     {
-        $users = ModelsUser::all();
-
-        foreach ($users as $user) {
+        foreach (ModelsUser::query()->lazyById() as $user) {
             $user->api_token = Tools::genRandomChar(32);
             $user->save();
         }
@@ -293,9 +291,8 @@ EOL;
     {
         fwrite(STDOUT, '请输入要设置的主题名称: ');
         $theme = trim(fgets(STDIN));
-        $users = ModelsUser::all();
 
-        foreach ($users as $user) {
+        foreach (ModelsUser::query()->lazyById() as $user) {
             $user->theme = $theme;
             $user->save();
         }
@@ -310,9 +307,8 @@ EOL;
     {
         fwrite(STDOUT, 'Please input the new locale: ');
         $locale = trim(fgets(STDIN));
-        $users = ModelsUser::all();
 
-        foreach ($users as $user) {
+        foreach (ModelsUser::query()->lazyById() as $user) {
             $user->locale = $locale;
             $user->save();
         }
@@ -350,27 +346,21 @@ EOL;
             // do reg user
             $user = new ModelsUser();
             $user->user_name = 'Admin';
-            $user->email = $email;
+            $user->email = strtolower($email);
             $user->remark = '';
             $user->pass = Hash::passwordHash($passwd);
             $user->passwd = Tools::genRandomChar(16);
             $user->uuid = Uuid::uuid4();
             $user->api_token = Tools::genRandomChar(32);
             $user->port = Tools::getSsPort();
-            $user->u = 0;
-            $user->d = 0;
-            $user->transfer_enable = 0;
             $user->ref_by = 0;
             $user->is_admin = 1;
             $user->reg_date = date('Y-m-d H:i:s');
             $user->money = 0;
             $user->im_type = 0;
             $user->im_value = '';
-            $user->class = 0;
-            $user->node_iplimit = 0;
-            $user->node_speedlimit = 0;
-            $user->theme = $_ENV['theme'];
-            $user->locale = $_ENV['locale'];
+            $user->theme = Config::obtain('theme');
+            $user->locale = Config::obtain('locale');
 
             if ($user->save()) {
                 echo '创建成功，请在主页登录' . PHP_EOL;
@@ -384,12 +374,12 @@ EOL;
 
     public function updateGeoIP2(): void
     {
-        if ($_ENV['maxmind_account_id'] !== '' && $_ENV['maxmind_license_key'] !== '') {
+        if (Config::obtain('maxmind_account_id') !== '' && Config::obtain('maxmind_license_key') !== '') {
             echo 'Updating GeoIP2 database...' . PHP_EOL;
 
             $client = new Client([
-                'account_id' => $_ENV['maxmind_account_id'],
-                'license_key' => $_ENV['maxmind_license_key'],
+                'account_id' => Config::obtain('maxmind_account_id'),
+                'license_key' => Config::obtain('maxmind_license_key'),
                 'dir' => BASE_PATH . '/storage/',
                 'editions' => ['GeoLite2-City', 'GeoLite2-Country'],
             ]);
@@ -402,7 +392,7 @@ EOL;
                 echo $e->getMessage() . PHP_EOL;
             }
         } else {
-            echo 'Please configure maxmind_account_id & maxmind_license_key in config/.config.php' . PHP_EOL;
+            echo '请先在后台「设置 → 站点」填写 MaxMind 账号 ID 和许可证密钥' . PHP_EOL;
         }
     }
 }

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
-use App\Services\Subscribe;
-use App\Utils\Tools;
+use App\Models\Config;
+use App\Services\AppProfile;
+use App\Services\Node\NodeSpec;
 use function array_filter;
 use function array_map;
 use function array_merge;
 use function explode;
-use function json_decode;
 use function json_encode;
 use function str_replace;
 use function trim;
@@ -20,11 +20,12 @@ final class SingBox extends Base
     public function getContent($user): string
     {
         $nodes = [];
-        $singbox_config = $_ENV['SingBox_Config'];
-        $nodes_raw = Subscribe::getUserNodes($user);
+        $singbox_config = AppProfile::get('SingBox_Config');
+        $nodes_raw = $this->nodes($user);
 
         foreach ($nodes_raw as $node_raw) {
-            $node_custom_config = json_decode($node_raw->custom_config, true);
+            $spec = NodeSpec::of($node_raw);
+            $node_custom_config = $spec->config;
 
             switch ((int) $node_raw->sort) {
                 case 0:
@@ -39,18 +40,15 @@ final class SingBox extends Base
 
                     break;
                 case 1:
-                    $ss_2022_port = $node_custom_config['offset_port_user'] ??
-                        ($node_custom_config['offset_port_node'] ?? 443);
-                    $method = $node_custom_config['method'] ?? '2022-blake3-aes-128-gcm';
-                    $user_pk = Tools::genSs2022UserPk($user->passwd, $method);
+                    $ss_2022_port = $spec->clientPort();
+                    $method = $spec->ssMethod();
+                    $password = $spec->ssClientPassword($user);
                     $uot = $node_custom_config['uot'] ?? false;
 
-                    if (! $user_pk) {
+                    if ($password === null) {
                         $node = [];
                         break;
                     }
-
-                    $server_key = $node_custom_config['server_key'] ?? '';
 
                     $node = [
                         'type' => 'shadowsocks',
@@ -58,14 +56,13 @@ final class SingBox extends Base
                         'server' => $node_raw->server,
                         'server_port' => (int) $ss_2022_port,
                         'method' => $method,
-                        'password' => $server_key === '' ? $user_pk : $server_key . ':' .$user_pk,
+                        'password' => $password,
                         'udp_over_tcp' => (bool) $uot,
                     ];
 
                     break;
                 case 2:
-                    $tuic_port = $node_custom_config['offset_port_user'] ??
-                        ($node_custom_config['offset_port_node'] ?? 443);
+                    $tuic_port = $spec->clientPort();
                     $host = $node_custom_config['host'] ?? '';
                     $allow_insecure = $node_custom_config['allow_insecure'] ?? false;
                     $congestion_control = $node_custom_config['congestion_control'] ?? 'bbr';
@@ -95,8 +92,8 @@ final class SingBox extends Base
                         if ($client === null) {
                             continue 2;
                         }
-                        // Official sing-box has no XHTTP transport; omit rather than emit an invalid outbound.
-                        if ($client['network'] === 'xhttp') {
+                        // Official sing-box has no XHTTP transport and no VLESS encryption; omit rather than emit an invalid outbound.
+                        if ($client['network'] === 'xhttp' || $client['encryption'] !== 'none') {
                             $node = [];
                             break;
                         }
@@ -111,52 +108,24 @@ final class SingBox extends Base
                             $node['flow'] = $client['flow'];
                         }
                         if ($client['security'] !== 'none') {
-                            $node['tls'] = [
-                                'enabled' => true,
-                                'server_name' => $client['server_name'],
-                            ];
-                            if ($client['security'] === 'reality') {
-                                $node['tls']['utls'] = ['enabled' => true, 'fingerprint' => $client['fingerprint']];
-                                $node['tls']['reality'] = [
-                                    'enabled' => true,
-                                    'public_key' => $client['public_key'],
-                                    'short_id' => $client['short_id'],
-                                ];
-                            } else {
-                                $node['tls']['insecure'] = $client['allow_insecure'];
-                            }
+                            $node['tls'] = self::tls($client, $node_custom_config);
                         }
                         if ($client['network'] !== 'tcp') {
-                            $node['transport'] = ['type' => $client['network']];
-                            if ($client['network'] === 'ws' || $client['network'] === 'httpupgrade') {
-                                $node['transport']['path'] = $node_custom_config['path'] ?? '/';
-                                if ($client['network'] === 'httpupgrade') {
-                                    $node['transport']['host'] = $node_custom_config['host'] ?? '';
-                                } else {
-                                    $node['transport']['headers'] = ['Host' => $node_custom_config['host'] ?? ''];
-                                }
-                            } elseif ($client['network'] === 'grpc') {
-                                $node['transport']['service_name'] = $node_custom_config['servicename'] ?? '';
-                            }
+                            $node['transport'] = self::transport($spec, $node_custom_config['host'] ?? '');
                         }
                         break;
                     }
 
-                    $v2_port = $node_custom_config['offset_port_user'] ??
-                        ($node_custom_config['offset_port_node'] ?? 443);
-                    $transport = ($node_custom_config['network'] ?? '') === 'tcp' ? '' : $node_custom_config['network'];
+                    $v2_port = $spec->clientPort();
                     $host = $node_custom_config['header']['request']['headers']['Host'][0] ??
                         $node_custom_config['host'] ?? '';
-                    $path = $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '';
-                    $headers = $node_custom_config['header']['request']['headers'] ?? [];
-                    if ($transport === 'ws' && $host !== '') {
-                        $headers += ['Host' => $host];
+                    $utls = $node_custom_config['utls'] ?? isset($node_custom_config['fingerprint']);
+                    $encryption = $node_custom_config['encryption'] ?? 'auto';
+
+                    // 有 TLS 时 sing-box 把 auto 换成 zero，Xray 26.9 起不认 zero
+                    if ($encryption === 'auto' && ($node_custom_config['security'] ?? 'none') === 'tls') {
+                        $encryption = 'aes-128-gcm';
                     }
-                    $service_name = $node_custom_config['servicename'] ?? '';
-                    $utls = $node_custom_config['utls'] ?? false;
-                    $method = $node_custom_config['method'] ?? '';
-                    $max_early_data = $node_custom_config['max_early_data'] ?? '';
-                    $early_data_header_name = $node_custom_config['early_data_header_name'] ?? '';
 
                     $node = [
                         'type' => 'vmess',
@@ -164,7 +133,7 @@ final class SingBox extends Base
                         'server' => $node_raw->server,
                         'server_port' => (int) $v2_port,
                         'uuid' => $user->uuid,
-                        'security' => $node_custom_config['encryption'] ?? 'auto',
+                        'security' => $encryption,
                         'alter_id' => 0,
                         'tls' => [
                             'enabled' => true,
@@ -172,40 +141,25 @@ final class SingBox extends Base
                             'insecure' => (bool) ($node_custom_config['allow_insecure'] ?? false),
                             'utls' => [
                                 'enabled' => $utls,
-                                'fingerprint' => 'chrome',
+                                'fingerprint' => $node_custom_config['fingerprint'] ?? 'chrome',
                             ],
                         ],
                         'packet_encoding' => 'xudp',
                         'global_padding' => true,
                         'authenticated_length' => true,
-                        'transport' => [
-                            'type' => $transport,
-                            'host' => $transport === 'httpupgrade' ? $host : '',
-                            'path' => $path,
-                            'method' => $method,
-                            'headers' => $headers,
-                            'service_name' => $service_name,
-                            'max_early_data' => (int) $max_early_data,
-                            'early_data_header_name' => $early_data_header_name,
-                        ],
+                        'transport' => self::transport($spec, $host),
                     ];
 
                     $node['tls'] = array_filter($node['tls']);
-                    $node['transport'] = array_filter($node['transport']);
                     if (($node_custom_config['security'] ?? 'none') !== 'tls') {
                         unset($node['tls']);
                     }
 
                     break;
                 case 14:
-                    $trojan_port = $node_custom_config['offset_port_user'] ??
-                        ($node_custom_config['offset_port_node'] ?? 443);
-                    $host = $node_custom_config['host'] ?? '';
+                    $trojan_port = $spec->clientPort();
+                    $host = $spec->host($node_raw, $user) ?? '';
                     $allow_insecure = $node_custom_config['allow_insecure'] ?? '0';
-                    $transport = $node_custom_config['network'] ?? '';
-                    $path = $node_custom_config['header']['request']['path'][0] ?? $node_custom_config['path'] ?? '';
-                    $headers = $node_custom_config['header']['request']['headers'] ?? [];
-                    $service_name = $node_custom_config['servicename'] ?? '';
 
                     $node = [
                         'type' => 'trojan',
@@ -218,16 +172,14 @@ final class SingBox extends Base
                             'server_name' => $host,
                             'insecure' => (bool) $allow_insecure,
                         ],
-                        'transport' => [
-                            'type' => $transport,
-                            'path' => $path,
-                            'headers' => $headers,
-                            'service_name' => $service_name,
-                        ],
+                        'transport' => self::transport($spec, $host),
                     ];
 
                     $node['tls'] = array_filter($node['tls']);
-                    $node['transport'] = array_filter($node['transport']);
+
+                    if (isset($node_custom_config['fingerprint'])) {
+                        $node['tls']['utls'] = ['enabled' => true, 'fingerprint' => $node_custom_config['fingerprint']];
+                    }
 
                     break;
                 case 15:
@@ -275,6 +227,18 @@ final class SingBox extends Base
                     }
 
                     break;
+                case 16:
+                    $client = $this->anyTlsClient($node_raw, $user);
+                    $node = $client === null ? [] : [
+                        'type' => 'anytls',
+                        'tag' => $node_raw->name,
+                        'server' => $node_raw->server,
+                        'server_port' => $client['port'],
+                        'password' => $user->uuid,
+                        'tls' => self::tls($client, $node_custom_config),
+                    ];
+
+                    break;
                 default:
                     $node = [];
                     break;
@@ -290,8 +254,60 @@ final class SingBox extends Base
         }
 
         $singbox_config['outbounds'] = array_merge($singbox_config['outbounds'], $nodes);
-        $singbox_config['experimental']['cache_file']['cache_id'] = $_ENV['appName'];
+        $singbox_config['experimental']['cache_file']['cache_id'] = Config::obtain('appName');
 
         return json_encode($singbox_config);
+    }
+
+    /**
+     * @param string $host the Host header, unless the node says another one
+     *
+     * @return array<string, mixed>
+     */
+    private static function transport(NodeSpec $spec, string $host): array
+    {
+        $config = $spec->config;
+        $network = $spec->network();
+        $headers = $config['header']['request']['headers'] ?? [];
+        $host = $spec->transportHost($host);
+
+        return array_filter(match ($network) {
+            'tcp' => [],
+            'ws' => [
+                'type' => $network,
+                'path' => $spec->path(),
+                'headers' => $headers + array_filter(['Host' => $host]),
+                'max_early_data' => (int) ($config['max_early_data'] ?? 0),
+                'early_data_header_name' => $config['early_data_header_name'] ?? '',
+            ],
+            'httpupgrade' => ['type' => $network, 'host' => $host, 'path' => $spec->path(), 'headers' => $headers],
+            'grpc' => ['type' => $network, 'service_name' => $spec->serviceName()],
+            default => [
+                'type' => $network,
+                'path' => $config['header']['request']['path'][0] ?? $config['path'] ?? '',
+                'method' => $config['method'] ?? '',
+                'headers' => $headers,
+            ],
+        });
+    }
+
+    private static function tls(array $client, array $custom_config): array
+    {
+        $tls = ['enabled' => true, 'server_name' => $client['server_name']];
+        $utls = ['utls' => ['enabled' => true, 'fingerprint' => $client['fingerprint']]];
+
+        if ($client['security'] !== 'reality') {
+            return [...$tls, 'insecure' => $client['allow_insecure'], ...isset($custom_config['fingerprint']) ? $utls : []];
+        }
+
+        return [
+            ...$tls,
+            ...$utls,
+            'reality' => [
+                'enabled' => true,
+                'public_key' => $client['public_key'],
+                'short_id' => $client['short_id'],
+            ],
+        ];
     }
 }

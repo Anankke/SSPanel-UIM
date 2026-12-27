@@ -1,0 +1,11 @@
+[
+    {
+        "item": "site_setting",
+        "value": "1",
+        "class": "site",
+        "is_public": 0,
+        "type": "int",
+        "default": "1",
+        "mark": "A setting of the site"
+    }
+]

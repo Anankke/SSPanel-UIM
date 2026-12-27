@@ -6,8 +6,8 @@ namespace App\Services\Gateway;
 
 use App\Models\Config;
 use App\Models\Invoice;
-use App\Models\Paylist;
 use App\Services\Auth;
+use App\Services\Purchase\Purchase;
 use App\Services\View;
 // use Exception;
 use Psr\Http\Message\ResponseInterface;
@@ -43,8 +43,6 @@ final class Smogate extends Base
         curl_setopt($curl, CURLOPT_URL, 'https://' . Config::obtain('smogate_app_id') . '.vless.org/v1/gateway/pay');
         curl_setopt($curl, CURLOPT_HEADER, 0);
         curl_setopt($curl, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, false);
         curl_setopt($curl, CURLOPT_POST, 1);
         curl_setopt($curl, CURLOPT_POSTFIELDS, $data);
         curl_setopt($curl, CURLOPT_HTTPHEADER, ['User-Agent: Smogate ' . Config::obtain('smogate_app_id')]);
@@ -94,14 +92,13 @@ final class Smogate extends Base
             ]);
         }
 
-        $user = Auth::getUser();
-        $pl = new Paylist();
-        $pl->userid = $user->id;
-        $pl->total = $price;
-        $pl->invoice_id = $invoice_id;
-        $pl->tradeno = self::generateGuid();
-        $pl->gateway = self::_readableName();
-        $pl->save();
+        $pl = Purchase::startPayment(
+            $invoice,
+            Auth::getUser()->id,
+            self::_readableName(),
+            (string) $price,
+            'CNY'
+        );
 
         $data = [
             'method' => 'alipay',
@@ -147,7 +144,7 @@ final class Smogate extends Base
         if (! $this->verify($request->getParams(), $request->getParam('sign'))) {
             die('FAIL');
         }
-        $this->postPayment($request->getParam('out_trade_no'), 'smogate');
+        $this->postPayment($request->getParam('out_trade_no'));
         die('SUCCESS');
     }
 

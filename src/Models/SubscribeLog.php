@@ -62,13 +62,13 @@ final class SubscribeLog extends Model
 
         if (Config::obtain('notify_new_subscribe') &&
             (new SubscribeLog())->where('user_id', $this->user_id)
-                ->where('request_ip', 'like', '%' . $this->request_ip . '%')
+                ->whereLike('request_ip', '%' . $this->request_ip . '%')
                 ->count() === 0
         ) {
             try {
                 Notification::notifyUser(
                     $user,
-                    $_ENV['appName'] . '-新订阅通知',
+                    Config::obtain('appName') . '-新订阅通知',
                     '你的账号于 ' . date('Y-m-d H:i:s') . ' 通过 ' . $this->request_ip . ' 地址订阅了新的节点',
                 );
             } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
