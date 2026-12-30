@@ -119,3 +119,28 @@ it('has the usual rate when it cannot tell another', function (int $type, array 
     'no ranges' => [DynamicRate::RANGES, []],
     'switched off' => [DynamicRate::RANGES, ['ranges' => [['start' => '00:00', 'end' => '23:59', 'rate' => 9]]], 0],
 ]);
+
+it('knows the highest rate of a day', function (int $type, array $config, float $highest, int $is_dynamic = 1) {
+    expect(DynamicRate::highestOf(collect([dynamicRateNode($type, $config, $is_dynamic)])))->toBe([$highest]);
+})->with([
+    'between two hours' => [DynamicRate::RANGES, ['ranges' => [['start' => '12:10', 'end' => '12:20', 'rate' => 9]]], 9.0],
+    'the usual one, between two ranges' => [
+        DynamicRate::RANGES,
+        ['ranges' => [['start' => '00:00', 'end' => '11:59', 'rate' => 1], ['start' => '12:01', 'end' => '23:59', 'rate' => 1]]],
+        1.5,
+    ],
+    'never the usual one' => [DynamicRate::RANGES, ['ranges' => [['start' => '00:00', 'end' => '23:59', 'rate' => 0.5]]], 0.5],
+    'of a range behind an earlier one' => [
+        DynamicRate::RANGES,
+        ['ranges' => [['start' => '10:00', 'end' => '14:00', 'rate' => 2], ['start' => '12:00', 'end' => '13:00', 'rate' => 9]]],
+        2.0,
+    ],
+    'of a range partly behind an earlier one' => [
+        DynamicRate::RANGES,
+        ['ranges' => [['start' => '10:00', 'end' => '14:00', 'rate' => 2], ['start' => '12:00', 'end' => '14:01', 'rate' => 9]]],
+        9.0,
+    ],
+    'with the two rates swapped' => [1, ['max_rate' => 1, 'max_rate_time' => 22, 'min_rate' => 9, 'min_rate_time' => 3], 9.0],
+    'by the hour' => [0, ['max_rate' => 3, 'max_rate_time' => 22, 'min_rate' => 0.5, 'min_rate_time' => 3], 3.0],
+    'switched off' => [DynamicRate::RANGES, ['ranges' => [['start' => '00:00', 'end' => '23:59', 'rate' => 9]]], 1.5, 0],
+]);

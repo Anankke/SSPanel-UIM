@@ -6,12 +6,16 @@ namespace App\Services;
 
 use App\Models\Node;
 use App\Services\Node\RateRanges;
+use Illuminate\Support\Collection;
 use function array_map;
 use function date;
+use function gmdate;
 use function is_numeric;
 use function json_decode;
+use function max;
 use function range;
 use function sprintf;
+use function strtotime;
 
 final class DynamicRate
 {
@@ -32,6 +36,19 @@ final class DynamicRate
     public static function ofDay(Node $node): array
     {
         return array_map(static fn (int $hour): float => self::at($node, $hour, 0), range(0, 23));
+    }
+
+    /**
+     * @param Collection<int, Node> $nodes
+     *
+     * @return array<int, float>
+     */
+    public static function highestOf(Collection $nodes): array
+    {
+        $behind = $nodes->pluck('parent_id')->filter()->unique();
+        $landings = $behind->isEmpty() ? [] : Node::query()->whereIn('id', $behind)->get()->keyBy('id');
+
+        return $nodes->map(static fn (Node $node): float => self::highest($landings[$node->parent_id] ?? $node))->all();
     }
 
     public static function ranges(Node $node): RateRanges
@@ -120,6 +137,23 @@ final class DynamicRate
             $k * $time + $b,
             2
         );
+    }
+
+    private static function highest(Node $node): float
+    {
+        if (! $node->is_dynamic_rate || $node->dynamic_rate_type !== self::RANGES) {
+            return max(self::ofDay($node));
+        }
+
+        $ranges = self::ranges($node);
+        $times = ['00:00'];
+
+        foreach ($ranges->ranges as $range) {
+            $times[] = $range['start'];
+            $times[] = gmdate('H:i', strtotime($range['end'] . ' UTC') + 60);
+        }
+
+        return max(array_map(static fn (string $time): float => $ranges->at($time) ?? $node->traffic_rate, $times));
     }
 
     private static function at(Node $node, int $hour, int $minute): float

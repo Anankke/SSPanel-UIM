@@ -38,6 +38,10 @@ final class SIP008 extends Base
             }
         }
 
+        if ($this->askedByLink()->hasNone($nodes)) {
+            return '';
+        }
+
         return json_encode([
             'version' => 1,
             'servers' => $nodes,

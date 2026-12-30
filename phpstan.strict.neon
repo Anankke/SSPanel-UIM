@@ -59,6 +59,7 @@ parameters:
         - src/Services/Node/PushSubscription.php
         - src/Services/Node/PushedNode.php
         - src/Services/Node/RateRanges.php
+        - src/Services/Node/Region.php
         - src/Services/Node/SsPlugin.php
         - src/Services/Node/UniProxyFormat.php
         - src/Services/Node/UserTable.php
@@ -78,6 +79,8 @@ parameters:
         - src/Services/Subscribe/LegacyV2RayJson.php
         - src/Services/Subscribe/Links.php
         - src/Services/Subscribe/Loon.php
+        - src/Services/Subscribe/NodeChoice.php
+        - src/Services/Subscribe/Only.php
         - src/Services/Subscribe/QuantumultX.php
         - src/Services/Subscribe/SingBoxTemplate.php
         - src/Services/Subscribe/Surfboard.php

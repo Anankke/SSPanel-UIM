@@ -205,6 +205,16 @@ it('puts only nodes into a smart group of Surge', function (string $template, st
         'Auto = smart, policy-path=https://example.com/x',
         'Auto = url-test, DIRECT, policy-path=https://example.com/x',
     ],
+    'a long line' => [
+        'Auto = smart, DIRECT' . str_repeat(', Mine', 5000) . ' // mine',
+        'Auto = smart' . str_repeat(', Mine', 5000),
+        'Auto = url-test, DIRECT' . str_repeat(', Mine', 5000),
+    ],
+    'a long parameter' => [
+        'Auto = smart, DIRECT, include-all-proxies=1, policy-regex-filter=' . str_repeat('(a|b)', 8000) . ' // mine',
+        'Auto = smart, include-all-proxies=1, policy-regex-filter=' . str_repeat('(a|b)', 8000),
+        'Auto = url-test, DIRECT, include-all-proxies=1, policy-regex-filter=' . str_repeat('(a|b)', 8000),
+    ],
     'of all' => ['Auto = smart, include-all-proxies=1', 'Auto = smart, include-all-proxies=1', 'Auto = url-test, include-all-proxies=1'],
     'of another group' => ['Auto = smart, include-other-group=Sub', 'Auto = smart, include-other-group=Sub', 'Auto = url-test, include-other-group=Sub'],
 ]);

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AppProfile;
 use App\Services\Node\NodeSpec;
 use function array_filter;
+use function in_array;
 use function json_encode;
 
 /**
@@ -17,19 +18,33 @@ use function json_encode;
  */
 final class V2RayJson extends Base
 {
+    private const NO_NODE = ['freedom', 'blackhole', 'dns', 'loopback'];
+
     /**
      * @param User $user
      */
     public function getContent($user): string
     {
         $config = LegacyV2RayJson::correct(AppProfile::get('V2RayJson_Config'));
+        $own = array_filter(
+            $config['outbounds'] ?? [],
+            static fn (array $outbound): bool => ! in_array($outbound['protocol'] ?? '', self::NO_NODE, true)
+        );
+        $written = [];
 
         foreach ($this->nodes($user) as $node) {
             $outbound = $this->outbound($node, $user);
 
             if ($outbound !== null) {
-                $config['outbounds'][] = [...$outbound, 'tag' => $node->name];
+                $written[] = [...$outbound, 'tag' => $node->name];
             }
+        }
+
+        if ($this->askedByLink()->hasNone($written, $own)) {
+            return '';
+        }
+        if ($written !== []) {
+            $config['outbounds'] = [...$config['outbounds'] ?? [], ...$written];
         }
 
         return json_encode($config);

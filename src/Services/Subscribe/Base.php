@@ -6,20 +6,27 @@ namespace App\Services\Subscribe;
 
 use App\Models\Node;
 use App\Models\User;
+use App\Services\DynamicRate;
 use App\Services\Node\NodeSpec;
 use App\Services\Subscribe;
 use Illuminate\Support\Collection;
+use function array_diff;
+use function array_filter;
 use function array_unique;
 use function array_values;
 use function preg_grep;
 use function preg_match;
+use const ARRAY_FILTER_USE_KEY;
 
 abstract class Base
 {
+    /** @var array<int, float>|null */
+    private ?array $rates = null;
+
     /**
      * @param Collection<int, Node>|null $nodes of the user, where they were read already
      */
-    final public function __construct(private ?Collection $nodes = null)
+    final public function __construct(private ?Collection $nodes = null, private ?Only $only = null)
     {
     }
 
@@ -31,6 +38,12 @@ abstract class Base
     protected function nodes(User $user): Collection
     {
         return $this->nodes ??= Subscribe::getUserNodes($user);
+    }
+
+    // The formats of sites extend this class: a method with a common name here can be one that they have.
+    protected function askedByLink(): Only
+    {
+        return $this->only ?? Only::of(null);
     }
 
     /** Isolate invalid VLESS nodes without logging credentials or private keys. */
@@ -70,28 +83,35 @@ abstract class Base
     }
 
     /**
-     * @param array<string> $members of a group, with {nodes} for all nodes or {nodes:/regex/} for those with such a name
-     * @param array<string> $names
+     * @param array<string> $members
+     * @param array<int, string> $names
      *
-     * @return list<string>|null null if it says neither
+     * @return list<string>|null
      */
-    protected static function placeNodes(array $members, array $names): ?array
+    protected function placeNodes(User $user, array $members, array $names): ?array
     {
         $placed = [];
         $is_placed = false;
 
         foreach ($members as $member) {
-            $pattern = preg_match('/^\{nodes(?::(.+))?\}$/su', $member, $match) === 1 ? $match[1] ?? '' : null;
+            $pattern = preg_match('/^\{nodes(?::(.+))?\}\s*$/su', $member, $match) === 1 ? $match[1] ?? '' : null;
             $is_placed = $is_placed || $pattern !== null;
-            $found = match ($pattern) {
-                null => [$member],
-                '' => $names,
+            $rate = self::rateLimit($member);
+            $found = match (true) {
+                $pattern === null => [$member],
+                $pattern === '' => $names,
+                $rate !== null => $this->upTo($rate, $user, $names),
                 default => preg_grep($pattern, $names) ?: [],
             };
             $placed = [...$placed, ...$found];
         }
 
         return $is_placed ? array_values(array_unique($placed)) : null;
+    }
+
+    protected static function rateLimit(string $member): ?float
+    {
+        return preg_match('/^\{nodes:\s*(?:(?:<=|≤)\s*(\d*\.?\d+)|[<≤]).*\}\s*$/su', $member, $match) === 1 ? (float) ($match[1] ?? -1) : null;
     }
 
     protected function anyTlsClient(Node $node, User $user): ?array
@@ -103,5 +123,17 @@ abstract class Base
 
             return null;
         }
+    }
+
+    /**
+     * @param array<int, string> $names
+     *
+     * @return array<int, string>
+     */
+    private function upTo(float $limit, User $user, array $names): array
+    {
+        $rates = $this->rates ??= DynamicRate::highestOf($this->nodes($user));
+
+        return array_diff($names, array_filter($names, static fn (int $index): bool => $rates[$index] > $limit, ARRAY_FILTER_USE_KEY));
     }
 }

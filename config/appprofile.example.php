@@ -469,8 +469,8 @@ $_ENV['Clash_Config'] = [
     'external-controller' => '127.0.0.1:9091',
 ];
 
-// Clash group indexes to be inserted node names at the end; a group with '{nodes}' among its proxies takes them there instead,
-// one with '{nodes:/香港|HK/i}' only those whose name matches, or REJECT if there is none
+// Clash group indexes to be inserted node names at the end; '{nodes}' among the proxies of a group puts them there instead,
+// '{nodes:/香港|HK/i}' those with such a name, '{nodes:<=3x}' those of at most 3x, or REJECT if there is none
 $_ENV['Clash_Group_Indexes'] = [0, 1, 2, 4, 6, 7, 8, 11];
 
 $_ENV['Clash_Group_Config'] = [

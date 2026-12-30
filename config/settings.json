@@ -1620,6 +1620,24 @@
         "mark": "客户端自动更新订阅的间隔(小时)"
     },
     {
+        "item": "subscribe_daily_rate",
+        "value": "",
+        "class": "subscribe",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "用户中心「日常」只放几倍以内的节点"
+    },
+    {
+        "item": "subscribe_tags",
+        "value": "",
+        "class": "subscribe",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "用户可以按节点名字里的哪些字挑节点"
+    },
+    {
         "item": "enable_daily_finance_mail",
         "value": "0",
         "class": "cron",

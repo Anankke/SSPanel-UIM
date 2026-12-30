@@ -108,6 +108,20 @@
     color: var(--tblr-primary);
 }
 
+@supports selector(::details-content) {
+    .node-choice-options details {
+        display: contents;
+    }
+
+    .node-choice-options details::details-content {
+        flex-basis: 100%;
+    }
+
+    .node-choice-options details:not([open])::details-content {
+        display: none;
+    }
+}
+
 /* 敏感信息模糊效果 */
 .spoiler {
     filter: blur(5px);
@@ -184,13 +198,17 @@
                             <h3 class="card-title">快速配置</h3>
                         </div>
                         <div class="card-body">
+                            {if $node_choice->isShown()}
+                                {include file='user/node_choice.tpl'}
+                            {/if}
+                            {if ! $node_choice->isEmpty()}
                             <div class="mb-4">
                                 <h4 class="mb-3">
                                     <i class="ti ti-link"></i> 通用订阅
                                 </h4>
                                 <div class="input-group mb-2">
-                                    <input type="text" class="form-control" value="{$UniversalSub}" readonly id="universal-sub-link">
-                                    <button class="btn btn-primary copy" data-clipboard-text="{$UniversalSub}">
+                                    <input type="text" class="form-control" value="{$UniversalSub}{$only}" readonly id="universal-sub-link">
+                                    <button class="btn btn-primary copy" data-clipboard-text="{$UniversalSub}{$only}">
                                         <i class="ti ti-copy"></i> 复制
                                     </button>
                                 </div>
@@ -225,33 +243,33 @@
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
                                     <div class="d-flex flex-wrap gap-2">
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge{$only}">
                                             Surge
                                         </button>
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surfboard">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surfboard{$only}">
                                             Surfboard
                                         </button>
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/quantumultx">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/quantumultx{$only}">
                                             Quantumult X
                                         </button>
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/loon">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/loon{$only}">
                                             Loon
                                         </button>
                                         {if $public_setting['enable_ss_sub']}
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/sip008">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/sip008{$only}">
                                             SIP008
                                         </button>
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/ss">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/ss{$only}">
                                             Shadowsocks
                                         </button>
                                         {/if}
                                         {if $public_setting['enable_v2_sub']}
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/v2ray">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/v2ray{$only}">
                                             V2Ray
                                         </button>
                                         {/if}
                                         {if $public_setting['enable_trojan_sub']}
-                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/trojan">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/trojan{$only}">
                                             Trojan
                                         </button>
                                         {/if}
@@ -294,6 +312,7 @@
                                 </div>
                                 
                             </div>
+                            {/if}
                         </div>
                     </div>
                 </div>
@@ -554,6 +573,7 @@
     <script>
     window.APP_CONFIG = {
         universalSubUrl: {$UniversalSub|js nofilter},
+        only: {$only|js nofilter},
         appName: {$config['appName']|js nofilter},
         enableSsSub: {if $public_setting['enable_ss_sub']}true{else}false{/if},
         enableV2Sub: {if $public_setting['enable_v2_sub']}true{else}false{/if},
@@ -706,7 +726,7 @@
         const config = window.APP_CONFIG;
         
         const downloadUrl = client.downloadUrl;
-        const subUrl = config.universalSubUrl + '/' + client.format;
+        const subUrl = config.universalSubUrl + '/' + client.format + config.only;
         const importUrl = client.importUrl;
         
         const container = createElement('div', 'col-12');
@@ -750,8 +770,11 @@
     }
     
     function initClientSelector() {
+        const detectedOs = document.getElementById('detected-os');
+        if (!detectedOs) return;
+
         const os = detectOS();
-        document.getElementById('detected-os').textContent = os;
+        detectedOs.textContent = os;
         
         const recommendations = clientRecommendations[os] || clientRecommendations["Windows"];
         const recommendedContainer = document.getElementById('recommended-clients');

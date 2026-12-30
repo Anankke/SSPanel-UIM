@@ -234,6 +234,10 @@
                         <div class="card-main">
                             <div class="card-inner">
                                 <p class="card-heading"><i class="icon icon-md">phonelink</i> 快速使用</p>
+                                {if $node_choice->isShown()}
+                                    {include file='user/node_choice.tpl'}
+                                {/if}
+                                {if ! $node_choice->isEmpty()}
                                 {$platform_icons = ['Windows' => 'desktop_windows', 'macOS' => 'laptop_mac', 'iOS' => 'phone_iphone', 'Android' => 'android', 'Linux' => 'devices_other']}
                                 <nav class="tab-nav margin-top-no">
                                     <ul class="nav nav-list">
@@ -251,13 +255,13 @@
                                     <div class="tab-pane fade active in" id="sub_center_general">
                                         <p>
                                             <span class="icon icon-lg text-white">filter_1</span> 通用订阅，适用于所有客户端：
-                                            <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
+                                            <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}{$only}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
                                         </p>
                                         <hr>
                                         <p><span class="icon icon-lg text-white">filter_2</span> 指定格式的订阅：</p>
                                         <p>
                                             {function name=sub_format format='' title=''}
-                                                <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}/{$format}"><i class="material-icons icon-sm">send</i> {$title}</button>
+                                                <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}/{$format}{$only}"><i class="material-icons icon-sm">send</i> {$title}</button>
                                             {/function}
                                             {sub_format format='surge' title='Surge'}
                                             {sub_format format='surfboard' title='Surfboard'}
@@ -297,13 +301,14 @@
                                                 {/if}
                                                 <p>
                                                     使用方式：
-                                                    <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}/{$client['format']}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
+                                                    <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}/{$client['format']}{$only}"><i class="material-icons icon-sm">send</i> 拷贝订阅链接</button>
                                                     <a class="btn-dl" href="{$client['importUrl']}"><i class="material-icons icon-sm">send</i> 一键添加订阅</a>
                                                 </p>
                                             {/foreach}
                                         </div>
                                     {/foreach}
                                 </div>
+                                {/if}
                             </div>
                         </div>
                     </div>

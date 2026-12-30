@@ -8,7 +8,7 @@ final class ClientConfig
 {
     private static ?array $config = null;
 
-    public static function getClients(string $sub, string $name, bool $r2): array
+    public static function getClients(string $sub, string $name, bool $r2, string $query = ''): array
     {
         if (self::$config === null) {
             $file = BASE_PATH . '/config/client_display.json';
@@ -39,11 +39,11 @@ final class ClientConfig
                         ['{sub}', '{base64}', '{urlencoded}', '{name}'],
                         [
                             $sub,
-                            rtrim(strtr(base64_encode($sub . '/' . $client['format']), '+/', '-_'), '='),
-                            rawurlencode($sub . '/' . $client['format']),
+                            rtrim(strtr(base64_encode($sub . '/' . $client['format'] . $query), '+/', '-_'), '='),
+                            rawurlencode($sub . '/' . $client['format'] . $query),
                             rawurlencode($name),
                         ],
-                        $data['importUrl'] ?? $client['importUrl']
+                        self::withQuery($data['importUrl'] ?? $client['importUrl'], $query)
                     ),
                     'downloadUrl' => $data['storeUrl'] ??
                         (isset($data['ext']) ? ($r2 ? '/user' : '') . '/clients/' . ($data['file'] ?? str_replace(' ', '.', $client['name'])) . ".{$data['ext']}" : ''),
@@ -73,5 +73,14 @@ final class ClientConfig
         }
 
         return false;
+    }
+
+    private static function withQuery(string $template, string $query): string
+    {
+        return $query === '' ? $template : (string) preg_replace_callback(
+            '~(\{sub\}(?:(?!%(?:3F|26|23))[^?&#])*+)(\?|%3F)?~i',
+            static fn (array $match): string => $match[1] . $query . (isset($match[2]) ? '%26' : ''),
+            $template
+        );
     }
 }

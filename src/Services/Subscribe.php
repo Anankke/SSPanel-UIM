@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Config;
 use App\Models\Link;
+use App\Models\Node;
 use App\Models\SubscribeLog;
 use App\Models\User;
 use App\Services\Node\NodeService;
@@ -15,6 +16,7 @@ use App\Services\Subscribe\Hysteria2;
 use App\Services\Subscribe\Json;
 use App\Services\Subscribe\Links;
 use App\Services\Subscribe\Loon;
+use App\Services\Subscribe\Only;
 use App\Services\Subscribe\QuantumultX;
 use App\Services\Subscribe\SingBox;
 use App\Services\Subscribe\SIP002;
@@ -105,9 +107,12 @@ final class Subscribe
         return self::getClient($type)->getContent($user);
     }
 
-    public static function getClient(string $type): Base
+    /**
+     * @param Collection<int, Node>|null $nodes
+     */
+    public static function getClient(string $type, ?Collection $nodes = null, ?Only $only = null): Base
     {
-        return new (self::formats()[$type] ?? Json::class)();
+        return new (self::formats()[$type] ?? Json::class)($nodes, $only);
     }
 
     /**
@@ -170,7 +175,16 @@ final class Subscribe
         }
 
         $user = $link->user();
-        $content = self::getContent($user, $format);
+        $only = Only::of($request->getQueryParam('only'));
+        $nodes = $only->isAll() ? null : $only->nodes(self::getUserNodes($user));
+        $content = $nodes?->isEmpty() ? '' : self::getClient($format, $nodes, $only)->getContent($user);
+
+        if (! $only->isAll() && $content === '') {
+            // With another status a client would replace the nodes it has.
+            return self::withUsage($response, $user)->withStatus(404)
+                ->withHeader('Cache-Control', self::CACHE_CONTROL)
+                ->withJson(['ret' => 0, 'msg' => '没有符合条件的节点，请到用户中心重新选'], null, JSON_UNESCAPED_UNICODE);
+        }
 
         if (Config::obtain('subscribe_log')) {
             (new SubscribeLog())->add(
@@ -192,13 +206,7 @@ final class Subscribe
                 ->withHeader('Profile-Web-Page-Url', $_ENV['baseUrl']);
         }
 
-        return $response->withHeader(
-            'Subscription-Userinfo',
-            ' upload=' . $user->u
-            . '; download=' . $user->d
-            . '; total=' . $user->transfer_enable
-            . '; expire=' . strtotime($user->class_expire)
-        )->withHeader('Content-Type', match ($format) {
+        return self::withUsage($response, $user)->withHeader('Content-Type', match ($format) {
             'clash', 'stash' => 'application/yaml',
             'json', 'sip008', 'singbox', 'v2rayjson' => 'application/json',
             default => 'text/plain',
@@ -208,6 +216,17 @@ final class Subscribe
     public static function refuse(Response $response): ResponseInterface
     {
         return ResponseHelper::error($response->withHeader('Cache-Control', self::CACHE_CONTROL), '订阅链接无效');
+    }
+
+    private static function withUsage(Response $response, User $user): Response
+    {
+        return $response->withHeader(
+            'Subscription-Userinfo',
+            ' upload=' . $user->u
+            . '; download=' . $user->d
+            . '; total=' . $user->transfer_enable
+            . '; expire=' . strtotime($user->class_expire)
+        );
     }
 
     /**

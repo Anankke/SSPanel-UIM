@@ -17,6 +17,7 @@ use App\Services\Purchase\PlanValue;
 use App\Services\Purchase\Refused;
 use App\Services\Reward;
 use App\Services\Subscribe;
+use App\Services\Subscribe\NodeChoice;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Exception;
@@ -59,11 +60,13 @@ final class UserController extends BaseController
         }
 
         $universalSub = Subscribe::getUniversalSubLink($this->user);
+        $nodeChoice = NodeChoice::of(Subscribe::getUserNodes($this->user), $request->getQueryParam('only'));
         $r2Enabled = Config::obtain('enable_r2_client_download');
         $clientData = ClientConfig::getClients(
             $universalSub,
             Config::obtain('appName'),
-            $r2Enabled
+            $r2Enabled,
+            $nodeChoice->only->query()
         );
 
         try {
@@ -86,6 +89,8 @@ final class UserController extends BaseController
                 ->assign('class_expire_days', $class_expire_days)
                 ->assign('plan_ended', PlanTime::hasEnded($this->user))
                 ->assign('UniversalSub', $universalSub)
+                ->assign('node_choice', $nodeChoice)
+                ->assign('only', $nodeChoice->only->query())
                 ->assign('clientData', $clientData['clients'])
                 ->assign('platformIcons', $clientData['icons'])
                 ->assign('user_class', $this->user->class)

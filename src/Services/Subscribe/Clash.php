@@ -8,8 +8,14 @@ use App\Models\User;
 use App\Services\AppProfile;
 use App\Services\Node\NodeSpec;
 use function array_column;
+use function array_diff;
 use function array_filter;
+use function array_flip;
+use function array_intersect;
+use function array_intersect_key;
+use function array_map;
 use function array_merge;
+use function array_values;
 use function hash_hmac;
 use function in_array;
 use function is_array;
@@ -35,14 +41,15 @@ final class Clash extends Base
     public function fill(string $template, User $user): string
     {
         $clash_config = AppProfile::get($template . '_Config');
-        $clash_group_indexes = AppProfile::get($template . '_Group_Indexes');
         $clash_group_config = AppProfile::get($template . '_Group_Config');
-        $nodes = array_values(array_filter(
+        $clash_group_indexes = AppProfile::has($template . '_Group_Indexes') ? AppProfile::get($template . '_Group_Indexes') : [];
+        $clash_group_indexes = is_array($clash_group_indexes) ? $clash_group_indexes : [];
+        $nodes = array_filter(
             $this->proxies($user),
             // mihomo loads AnyTLS with REALITY and then cannot connect.
             static fn (array $proxy): bool => ($proxy['type'] !== 'anytls' || ! isset($proxy['reality-opts']))
                 && Client::reads('clash', $proxy)
-        ));
+        );
 
         if (isset($clash_config['external-controller'])) {
             $clash_config['external-controller'] = self::EARLIER_CONTROLLERS[$clash_config['external-controller']]
@@ -53,19 +60,34 @@ final class Clash extends Base
             }
         }
 
-        $names = array_column($nodes, 'name');
+        $names = array_map(static fn (array $proxy): string => $proxy['name'], $nodes);
         $own_nodes = array_filter(
             $clash_config['proxies'] ?? [],
             static fn (array $proxy): bool => ! in_array($proxy['type'] ?? '', self::NO_NODE, true)
         );
         $smart_members = [...array_column($own_nodes, 'name'), ...$names];
+        $providers = $clash_group_config['proxy-providers'] ?? $clash_config['proxy-providers'] ?? [];
+
+        if ($this->askedByLink()->hasNone($nodes, [...$own_nodes, ...$providers])) {
+            return '';
+        }
+
+        $left_out = array_diff(
+            $this->askedByLink()->leftOut($user, $this->nodes($user)),
+            array_column($clash_config['proxies'] ?? [], 'name'),
+            array_column($clash_group_config['proxy-groups'] ?? [], 'name')
+        );
 
         foreach ($clash_group_config['proxy-groups'] ?? [] as $index => $group) {
             $proxies = $group['proxies'] ?? [];
-            $placed = self::placeNodes($proxies, $names);
+            $placed = $this->placeNodes($user, $proxies, $names);
 
             if ($placed === null && in_array($index, $clash_group_indexes, true)) {
                 $placed = [...$proxies, ...$names];
+            }
+
+            if (array_intersect($placed ?? $proxies, $left_out) !== []) {
+                $placed = array_values(array_diff($placed ?? $proxies, $left_out));
             }
 
             if ($placed !== null) {
@@ -76,6 +98,13 @@ final class Clash extends Base
             $clash_group_config['proxy-groups'][$index] = ($group['type'] ?? '') === 'smart'
                 ? self::smartGroup($group, $smart_members)
                 : $group;
+        }
+
+        if ($left_out !== [] && isset($clash_group_config['rules'])) {
+            $clash_group_config['rules'] = array_map(
+                static fn (string $rule): string => Only::rejected($rule, $left_out),
+                $clash_group_config['rules']
+            );
         }
 
         $clash_nodes = [
@@ -91,13 +120,13 @@ final class Clash extends Base
     /**
      * The nodes as the proxies of a Clash profile, which other formats are made from.
      *
-     * @return list<array<string, mixed>>
+     * @return array<int, array<string, mixed>>
      */
     public function proxies(User $user): array
     {
         $nodes = [];
 
-        foreach ($this->nodes($user) as $node_raw) {
+        foreach ($this->nodes($user) as $index => $node_raw) {
             $spec = NodeSpec::of($node_raw);
             $node_custom_config = $spec->config;
 
@@ -414,10 +443,18 @@ final class Clash extends Base
                 continue;
             }
 
-            $nodes[] = $node;
+            $nodes[$index] = $node;
         }
 
         return $nodes;
+    }
+
+    /**
+     * @param array<string, mixed> $group
+     */
+    private static function hasOtherMembers(array $group): bool
+    {
+        return array_filter(array_intersect_key($group, array_flip(self::OTHER_MEMBERS))) !== [];
     }
 
     /**
@@ -431,7 +468,7 @@ final class Clash extends Base
         $members = array_values(array_intersect($group['proxies'] ?? [], $nodes));
 
         if (! Client::readsSmartGroups()
-            || $members === [] && array_filter(array_intersect_key($group, array_flip(self::OTHER_MEMBERS))) === []
+            || $members === [] && ! self::hasOtherMembers($group)
         ) {
             $group['type'] = 'url-test';
         } elseif (isset($group['proxies'])) {

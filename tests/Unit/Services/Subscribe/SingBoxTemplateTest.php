@@ -12,7 +12,7 @@ beforeEach(function () {
     DB::init();
 });
 
-it('puts the nodes where the template says, or in its first two groups', function (array $groups, array $filled) {
+it('puts the nodes where the template says, or in its first two groups', function (array $groups, array $filled, array $blocks = []) {
     AppProfile::get('SingBox_Config');
     $env = $_ENV;
     $_ENV['SingBox_Config'] = ['outbounds' => array_map(static fn (array $group): array => ['outbounds' => $group], $groups)];
@@ -27,9 +27,9 @@ it('puts the nodes where the template says, or in its first two groups', functio
     }
 
     expect(array_column(array_slice($config['outbounds'], 0, count($groups)), 'outbounds'))->toBe($filled)
-        ->and(array_column($config['outbounds'], 'tag'))->toBe(['HK 1', 'JP 1']);
+        ->and(array_column($config['outbounds'], 'tag'))->toBe([...$blocks, 'HK 1', 'JP 1']);
 })->with([
     'without a word' => [[['auto'], [], ['mine']], [['auto', 'HK 1', 'JP 1'], ['HK 1', 'JP 1'], ['mine']]],
     'with one' => [[['mine'], ['{nodes:/HK/}'], ['mine', '{nodes}']], [['mine'], ['HK 1'], ['mine', 'HK 1', 'JP 1']]],
-    'for nodes that are not there' => [[['{nodes:/US/}'], ['mine', '{nodes:/US/}']], [['HK 1', 'JP 1'], ['mine']]],
+    'for nodes that are not there' => [[['{nodes:/US/}'], ['mine', '{nodes:/US/}']], [['没有符合的节点'], ['mine']], ['没有符合的节点']],
 ]);
