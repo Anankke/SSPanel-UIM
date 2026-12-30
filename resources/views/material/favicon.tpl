@@ -1,1 +1,1 @@
-<link href="/favicon.ico" rel="icon">
+<link href="{$config['icon']}" rel="icon">

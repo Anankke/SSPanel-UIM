@@ -53,6 +53,8 @@ final class View
     {
         return [
             'appName' => Config::obtain('appName'),
+            'logo' => SiteImage::logo(),
+            'icon' => SiteImage::icon(),
             'baseUrl' => $_ENV['baseUrl'],
             'jump_delay' => Config::obtain('jump_delay'),
             'enable_kill' => Config::obtain('enable_kill'),

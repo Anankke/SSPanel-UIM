@@ -47,7 +47,7 @@ beforeEach(function () {
     $_SERVER = ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_HOST' => 'test.example.com', 'HTTP_USER_AGENT' => 'pest'] + $_SERVER;
 
     $user = paymentUser('12.34');
-    $user->pass = Hash::passwordHash(V2BOARD_PASSWORD);
+    $user->pass = quickPasswordHash(V2BOARD_PASSWORD);
     $user->reg_date = '2026-01-02 03:04:05';
     $user->save();
     $this->user = User::find($user->id);
@@ -276,14 +276,25 @@ describe('registration', function () {
     it('tells clients what the site asks for', function () {
         Config::set('reg_mode', 'invite');
         Config::set('reg_email_verify', 1);
+        Config::set('site_logo', '');
 
         expect(($this->answer)('GET', '/guest/comm/config', [], '')['data'])->toMatchArray([
             'is_email_verify' => 1,
             'is_invite_force' => 1,
             'is_recaptcha' => 0,
             'email_whitelist_suffix' => 0,
+            'logo' => null,
         ]);
     });
+
+    it('says where the logo is', function (string $set, string $said) {
+        Config::set('site_logo', $set);
+
+        expect(($this->answer)('GET', '/guest/comm/config', [], '')['data']['logo'])->toBe(str_replace('{site}', $_ENV['baseUrl'], $said));
+    })->with([
+        ['/local/logo.png', '{site}/local/logo.png'],
+        ['https://cdn.example.com/logo.png', 'https://cdn.example.com/logo.png'],
+    ]);
 });
 
 describe('codes by mail', function () {
@@ -535,6 +546,7 @@ describe('nodes', function () {
         ['', 'Surge iOS/3400', '#!MANAGED-CONFIG '],
         ['&flag=surfboard', 'Mozilla/5.0', '#!MANAGED-CONFIG '],
         ['&flag=quantumult%2520x', 'Mozilla/5.0', 'trojan='],
+        ['', 'Loon/1037 CFNetwork/1410.0.3 Darwin/22.6.0', 'v2board trojan = Trojan,'],
     ]);
 
     it('puts the links of all nodes into one text', function () {
@@ -600,14 +612,17 @@ describe('tickets', function () {
 });
 
 it('shows invitations and what they brought', function () {
+    Config::set('invite_code_limit', 2);
+
     expect(($this->answer)('GET', '/user/invite/fetch')['data']['codes'])->toBe([])
         ->and(($this->answer)('GET', '/user/invite/save')['data'])->toBeTrue()
-        ->and(($this->answer)('GET', '/user/invite/save')['status'])->toBe('fail');
+        ->and(($this->answer)('GET', '/user/invite/save')['data'])->toBeTrue()
+        ->and(($this->answer)('GET', '/user/invite/save'))->toMatchArray(['status' => 'fail', 'message' => '最多 2 条，删掉不用的才能再建']);
 
     (new Payback())->add(10.5, paymentUser('0')->id, $this->user->id, 2.1, 77);
     $data = ($this->answer)('GET', '/user/invite/fetch')['data'];
 
-    expect($data['codes'])->toHaveCount(1)
+    expect($data['codes'])->toHaveCount(2)
         ->and($data['stat'])->toBe([0, 210, 0, 20, 0])
         ->and(($this->answer)('GET', '/user/invite/details?current=1&page_size=10'))->toMatchArray(['total' => 1])
         ->and(($this->answer)('GET', '/user/invite/details')['data'][0])

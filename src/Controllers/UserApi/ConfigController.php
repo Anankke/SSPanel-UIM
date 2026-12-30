@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace App\Controllers\UserApi;
 
 use App\Models\Config;
+use App\Services\SiteImage;
 use App\Services\Withdrawals;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function str_starts_with;
 
 final class ConfigController extends Base
 {
     public function guest(ServerRequest $request, Response $response): ResponseInterface
     {
+        $logo = SiteImage::logo();
+
         return self::answer($response, [
             'tos_url' => $_ENV['baseUrl'] . '/tos',
             'is_email_verify' => (int) Config::obtain('reg_email_verify'),
@@ -25,7 +29,11 @@ final class ConfigController extends Base
             'app_name' => Config::obtain('appName'),
             'app_description' => null,
             'app_url' => $_ENV['baseUrl'],
-            'logo' => null,
+            'logo' => match (true) {
+                $logo === '' => null,
+                str_starts_with($logo, '/') => $_ENV['baseUrl'] . $logo,
+                default => $logo,
+            },
         ]);
     }
 

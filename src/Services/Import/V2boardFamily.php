@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Import;
 
 use App\Services\Purchase\Period;
+use App\Services\SiteImage;
 use App\Utils\LegacyPassword;
 use Generator;
 use Illuminate\Database\Connection;
@@ -443,6 +444,7 @@ abstract class V2boardFamily implements OldSite
 
         return [
             'appName' => (string) $this->config['app_name'],
+            'site_logo' => $this->logo(),
             'plan_change' => $on('surplus_enable', true) ? 'credit' : 'void',
             'purchase_resets_traffic' => $on('renew_order_event_id') ? '1' : '2',
             'reg_mode' => match (true) {
@@ -451,6 +453,7 @@ abstract class V2boardFamily implements OldSite
                 default => 'open',
             },
             'reg_email_verify' => (string) (int) $on('email_verify'),
+            'invite_code_limit' => (string) max(1, (int) ($this->config['invite_gen_limit'] ?? 5)),
             'invite_mode' => $rewards ? 'reward' : 'reg_only',
             'invite_reward_mode' => 'reward_count',
             'invite_reward_rate' => (string) round($rate, 4),
@@ -496,6 +499,10 @@ abstract class V2boardFamily implements OldSite
         if ($unpaid !== []) {
             $sum = array_reduce($unpaid, static fn (string $sum, OldCommission $commission): string => bcadd($sum, $commission->reward, 2), '0');
             $warnings[] = '旧站等三天才发的返利还有 ' . count($unpaid) . ' 笔没到账，一共 ' . $sum . ' 元，已经直接发给邀请人';
+        }
+
+        if ($this->logo() !== '' && self::origin($this->logo()) === self::origin((string) ($this->config['app_url'] ?? ''))) {
+            $warnings[] = 'LOGO 的图片还在旧站上（' . $this->logo() . '），域名指到新站以后就打不开了。请把图片放进新站的 public/local/，再在后台「设置 → 站点」里改成新地址';
         }
 
         if ($this->mail() === []) {
@@ -679,6 +686,13 @@ abstract class V2boardFamily implements OldSite
         }
 
         return self::yuan($bonus);
+    }
+
+    private function logo(): string
+    {
+        $logo = trim((string) ($this->config['logo'] ?? ''));
+
+        return SiteImage::isAddress($logo) ? $logo : '';
     }
 
     /**

@@ -184,15 +184,22 @@ button.btn-dl {
 }
 
 @media (max-width: 767px) {
-    .table-wrap th {
-        display: none;
-    }
-
-    .table-wrap td {
+    .table-wrap,
+    .table-wrap > tbody,
+    .table-wrap > tbody > tr,
+    .table-wrap > tbody > tr > td {
         display: block;
     }
 
-    .table-wrap td + td {
+    .table-wrap > tbody > tr > th {
+        display: none;
+    }
+
+    .table-wrap > tbody > tr > td {
+        overflow-x: auto;
+    }
+
+    .table-wrap > tbody > tr > td + td {
         border-top: 0;
         padding-top: 0;
     }

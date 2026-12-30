@@ -53,6 +53,10 @@ it('reminds users of their traffic only where Xboard was told to', function (arr
     expect(($this->site)($settings)->settings())->toMatchArray(['appName' => 'XBoard', 'notify_limit_mode' => $mode]);
 })->with([[[], ''], [['remind_mail_enable' => '1'], 'per']]);
 
+it('takes the logo along', function () {
+    expect(($this->site)(['logo' => 'https://cdn.example.com/logo.png'])->settings()['site_logo'])->toBe('https://cdn.example.com/logo.png');
+});
+
 it('takes the time of the next reset as it is', function () {
     $account = ['email' => 'a@example.com', 'password' => 'x', 'uuid' => 'x', 'token' => 'x', 'balance' => 0];
     $this->old->add('v2_user', $account + ['expired_at' => XBOARD_NOW + 9, 'next_reset_at' => XBOARD_NOW + 5], $account + ['expired_at' => XBOARD_NOW + 9],

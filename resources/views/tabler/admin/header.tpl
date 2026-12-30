@@ -7,6 +7,7 @@
     <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport"/>
     <meta name="format-detection" content="telephone=no"/>
     <title>{$config['appName']}</title>
+    {include file='favicon.tpl'}
     <!-- CSS files -->
     <link href="//{$config['jsdelivr_url']}/npm/@tabler/core@v1/dist/css/tabler.min.css" rel="stylesheet"/>
     <link href="//{$config['jsdelivr_url']}/npm/@tabler/icons-webfont@v2/tabler-icons.min.css" rel="stylesheet"/>
@@ -32,6 +33,12 @@
             flex: 1 0 auto;
             width: auto;
         }
+
+        @media (max-width: 767.98px) {
+            .row > .col-form-label {
+                width: 100%;
+            }
+        }
     </style>
 </head>
 
@@ -54,8 +61,7 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <h1 class="navbar-brand navbar-brand-autodark d-none-navbar-horizontal pe-0 pe-md-3">
-                <img src="/images/uim-logo-round_48x48.png" height="32" alt="SSPanel-UIM Logo"
-                     class="navbar-brand-image" style="filter: none;">
+                {include file='logo.tpl' size='48x48' max_height='2rem'}
             </h1>
             <div class="navbar-nav flex-row order-md-last">
                 <div class="nav-item dropdown">

@@ -307,11 +307,23 @@ it('has our settings do what the old site did', function (array $config, array $
     expect(oldSite($this->old, $config)->settings())->toMatchArray($settings);
 })->with([
     'as it came' => [[], ['appName' => 'V2Board', 'reg_mode' => 'open', 'reg_email_verify' => '0', 'invite_mode' => 'reward', 'invite_reward_rate' => '0.1',
-        'invite_reward_count_limit' => '1', 'notify_limit_mode' => 'per', 'traffic_log' => '1', 'enable_login_bind_ip' => '0', 'purchase_resets_traffic' => '2']],
-    'with its own mind' => [['app_name' => 'Fast', 'invite_force' => 1, 'email_verify' => '1', 'invite_commission' => '25', 'commission_first_time_enable' => 0],
-        ['appName' => 'Fast', 'reg_mode' => 'invite', 'reg_email_verify' => '1', 'invite_reward_rate' => '0.25', 'invite_reward_count_limit' => '100000']],
+        'invite_code_limit' => '5', 'invite_reward_count_limit' => '1', 'notify_limit_mode' => 'per', 'traffic_log' => '1', 'enable_login_bind_ip' => '0', 'purchase_resets_traffic' => '2']],
+    'with its own mind' => [['app_name' => 'Fast', 'invite_force' => 1, 'email_verify' => '1', 'invite_commission' => '25', 'commission_first_time_enable' => 0, 'invite_gen_limit' => '20'],
+        ['appName' => 'Fast', 'invite_code_limit' => '20', 'reg_mode' => 'invite', 'reg_email_verify' => '1', 'invite_reward_rate' => '0.25', 'invite_reward_count_limit' => '100000']],
     'closed, without rewards' => [['stop_register' => 1, 'invite_force' => 1, 'invite_commission' => 0], ['reg_mode' => 'close', 'invite_mode' => 'reg_only']],
     'with levels of inviters' => [['commission_distribution_enable' => 1, 'commission_distribution_l1' => 50], ['invite_reward_rate' => '0.05']],
+]);
+
+it('takes the logo along', function (mixed $logo, string $taken, int $warnings) {
+    $site = oldSite($this->old, ['app_url' => 'https://old.example.com', 'logo' => $logo]);
+
+    expect($site->settings()['site_logo'])->toBe($taken)
+        ->and($site->warnings())->toHaveCount($warnings);
+})->with([
+    'none' => [null, '', 0],
+    'on another host' => ['https://cdn.example.com/logo.png', 'https://cdn.example.com/logo.png', 0],
+    'on the old site' => ['http://old.example.com/logo.png', 'http://old.example.com/logo.png', 1],
+    'no address' => ['logo.png', '', 0],
 ]);
 
 it('knows where back ends and clients go', function (array $config, array $addresses) {

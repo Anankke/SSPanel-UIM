@@ -70,6 +70,10 @@ body.dark {
     pointer-events: none;
 }
 
+.dark .invite-row .form-control::placeholder {
+    color: #8f97a5;
+}
+
 .dark .nodetraffic span,
 .dark .nodecheck span,
 .dark .btn-checkin {

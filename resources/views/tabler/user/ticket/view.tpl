@@ -36,7 +36,7 @@
                 </div>
             </div>
             <div class="row row-deck my-3">
-                <div class="col-4">
+                <div class="col-12 col-lg-4 mb-3 mb-lg-0">
                     <div class="card">
                         <div class="card-body">
                             <div class="d-flex align-items-center">
@@ -46,7 +46,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-4">
+                <div class="col-12 col-lg-4 mb-3 mb-lg-0">
                     <div class="card">
                         <div class="card-body">
                             <div class="d-flex align-items-center">
@@ -56,15 +56,13 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-4">
+                <div class="col-12 col-lg-4">
                     <div class="card">
                         <div class="card-body">
-                            <div class="card-body">
-                                <div class="d-flex align-items-center">
-                                    <div class="subheader">工单开启时间</div>
-                                </div>
-                                <div class="h1 mb-3">{$ticket->datetime}</div>
+                            <div class="d-flex align-items-center">
+                                <div class="subheader">工单开启时间</div>
                             </div>
+                            <div class="h1 mb-3">{$ticket->datetime}</div>
                         </div>
                     </div>
                 </div>
