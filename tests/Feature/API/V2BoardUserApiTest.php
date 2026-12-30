@@ -509,10 +509,10 @@ describe('nodes', function () {
         expect($server)->toMatchArray([
             'name' => 'v2board list',
             'type' => 'shadowsocks',
-            'host' => 'node.example.com',
-            'port' => 8443,
             'is_online' => 1,
-        ])->and($body)->not->toContain($key)->not->toContain($node->password);
+        ])->not->toHaveKey('host')
+            ->not->toHaveKey('port')
+            ->and($body)->not->toContain($node->server)->not->toContain($key)->not->toContain($node->password);
     });
 
     it('gives each client the subscription it can read', function (string $flag, string $agent, string $type) {

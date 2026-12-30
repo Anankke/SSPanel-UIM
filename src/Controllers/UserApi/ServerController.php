@@ -6,7 +6,6 @@ namespace App\Controllers\UserApi;
 
 use App\Models\Config;
 use App\Models\Node;
-use App\Models\User;
 use App\Services\DynamicRate;
 use App\Services\Node\NodeService;
 use App\Services\Node\NodeSpec;
@@ -30,7 +29,7 @@ final class ServerController extends Base
         $servers = [];
 
         foreach ($nodes->get() as $index => $node) {
-            $servers[] = self::server($node, $user, $index);
+            $servers[] = self::server($node, $index);
         }
 
         return self::answer($response, $servers);
@@ -56,7 +55,7 @@ final class ServerController extends Base
     /**
      * @return array<string, mixed>
      */
-    private static function server(Node $node, User $user, int $index): array
+    private static function server(Node $node, int $index): array
     {
         $online = (int) ($node->getNodeOnlineStatus() === self::ONLINE);
         $spec = NodeSpec::of($node);
@@ -74,8 +73,6 @@ final class ServerController extends Base
                 17 => 'mieru',
                 default => 'unknown',
             },
-            'host' => $node->server,
-            'port' => (int) ($node->sort === 0 ? $user->port : $spec->clientPort()),
             'rate' => DynamicRate::now($node),
             'tags' => [],
             'is_online' => $online,
