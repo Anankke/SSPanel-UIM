@@ -140,6 +140,7 @@ function serveSmtp($connection, array $script): void
     $inData = false;
     $login = 0;
     $recipients = [];
+    $content = '';
 
     if (! smtpReply($connection, $script, 'GREETING', '220 lab ESMTP')) {
         return;
@@ -154,10 +155,13 @@ function serveSmtp($connection, array $script): void
             }
 
             if ($line !== '.') {
+                $content .= $line . "\n";
+
                 continue;
             }
 
             $inData = false;
+            ($script['content'] ?? false) && record('content ' . base64_encode($content));
             record('delivered ' . implode(',', $recipients));
             [$step, $default] = ['DATA END', '250 queued'];
         } elseif ($login > 0) {

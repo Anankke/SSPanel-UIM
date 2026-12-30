@@ -435,6 +435,13 @@
         window.showResult(result.ret === 1, result.msg);
     });
 
+    // After a redirect htmx leaves the button disabled, and Back shows the page as it was.
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted && document.querySelector('[data-disabled-by-htmx]')) {
+            window.location.reload();
+        }
+    });
+
     // Buttons in the articles of V2Board and Xboard call these two.
     window.copy = async function (text) {
         try {

@@ -6,6 +6,7 @@ namespace App\Middleware;
 
 use App\Services\Auth as AuthService;
 use App\Services\View;
+use App\Utils\Cookie;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -21,6 +22,8 @@ use function error_log;
 use function preg_replace;
 use function Sentry\captureException;
 use function str_replace;
+use function str_starts_with;
+use function time;
 use const PHP_EOL;
 
 final class ErrorHandler implements MiddlewareInterface
@@ -39,6 +42,10 @@ final class ErrorHandler implements MiddlewareInterface
 
             if ($user->isLogin) {
                 return $response->withHeader('Location', '/user');
+            }
+
+            if ($request->getMethod() === 'GET' && str_starts_with($path, '/admin')) {
+                Cookie::set(['redir' => $request->getRequestTarget()], time() + 3600);
             }
 
             return $response->withHeader('Location', '/auth/login');

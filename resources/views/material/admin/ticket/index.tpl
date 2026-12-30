@@ -60,7 +60,7 @@
             <p class="text-right">
                 <button class="btn btn-flat" data-dismiss="modal" type="button">取消</button>
                 <button class="btn btn-flat btn-brand-accent" data-dismiss="modal" type="button"
-                        hx-post="/admin/ticket/open" hx-swap="none"
+                        hx-post="/admin/ticket/open" hx-swap="none" hx-disabled-elt="this"
                         hx-vals='js:{
                             user: document.getElementById("ticket-user").value,
                             type: document.getElementById("ticket-type").value,

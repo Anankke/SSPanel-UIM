@@ -14,6 +14,7 @@ use App\Models\UserCoupon;
 use App\Models\UserMoneyLog;
 use App\Services\DB;
 use App\Services\Entitlement;
+use App\Services\NoticeLink;
 use App\Services\Purse;
 use App\Services\Reward;
 use App\Services\Wallet;
@@ -23,6 +24,7 @@ use Throwable;
 use function bccomp;
 use function bcsub;
 use function count;
+use function htmlspecialchars;
 use function in_array;
 use function intdiv;
 use function json_decode;
@@ -529,7 +531,8 @@ final class Purchase
                 return new Notice(
                     $order->user_id,
                     '续费失败',
-                    '你好，你购买的 ' . $order->product_name . ' 现在不能自动续费，这次没有扣款。想继续使用，请登录用户中心选购套餐。'
+                    '你好，你购买的 ' . htmlspecialchars($order->product_name) . ' 现在不能自动续费，这次没有扣款。想继续使用，请登录用户中心选购套餐。',
+                    NoticeLink::to('/user/product', '选购套餐')
                 );
             }
 
@@ -564,7 +567,8 @@ final class Purchase
             return new Notice(
                 $user->id,
                 '续费成功',
-                '你好，系统已经为你自动续费 ' . self::lineOf($product, $period) . '，金额 ' . $quote->price . ' 元。'
+                '你好，系统已经为你自动续费 ' . htmlspecialchars(self::lineOf($product, $period)) . '，金额 ' . $quote->price . ' 元。',
+                NoticeLink::to('/user/order/' . $next->id . '/view', '查看订单')
             );
         }, 3);
     }
@@ -605,7 +609,8 @@ final class Purchase
             return new Notice(
                 $user->id,
                 '流量重置通知',
-                '你好，你购买的 ' . $order->product_name . ' 进入新的周期，流量已经被重置为 ' . $content->bandwidth . 'GB。'
+                '你好，你购买的 ' . htmlspecialchars($order->product_name) . ' 进入新的周期，流量已经被重置为 ' . $content->bandwidth . 'GB。',
+                NoticeLink::to('/user', '查看流量')
             );
         }, 3);
     }
@@ -880,7 +885,8 @@ final class Purchase
         return new Notice(
             $order->user_id,
             '续费失败',
-            '你好，系统为你自动续费 ' . $name . ' 时发现余额不足，需要 ' . $price . ' 元，请及时充值，充值后系统会自动为你续费。'
+            '你好，系统为你自动续费 ' . htmlspecialchars($name) . ' 时发现余额不足，需要 ' . $price . ' 元，请及时充值，充值后系统会自动为你续费。',
+            NoticeLink::to('/user/money', '去充值')
         );
     }
 

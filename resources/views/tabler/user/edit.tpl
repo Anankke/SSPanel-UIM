@@ -707,6 +707,13 @@
 
     {include file='user/footer.tpl'}
     <script>
+        const askedTab = '#' + new URLSearchParams(location.search).get('tab');
+        const askedTabLink = [...document.querySelectorAll('[data-bs-toggle="tab"]')].find((link) => link.hash === askedTab);
+
+        if (askedTabLink) {
+            tabler.bootstrap.Tab.getOrCreateInstance(askedTabLink).show();
+        }
+
         {if $telegram_code !== null}
         renewTelegramCode();
         {/if}

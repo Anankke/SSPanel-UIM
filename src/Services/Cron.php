@@ -39,6 +39,7 @@ use function array_chunk;
 use function array_push;
 use function count;
 use function date;
+use function htmlspecialchars;
 use function implode;
 use function json_decode;
 use function json_encode;
@@ -49,14 +50,14 @@ use const PHP_EOL;
 
 final class Cron
 {
-    // A round of the queue ends after this many failures, or seconds lost on them, without a mail sent in between.
     private const EMAIL_FAILURES_IN_A_ROW = 20;
-    private const EMAIL_SECONDS_LOST = 30;
     // In seconds, doubled on every retry. The grace is for cron runs that start a bit early.
     private const EMAIL_RETRY_AFTER = 300;
     private const EMAIL_RETRY_GRACE = 60;
     // Must be longer than sending one mail can take, or another round sends it a second time.
     private const EMAIL_HOLD = 120;
+
+    private static int $email_seconds_lost = 30;
 
     public static function cleanDb(): void
     {
@@ -119,7 +120,8 @@ final class Cron
                 try {
                     Notification::notifyAdmin(
                         Config::obtain('appName') . '-系统警告',
-                        '管理员你好，系统发现节点 ' . $node->name . ' 掉线了，请你及时处理。'
+                        '管理员你好，系统发现节点 ' . htmlspecialchars($node->name) . ' 掉线了，请你及时处理。',
+                        link: NoticeLink::to('/admin/node/' . $node->id . '/edit', '查看节点')
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                     echo $e->getMessage() . PHP_EOL;
@@ -151,7 +153,8 @@ final class Cron
                 try {
                     Notification::notifyAdmin(
                         Config::obtain('appName') . '-系统提示',
-                        '管理员你好，系统发现节点 ' . $node->name . ' 恢复上线了。'
+                        '管理员你好，系统发现节点 ' . htmlspecialchars($node->name) . ' 恢复上线了。',
+                        link: NoticeLink::to('/admin/node/' . $node->id . '/edit', '查看节点')
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                     echo $e->getMessage() . PHP_EOL;
@@ -187,7 +190,7 @@ final class Cron
 
         foreach (Entitlement::ended() as $id) {
             if (Entitlement::end($id, $traffic)) {
-                self::tellUser($id, '你的账号等级已经过期了', $text);
+                self::tellUser($id, '你的账号等级已经过期了', $text, NoticeLink::to('/user/product', '选购套餐'));
             }
         }
 
@@ -225,7 +228,7 @@ final class Cron
                 break;
             }
 
-            if ($failed_in_a_row >= self::EMAIL_FAILURES_IN_A_ROW || $seconds_lost >= self::EMAIL_SECONDS_LOST) {
+            if ($failed_in_a_row >= self::EMAIL_FAILURES_IN_A_ROW || $seconds_lost >= self::$email_seconds_lost) {
                 echo Tools::toDateTime(time()) . ' 邮件接连发送失败，剩下的留到下一轮' . PHP_EOL;
                 break;
             }
@@ -388,7 +391,12 @@ final class Cron
             $traffic = Entitlement::resetFreeTraffic($id);
 
             if ($traffic !== null) {
-                self::tellUser($id, '免费流量重置通知', '你好，你的免费流量已经被重置为' . $traffic . 'GB。');
+                self::tellUser(
+                    $id,
+                    '免费流量重置通知',
+                    '你好，你的免费流量已经被重置为' . $traffic . 'GB。',
+                    NoticeLink::to('/user', '查看流量')
+                );
             }
         }
 
@@ -408,7 +416,7 @@ final class Cron
                 $text_html .= '<tr>';
                 $text_html .= '<td>' . $paylist->total . '</td>';
                 $text_html .= '<td>' . $paylist->userid . '</td>';
-                $text_html .= '<td>' . ($names[$paylist->userid] ?? '') . '</td>';
+                $text_html .= '<td>' . htmlspecialchars($names[$paylist->userid] ?? '') . '</td>';
                 $text_html .= '<td>' . Tools::toDateTime((int) $paylist->datetime) . '</td>';
                 $text_html .= '</tr>';
             }
@@ -432,7 +440,8 @@ final class Cron
                 Notification::notifyAdmin(
                     '财务日报',
                     $text_html,
-                    'finance.tpl'
+                    'finance.tpl',
+                    NoticeLink::to('/admin/gateway', '查看网关记录')
                 );
             } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                 echo $e->getMessage() . PHP_EOL;
@@ -457,7 +466,8 @@ final class Cron
             Notification::notifyAdmin(
                 '财务周报',
                 $text_html,
-                'finance.tpl'
+                'finance.tpl',
+                NoticeLink::to('/admin/gateway', '查看网关记录')
             );
         } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
             echo $e->getMessage() . PHP_EOL;
@@ -479,7 +489,8 @@ final class Cron
             Notification::notifyAdmin(
                 '财务月报',
                 $text_html,
-                'finance.tpl'
+                'finance.tpl',
+                NoticeLink::to('/admin/gateway', '查看网关记录')
             );
         } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
             echo $e->getMessage() . PHP_EOL;
@@ -523,7 +534,8 @@ final class Cron
                         $user,
                         Config::obtain('appName') . '-你的剩余流量过低',
                         '你好，系统发现你剩余流量已经低于 ' . Config::obtain('notify_limit_value') . $unit_text . ' 。'
-                            . ($trade === null ? '' : '按你的设置，已经' . Extension::get()->autoDayTradeName() . '：用 ' . $trade->days . ' 天等级时间换了 ' . $trade->gb . ' GB 流量。'),
+                            . ($trade === null ? '' : '按你的设置，已经' . htmlspecialchars(Extension::get()->autoDayTradeName()) . '：用 ' . $trade->days . ' 天等级时间换了 ' . $trade->gb . ' GB 流量。'),
+                        link: NoticeLink::to('/user/product', '前往商店')
                     );
 
                     $user->traffic_notified = true;
@@ -673,7 +685,7 @@ final class Cron
     {
         if ($notice !== null) {
             echo "订单 #{$order_id}：{$notice->title}。\n";
-            self::tellUser($notice->user_id, $notice->title, $notice->text);
+            self::tellUser($notice->user_id, $notice->title, $notice->text, $notice->link);
         }
     }
 
@@ -696,7 +708,7 @@ final class Cron
         }
     }
 
-    private static function tellUser(int $user_id, string $title, string $text): void
+    private static function tellUser(int $user_id, string $title, string $text, ?NoticeLink $link): void
     {
         $user = (new User())->find($user_id);
 
@@ -705,7 +717,7 @@ final class Cron
         }
 
         try {
-            Notification::notifyUser($user, Config::obtain('appName') . '-' . $title, $text);
+            Notification::notifyUser($user, Config::obtain('appName') . '-' . $title, $text, link: $link);
         } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
             echo $e->getMessage() . PHP_EOL;
         }

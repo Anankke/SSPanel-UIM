@@ -9,12 +9,12 @@ use App\Models\Ann;
 use App\Models\Config;
 use App\Models\EmailQueue;
 use App\Models\User;
+use App\Services\NoticeLink;
 use App\Services\Notification;
 use App\Utils\Tools;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Collection;
-use League\HTMLToMarkdown\HtmlConverter;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
@@ -22,7 +22,6 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use function in_array;
 use function strip_tags;
 use function time;
-use const PHP_EOL;
 
 final class AnnController extends BaseController
 {
@@ -117,19 +116,17 @@ final class AnnController extends BaseController
 
         if ($email_notify) {
             $subject = Config::obtain('appName') . ' - 新公告发布';
+            $link = NoticeLink::to('/user/announcement', '查看公告');
             User::query()->where('class', '>=', $email_notify_class)
                 ->where('account_standing', 'active')
-                ->chunkById(400, static function (Collection $users) use ($subject, $content): void {
-                    EmailQueue::addForAll($users, $subject, 'warn.tpl', ['text' => $content]);
+                ->chunkById(400, static function (Collection $users) use ($subject, $content, $link): void {
+                    EmailQueue::addForAll($users, $subject, 'warn.tpl', ['text' => $content, ...$link->forMail()]);
                 });
         }
 
-        if (Config::obtain('im_bot_group_notify_ann_create')) {
-            $converter = new HtmlConverter(['strip_tags' => true]);
-            $content = $converter->convert($content);
-
+        if ($ann->status !== 0 && Config::obtain('im_bot_group_notify_ann_create')) {
             try {
-                Notification::notifyUserGroup('新公告：' . PHP_EOL . $content);
+                Notification::notifyUserGroupHtml('<p>新公告：</p>' . $content);
             } catch (TelegramSDKException | GuzzleException) {
                 return $response->withJson([
                     'ret' => 0,
@@ -210,12 +207,9 @@ final class AnnController extends BaseController
             ]);
         }
 
-        if (Config::obtain('im_bot_group_notify_ann_update')) {
-            $converter = new HtmlConverter(['strip_tags' => true]);
-            $content = $converter->convert($ann->content);
-
+        if ($ann->status !== 0 && Config::obtain('im_bot_group_notify_ann_update')) {
             try {
-                Notification::notifyUserGroup('公告更新：' . PHP_EOL . $content);
+                Notification::notifyUserGroupHtml('<p>公告更新：</p>' . $content);
             } catch (TelegramSDKException | GuzzleException) {
                 return $response->withJson([
                     'ret' => 0,

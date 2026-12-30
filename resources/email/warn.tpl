@@ -18,6 +18,7 @@
                                 <p class="midText">
                                     {$text}
                                 </p>
+                                {include file='link.tpl'}
                             </div>
                         </div>
                     </div>

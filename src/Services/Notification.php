@@ -12,35 +12,28 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use Throwable;
+use function array_filter;
+use function array_values;
+use function htmlspecialchars;
+use function nl2br;
 use const PHP_EOL;
 
 final class Notification
 {
+    public static function isByMail(User $user): bool
+    {
+        return $user->contact_method === 1 || $user->im_type === ImType::None->value;
+    }
+
     /**
      * @throws GuzzleException
      * @throws TelegramSDKException
      * @throws ClientExceptionInterface
      */
-    public static function notifyAdmin($title = '', $msg = '', $template = 'warn.tpl'): void
+    public static function notifyAdmin($title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null): void
     {
         $admins = (new User())->where('is_admin', 1)->get();
-
-        foreach ($admins as $admin) {
-            if ($admin->contact_method === 1 || $admin->im_type === ImType::None->value) {
-                (new EmailQueue())->add(
-                    $admin->email,
-                    $title,
-                    $template,
-                    [
-                        'user' => $admin,
-                        'title' => $title,
-                        'text' => $msg,
-                    ]
-                );
-            } else {
-                IM::send($admin->im_value, $msg, $admin->im_type);
-            }
-        }
+        self::tryEach($admins, static fn (User $admin) => self::notifyUser($admin, $title, $msg, $template, $link));
     }
 
     /**
@@ -48,14 +41,16 @@ final class Notification
      *
      * @return bool whether it reached anyone
      */
-    public static function notifyAdminIm(string $msg): bool
+    public static function notifyAdminIm(string $msg, ?NoticeLink $link = null): bool
     {
         $admins = (new User())->where('is_admin', 1)->where('im_type', '!=', ImType::None->value)->get();
+        $html = nl2br(htmlspecialchars(Config::obtain('appName') . '：' . $msg));
+        $html = $link?->forChat($html) ?? $html;
         $reached = false;
 
         foreach ($admins as $admin) {
             try {
-                IM::send($admin->im_value, Config::obtain('appName') . '：' . $msg, $admin->im_type);
+                IM::sendHtml($admin->im_value, $html, $admin->im_type);
                 $reached = true;
             } catch (Throwable $e) {
                 echo $e->getMessage() . PHP_EOL;
@@ -66,13 +61,15 @@ final class Notification
     }
 
     /**
+     * @param string $msg HTML
+     *
      * @throws GuzzleException
      * @throws TelegramSDKException
      * @throws ClientExceptionInterface
      */
-    public static function notifyUser($user, $title = '', $msg = '', $template = 'warn.tpl'): void
+    public static function notifyUser($user, $title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null): void
     {
-        if ($user->contact_method === 1 || $user->im_type === ImType::None->value) {
+        if (self::isByMail($user)) {
             (new EmailQueue())->add(
                 $user->email,
                 $title,
@@ -81,10 +78,11 @@ final class Notification
                     'user' => $user,
                     'title' => $title,
                     'text' => $msg,
+                    ...($link?->forMail() ?? []),
                 ]
             );
         } else {
-            IM::send($user->im_value, $msg, $user->im_type);
+            IM::sendHtml($user->im_value, $link?->forChat($msg) ?? $msg, $user->im_type);
         }
     }
 
@@ -92,25 +90,10 @@ final class Notification
      * @throws GuzzleException
      * @throws TelegramSDKException
      */
-    public static function notifyAllUser($title = '', $msg = '', $template = 'warn.tpl'): void
+    public static function notifyAllUser($title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null): void
     {
-        $users = User::all();
-
-        foreach ($users as $user) {
-            if ($user->contact_method === 1 || $user->im_type === ImType::None->value) {
-                (new EmailQueue())->add(
-                    $user->email,
-                    $title,
-                    $template,
-                    [
-                        'user' => $user,
-                        'title' => $title,
-                        'text' => $msg,
-                    ]
-                );
-            } else {
-                IM::send($user->im_value, $msg, $user->im_type);
-            }
+        foreach (User::all() as $user) {
+            self::notifyUser($user, $title, $msg, $template, $link);
         }
     }
 
@@ -120,16 +103,40 @@ final class Notification
      */
     public static function notifyUserGroup(string $msg = ''): void
     {
-        if (Config::obtain('enable_telegram_group_notify')) {
-            IM::send((string) Config::obtain('telegram_chatid'), $msg, ImType::Telegram->value);
+        self::tryEach(self::groups(), static fn (array $group) => IM::send($group[1], $msg, $group[0]->value));
+    }
+
+    public static function notifyUserGroupHtml(string $html): void
+    {
+        self::tryEach(self::groups(), static fn (array $group) => IM::sendHtml($group[1], $html, $group[0]->value));
+    }
+
+    private static function tryEach(iterable $receivers, callable $send): void
+    {
+        $failure = null;
+
+        foreach ($receivers as $receiver) {
+            try {
+                $send($receiver);
+            } catch (Throwable $e) {
+                $failure ??= $e;
+            }
         }
 
-        if (Config::obtain('enable_discord_channel_notify')) {
-            IM::send((string) Config::obtain('discord_channel_id'), $msg, ImType::Discord->value);
+        if ($failure !== null) {
+            throw $failure;
         }
+    }
 
-        if (Config::obtain('enable_slack_channel_notify')) {
-            IM::send((string) Config::obtain('slack_channel_id'), $msg, ImType::Slack->value);
-        }
+    /**
+     * @return list<array{ImType, string}>
+     */
+    private static function groups(): array
+    {
+        return array_values(array_filter([
+            Config::obtain('enable_telegram_group_notify') ? [ImType::Telegram, (string) Config::obtain('telegram_chatid')] : null,
+            Config::obtain('enable_discord_channel_notify') ? [ImType::Discord, (string) Config::obtain('discord_channel_id')] : null,
+            Config::obtain('enable_slack_channel_notify') ? [ImType::Slack, (string) Config::obtain('slack_channel_id')] : null,
+        ]));
     }
 }

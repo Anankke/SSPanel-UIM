@@ -125,3 +125,60 @@ it('sends a Slack-bound user\'s notification to Slack', function () {
         ->and($body['channel'])->toBe('U0123ABCD')
         ->and($body['text'])->toBe('hello');
 });
+
+it('writes for Discord so that it shows the same', function (string $method, string $message, string $content) {
+    $history = [];
+    (new Discord(imMockClient([new Response(200), new Response(200, [], '{}')], $history)))->$method('1', $message);
+
+    expect(json_decode((string) $history[1]['request']->getBody(), true)['content'])->toBe($content);
+})->with([
+    'a notice' => ['send', "HK_01 *IPv6* <b> [x](y) #1 \\\n- a-b https://a_b.example/_c_ 好_", "HK\\_01 \\*IPv6\\* \\<b\\> \\[x\\](y) \\#1 \\\\\n\\- a-b https://a_b.example/_c_ 好\\_"],
+    'signs' => ['sendHtml', '<p>价格 * 0.8（_限时_）[活动] 5 &gt; 3 &amp; ~~x~~ `y`</p>', '价格 \* 0.8（\_限时\_）\[活动\] 5 \> 3 & \~\~x\~\~ \`y\`'],
+    'formats' => ['sendHtml', '<p>今晚<strong> 23:00 </strong><strong><em>起</em></strong><em>维护</em>，<a href="https://example.com/a_(b)">说 *明*</a></p>', '今晚 **23:00** ***起***' . "\u{200B}" . '*维护*，[说 \*明\*](https://example.com/a_%28b%29)'],
+    'addresses' => ['sendHtml', '<a href="https://example.com/a_b">https://example.com/a_b</a> <a href="https://example.com/c">https://example.com</a> <a href="https://example.com/d">[1</a>', '<https://example.com/a_b> https://example.com (https://example.com/c ) \[1 (https://example.com/d )'],
+    'an address before other words' => ['sendHtml', '<p>官网<a href="https://a.example">https://a.example</a>，备用</p>', '官网<https://a.example>，备用'],
+    'indented code' => ['sendHtml', "<pre>  - a\n  - b\n</pre><p>x</p><pre>  c</pre>", "```\n  - a\n  - b\n```\n\nx\n\n`  c`"],
+    'code with marks' => ['sendHtml', "<pre>a <b> b</b>\n  c</pre>", "`a` **` b`**\n`  c`"],
+    'code' => ['sendHtml', '<p><code>a_b</code> <code>a`b</code></p><pre>*c*' . "\n" . 'd</pre>', "`a_b` `` a`b ``\n\n```\n*c*\nd\n```"],
+]);
+
+it('gives up on Discord and Slack when they do not answer', function () {
+    $history = [];
+    (new Discord(imMockClient([new Response(404), new Response(200, [], '{"id":"1"}'), new Response(200)], $history)))->send('1', 'hello');
+    (new Slack(imMockClient([new Response(200, [], '{"ok":true}')], $history)))->send('1', 'hello');
+
+    expect(array_map(static fn (array $sent): array => [$sent['options']['connect_timeout'] ?? null, $sent['options']['timeout'] ?? null], $history))
+        ->toBe(array_fill(0, 4, [10, 30]));
+});
+
+it('sends Slack a long message without blocks', function (int $length, bool $isLong) {
+    $history = [];
+    $address = 'https://example.com/?a=1&b=%7C';
+    $text = str_repeat('字', $length - mb_strlen('a>b' . $address));
+    (new Slack(imMockClient([new Response(200, [], '{"ok":true}')], $history)))->sendHtml('C1', $text . '<a href="' . htmlspecialchars($address) . '">a>b</a>');
+    $body = json_decode((string) $history[0]['request']->getBody(), true);
+
+    expect(isset($body['blocks']))->toBe(! $isLong)
+        ->and($body['text'])->toBe($text . ($isLong ? '<https://example.com/?a=1&amp;b=%7C|a&gt;b>' : 'a&gt;b'));
+})->with([
+    'fits' => [12000, false],
+    'too long' => [12001, true],
+]);
+
+it('gives Slack the formats next to the text', function () {
+    $history = [];
+    $http = imMockClient([new Response(200, [], '{"ok":true}'), new Response(200, [], '{"ok":true}')], $history);
+    (new Slack($http))->sendHtml('C1', '<p>价格 * 0.8 &lt;<strong>今_晚</strong>&gt; <a href="https://example.com/?a=1&amp;b=2"><em>说明</em></a></p>');
+    (new Slack($http))->send('C1', 'HK_01 *a* <b> & c');
+    [$html, $plain] = array_map(static fn (array $sent): array => json_decode((string) $sent['request']->getBody(), true), $history);
+
+    expect($html['text'])->toBe('价格 * 0.8 &lt;今_晚&gt; 说明')
+        ->and($html['blocks'])->toBe([['type' => 'rich_text', 'elements' => [['type' => 'rich_text_section', 'elements' => [
+            ['type' => 'text', 'text' => '价格 * 0.8 <'],
+            ['type' => 'text', 'text' => '今_晚', 'style' => ['bold' => true]],
+            ['type' => 'text', 'text' => '> '],
+            ['type' => 'link', 'text' => '说明', 'url' => 'https://example.com/?a=1&b=2', 'style' => ['italic' => true]],
+        ]]]]])
+        ->and($plain['text'])->toBe('HK_01 *a* &lt;b&gt; &amp; c')
+        ->and($plain['blocks'][0]['elements'][0]['elements'])->toBe([['type' => 'text', 'text' => 'HK_01 *a* <b> & c']]);
+});

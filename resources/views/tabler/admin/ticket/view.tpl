@@ -22,7 +22,7 @@
                         </button>
                         {/if}
                         <button href="#" class="btn btn-primary" hx-post="/admin/ticket/{$ticket->id}/llm_reply"
-                                hx-swap="none">
+                                hx-swap="none" hx-disabled-elt="this">
                             <i class="icon ti ti-robot"></i>
                             LLM 回复
                         </button>
@@ -38,6 +38,11 @@
     </div>
     <div class="page-body">
         <div class="container-xl">
+            {if $untold !== ''}
+            <div class="alert alert-warning" role="alert">{$untold}</div>
+            {* The next reply reloads the page, which would show it again. *}
+            <script>history.replaceState(null, '', location.pathname);</script>
+            {/if}
             <div class="row row-cards">
                 <div class="col-12">
                     <div class="card">
@@ -124,7 +129,7 @@
                 <div class="modal-footer">
                     <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
                     <button class="btn btn-primary" data-bs-dismiss="modal"
-                        hx-post="/admin/ticket/{$ticket->id}" hx-swap="none"
+                        hx-post="/admin/ticket/{$ticket->id}" hx-swap="none" hx-disabled-elt="this"
                         hx-vals='js:{
                             comment: document.getElementById("reply-comment").value,
                             notice: document.getElementById("reply-notice").value,

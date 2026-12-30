@@ -8,6 +8,17 @@
     </div>
     <div class="container">
         <section class="content-inner margin-top-no">
+            {if $untold !== ''}
+                <div class="card">
+                    <div class="card-main">
+                        <div class="card-inner">
+                            <p class="text-red" role="alert">{$untold}</p>
+                        </div>
+                    </div>
+                </div>
+                {* The next reply reloads the page, which would show it again. *}
+                <script>history.replaceState(null, '', location.pathname);</script>
+            {/if}
             {if $ticket_user !== null}
                 <div class="card">
                     <div class="card-main">

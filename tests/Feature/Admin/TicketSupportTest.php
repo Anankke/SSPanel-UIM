@@ -9,13 +9,22 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Cache;
 use App\Services\DB;
+use App\Services\IM\Discord;
 use App\Services\IM\ImType;
 use App\Services\Mail;
 use App\Services\Tickets;
 use App\Services\View;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use Tests\Fixtures\TelegramApiSpy;
 
+require_once __DIR__ . '/../../../app/predefine.php';
+
 const TICKET_SUBJECT = 'Subject-7f3 <i>&amp; "a"';
+const TICKET_UNTOLD = '工单已保存，但通知没有发出去，不用再写一遍';
 const TICKET_TEXT = "Text-7f3 <b>x</b> &lt;\n\n'b' *c* _d_\nlast";
 
 beforeEach(function () {
@@ -81,11 +90,11 @@ it('mails only a link unless told to send the content', function (array $notice)
     [$replied, $second] = ($this->mail)();
 
     expect([$opened, $replied])->toBe(['Site-你有新的工单', 'Site-工单被回复'])
-        ->and(trim($first->textContent))->toBe('你好，你有一张新的工单，请登录网站查看。')
-        ->and(trim($second->textContent))->toBe('你好，有人回复了工单，请你查看。');
+        ->and(trim($first->textContent))->toBe('你好，你有一张新的工单 #' . $ticket->id . '，请登录网站查看。')
+        ->and(trim($second->textContent))->toBe('你好，有人回复了工单 #' . $ticket->id . '，请你查看。');
 
     foreach ([$first, $second] as $text) {
-        expect($text->querySelector('a')->getAttribute('href'))->toBe('https://panel.example/user/ticket/' . $ticket->id . '/view');
+        expect($text->parentElement->querySelector('a')->getAttribute('href'))->toBe('https://panel.example/user/ticket/' . $ticket->id . '/view');
     }
 })->with([
     'nothing said' => [[]],
@@ -102,10 +111,11 @@ it('mails the content the way it is written', function () {
 
     expect([$opened, $replied])->toBe(['Site-' . TICKET_SUBJECT, 'Site-工单被回复']);
 
-    foreach ([['', $first, 4], ['你好，有人回复了工单，请你查看。', $second, 6]] as [$opening, $text, $breaks]) {
+    foreach ([['', $first, 2], ['你好，有人回复了工单 #' . $ticket->id . '，请你查看。', $second, 4]] as [$opening, $text, $breaks]) {
         expect(trim($text->textContent))->toStartWith($opening . TICKET_SUBJECT)->toContain(TICKET_TEXT)
             ->and($text->querySelectorAll('br')->length)->toBe(substr_count(TICKET_TEXT, "\n") + $breaks)
-            ->and($text->querySelector('a')->getAttribute('href'))->toBe('https://panel.example/user/ticket/' . $ticket->id . '/view');
+            ->and($text->querySelector('a'))->toBeNull()
+            ->and($text->parentElement->querySelector('a')->getAttribute('href'))->toBe('https://panel.example/user/ticket/' . $ticket->id . '/view');
     }
 });
 
@@ -115,32 +125,171 @@ it('says the same in chats', function () {
     $this->post('/admin/ticket/' . $ticket->id, ['comment' => TICKET_TEXT]);
     $whole = ($this->open)(['notice' => 'content']);
     $this->post('/admin/ticket/' . $whole->id, ['comment' => TICKET_TEXT, 'notice' => 'content']);
-    $link = static fn (Ticket $to): string => 'text_link https://panel.example/user/ticket/' . $to->id . '/view';
-    $content = TICKET_SUBJECT . "\n\n" . TICKET_TEXT . "\n\n查看或回复";
-    $formats = [['bold', TICKET_SUBJECT], [$link($whole), '查看或回复']];
+    $address = static fn (Ticket $to): string => 'https://panel.example/user/ticket/' . $to->id . '/view';
+    $link = static fn (Ticket $to): array => ['text_link ' . $address($to), $address($to)];
+    $content = TICKET_SUBJECT . "\n\n" . TICKET_TEXT . "\n\n查看或回复：\n" . $address($whole);
+    $formats = [['bold', TICKET_SUBJECT], $link($whole)];
 
     expect(TelegramApiSpy::shown())->toBe([
-        ['你好，你有一张新的工单，请登录网站查看。', [[$link($ticket), '工单']]],
-        ['你好，有人回复了工单，请你查看。', [[$link($ticket), '工单']]],
+        ['你好，你有一张新的工单 #' . $ticket->id . "，请登录网站查看。\n\n查看工单：\n" . $address($ticket), [$link($ticket)]],
+        ['你好，有人回复了工单 #' . $ticket->id . "，请你查看。\n\n查看工单：\n" . $address($ticket), [$link($ticket)]],
         [$content, $formats],
-        ["你好，有人回复了工单，请你查看。\n\n" . $content, $formats],
+        ['你好，有人回复了工单 #' . $whole->id . "，请你查看。\n\n" . $content, $formats],
     ])->and((new EmailQueue())->where('to_email', $this->user->email)->exists())->toBeFalse();
 });
 
-it('sends only a link to a chat when the text is too long for one', function () {
-    $fits = str_repeat('字', 1500);
-    $ticket = ($this->open)(['comment' => $fits . '字', 'notice' => 'content']);
-    expect(($this->mail)()[1]->textContent)->toContain($fits . '字');
+it('sends only a link to a chat when the text is too long for one', function (string $title, string $fits, string $more) {
+    $ticket = ($this->open)(['title' => $title, 'comment' => $fits . $more, 'notice' => 'content']);
+    expect(($this->mail)()[1]->textContent)->toContain($fits . $more);
 
     ($this->inChat)();
     $this->post('/admin/ticket/' . $ticket->id, ['comment' => $fits, 'notice' => 'content']);
-    $this->post('/admin/ticket/' . $ticket->id, ['comment' => $fits . '字', 'notice' => 'content']);
-    ($this->open)(['comment' => $fits . '字', 'notice' => 'content']);
-    [[$whole], [$replied], [$opened]] = TelegramApiSpy::shown();
+    $this->post('/admin/ticket/' . $ticket->id, ['comment' => $fits . $more, 'notice' => 'content']);
+    $long = ($this->open)(['title' => $title, 'comment' => $fits . $more, 'notice' => 'content']);
+    [$whole, $replied, $opened] = TelegramApiSpy::shown();
+    $address = static fn (Ticket $to): string => 'https://panel.example/user/ticket/' . $to->id . '/view';
+    $link = static fn (Ticket $to): array => [['text_link ' . $address($to), $address($to)]];
 
-    expect($whole)->toContain($fits)
-        ->and([$replied, $opened])->toBe(['你好，有人回复了工单，请你查看。', '你好，你有一张新的工单，请登录网站查看。']);
+    expect($whole[0])->toContain($title . "\n\n" . $fits)
+        ->and($replied)->toBe(['你好，有人回复了工单 #' . $ticket->id . "，请你查看。\n\n查看工单：\n" . $address($ticket), $link($ticket)])
+        ->and($opened)->toBe(['你好，你有一张新的工单 #' . $long->id . "，请登录网站查看。\n\n查看工单：\n" . $address($long), $link($long)]);
+})->with([
+    'words' => ['标题', str_repeat('字', 1498), '字'],
+    'signs in the subject' => ['*' . str_repeat('标', 200) . '*', str_repeat('字', 1296), '字'],
+    'signs in the text' => ['标题', str_repeat('[_]', 249) . '字字字字', '字'],
+    'lists' => ['标题', str_repeat("-\n", 499) . '字', '字'],
+]);
+
+it('stays within what Discord takes', function (string $comment, bool $fits) {
+    ($this->inChat)();
+    $title = str_repeat('#', 255);
+    $ticket = ($this->open)(['title' => $title, 'comment' => $comment, 'notice' => 'content']);
+    $this->post('/admin/ticket/' . $ticket->id, ['comment' => $comment, 'notice' => 'content']);
+    $address = 'https://panel.example/user/ticket/' . $ticket->id . '/view';
+    $messages = TelegramApiSpy::shown();
+    expect($messages)->toHaveCount(2);
+
+    foreach ($messages as [$text, $formats]) {
+        $sent = [];
+        $stack = HandlerStack::create(new MockHandler([new Response(200), new Response(200, [], '{}')]));
+        $stack->push(Middleware::history($sent));
+        (new Discord(new Client(['handler' => $stack])))->sendHtml('1', nl2br(strtr(htmlspecialchars($text), [
+            $title => '<b>' . $title . '</b>', $address => '<a href="' . $address . '">' . $address . '</a>',
+        ])));
+
+        expect(str_contains($text, $title . "\n\n" . $comment))->toBe($fits)
+            ->and($formats)->toContain(['text_link ' . $address, $address])
+            ->and(mb_strlen(json_decode((string) $sent[1]['request']->getBody(), true)['content']))->toBeLessThanOrEqual(2000);
+    }
+})->with([
+    'all of it' => [str_repeat('\\*_~`|<>[]', 49), true],
+    'only the link' => [str_repeat('\\*_~`|<>[]', 100), false],
+]);
+
+it('says that the ticket is saved when the notice cannot be sent', function (Closure $breaks) {
+    $breaks->call($this);
+    $log = ini_set('error_log', '/dev/null');
+    $address = $this->post('/admin/ticket/open', ($this->form)())->getHeaderLine('HX-Redirect');
+    $ticket = Ticket::query()->where('userid', $this->user->id)->sole();
+    $view = '/admin/ticket/' . $ticket->id . '/view';
+    $replied = $this->post('/admin/ticket/' . $ticket->id, ['comment' => TICKET_TEXT]);
+    $line = $ticket->id . ' https://panel.example' . $view . PHP_EOL;
+
+    expect([$address, $replied->getHeaderLine('HX-Redirect'), $replied->getHeaderLine('HX-Refresh')])->toBe([$view . '?untold=1', $view . '?untold=1', ''])
+        ->and(($this->command)(['reply', (string) $ticket->id, '--close']))->toBe([0, $line, TICKET_UNTOLD . PHP_EOL])
+        ->and($ticket->fresh()->status)->toBe('closed')
+        ->and(json_decode($ticket->fresh()->content, true))->toHaveCount(3);
+
+    [$code, $output, $errors] = ($this->command)(['open', (string) $this->user->id, 'subject']);
+    ini_set('error_log', (string) $log);
+
+    expect([$code, $errors])->toBe([0, TICKET_UNTOLD . PHP_EOL])
+        ->and($output)->toStartWith(Ticket::query()->where('userid', $this->user->id)->max('id') . ' https://');
+})->with([
+    'a chat' => [function (): void {
+        ($this->inChat)();
+        TelegramApiSpy::$reachable = false;
+    }],
+    'the queue of mails' => [function (): void {
+        DB::connection()->beforeExecuting(static function (string $query): void {
+            if (str_starts_with($query, 'insert') && str_contains($query, 'email_queue')) {
+                throw new PDOException('full');
+            }
+        });
+    }],
+]);
+
+it('says that a reply is saved when its user cannot be read', function () {
+    $ticket = ($this->open)();
+    DB::connection()->beforeExecuting(static function (string $query): void {
+        if (preg_match('/^select .* from [`"\[]user[`"\]]/', $query) === 1) {
+            throw new PDOException('gone');
+        }
+    });
+    $log = ini_set('error_log', '/dev/null');
+    $address = $this->post('/admin/ticket/' . $ticket->id, ['comment' => 'answer'])->getHeaderLine('HX-Redirect');
+    [$code, $output, $errors] = ($this->command)(['reply', (string) $ticket->id, '--close']);
+    ini_set('error_log', (string) $log);
+
+    expect($address)->toBe('/admin/ticket/' . $ticket->id . '/view?untold=1')
+        ->and([$code, $errors])->toBe([0, TICKET_UNTOLD . PHP_EOL])
+        ->and($output)->toStartWith($ticket->id . ' ')
+        ->and($ticket->fresh()->status)->toBe('closed')
+        ->and(json_decode($ticket->fresh()->content, true))->toHaveCount(3);
 });
+
+it('fails when a reply cannot be saved', function () {
+    $ticket = ($this->open)();
+    DB::connection()->beforeExecuting(static function (string $query): void {
+        if (str_starts_with($query, 'update')) {
+            throw new PDOException('full');
+        }
+    });
+
+    expect(fn () => ($this->command)(['reply', (string) $ticket->id]))->toThrow(PDOException::class, 'full');
+});
+
+it('says that nobody was told when the user is gone', function () {
+    $ticket = ($this->open)();
+    $ticket->update(['userid' => 999999999]);
+
+    expect($this->post('/admin/ticket/' . $ticket->id, ['comment' => 'answer'])->getHeaderLine('HX-Redirect'))->toEndWith('/view?untold=1')
+        ->and(($this->command)(['reply', (string) $ticket->id])[2])->toBe(TICKET_UNTOLD . PHP_EOL);
+});
+
+it('shows on the ticket that the user was not told', function (string $theme) {
+    ($this->signIn)(User::find(paymentUser('0')->id), 1);
+    $GLOBALS['user']->theme = $theme;
+    $view = '/admin/ticket/' . ($this->open)()->id . '/view';
+
+    expect((string) $this->get($view . '?untold=1')->getBody())->toContain(TICKET_UNTOLD)
+        ->and((string) $this->get($view)->getBody())->not->toContain(TICKET_UNTOLD);
+})->with(['tabler', 'material']);
+
+it('takes no blank for a user without an email', function (string $who) {
+    $blank = paymentUser('0');
+    $blank->email = '';
+    $blank->save();
+
+    expect(($this->refusal)(['user' => $who]))->toBe(['ret' => 0, 'msg' => '没有这个用户'])
+        ->and(($this->command)(['open', $who, 'subject']))->toBe([1, '', '没有这个用户' . PHP_EOL])
+        ->and(($this->command)(['check', $who]))->toBe([1, '', '没有这个用户' . PHP_EOL])
+        ->and(($this->command)(['check', (string) $blank->id])[0])->toBe(0);
+})->with(['nothing' => '', 'spaces' => '  ', 'a wide space' => '　']);
+
+it('opens no ticket for a user who is banned', function (string $standing) {
+    $ticket = ($this->open)();
+    $why = '这个用户被封禁了，登录后只看得到封禁页，看不到工单';
+    $this->user->account_standing = $standing;
+    $this->user->save();
+
+    expect(($this->refusal)([]))->toBe(['ret' => 0, 'msg' => $why])
+        ->and(($this->command)(['open', (string) $this->user->id, 'subject']))->toBe([1, '', $why . PHP_EOL])
+        ->and(($this->command)(['check', $this->user->email]))->toBe([1, '', $why . PHP_EOL])
+        ->and(Ticket::query()->where('userid', $this->user->id)->count())->toBe(1)
+        ->and($this->post('/admin/ticket/' . $ticket->id, ['comment' => 'answer'])->getHeaderLine('HX-Refresh'))->toBe('true')
+        ->and(($this->command)(['reply', (string) $ticket->id])[0])->toBe(0);
+})->with(['banned_manual', 'banned_detect']);
 
 it('opens a ticket that the user sees and answers', function () {
     Config::set('ticket_limit', 1);
@@ -276,13 +425,13 @@ it('replies to a ticket from the command line', function (array $notice, string 
         ->and($errors)->toBe($hint)
         ->and([$last->commenter_type, $last->comment, $ticket->status])->toBe(['admin', TICKET_TEXT, 'open_wait_user'])
         ->and($subject)->toBe('Site-工单被回复')
-        ->and(trim($text->textContent))->toStartWith($opening)
+        ->and(trim($text->textContent))->toStartWith(str_replace('ID', (string) $ticket->id, $opening))
         ->and(str_contains($text->textContent, TICKET_TEXT))->toBe($notice === ['--notice', 'content']);
 })->with([
-    'nothing said' => [[], '你好，有人回复了工单，请你查看。', ''],
-    'link' => [['--notice', 'link'], '你好，有人回复了工单，请你查看。', ''],
-    'content' => [['--notice', 'content'], '你好，有人回复了工单，请你查看。' . TICKET_SUBJECT, ''],
-    'misspelt' => [['--notice', 'all'], '你好，有人回复了工单，请你查看。', '--notice 只认 link 和 content，这次按 link 发' . PHP_EOL],
+    'nothing said' => [[], '你好，有人回复了工单 #ID，请你查看。', ''],
+    'link' => [['--notice', 'link'], '你好，有人回复了工单 #ID，请你查看。', ''],
+    'content' => [['--notice', 'content'], '你好，有人回复了工单 #ID，请你查看。' . TICKET_SUBJECT, ''],
+    'misspelt' => [['--notice', 'all'], '你好，有人回复了工单 #ID，请你查看。', '--notice 只认 link 和 content，这次按 link 发' . PHP_EOL],
 ]);
 
 it('says why it does not reply', function (?string $id, string $text, string $why) {
@@ -383,11 +532,15 @@ it('has a form for a new ticket and a choice of notices', function (string $them
     $list = $page('/admin/ticket');
     $for = $page('/admin/ticket?user=' . rawurlencode('"><i>'));
     $edit = $page('/admin/user/' . $this->user->id . '/edit');
+    $view = $page('/admin/ticket/' . $ticket->id . '/view');
     $chosen = static fn (Dom\HTMLDocument $on, string $id): string => $on->querySelector($id . ' option[selected]')->getAttribute('value');
+    $waits = static fn (Dom\HTMLDocument $on, string $path): ?string => $on->querySelector('[hx-post="' . $path . '"]')->getAttribute('hx-disabled-elt');
 
     expect($list->querySelector('#ticket-user')->getAttribute('value'))->toBe('')
         ->and($for->querySelector('#ticket-user')->getAttribute('value'))->toBe('"><i>')
         ->and($edit->querySelector('a[href="/admin/ticket?user=' . $this->user->id . '"]'))->not->toBeNull()
         ->and([$chosen($list, '#ticket-type'), $chosen($list, '#ticket-notice')])->toBe(['other', 'link'])
-        ->and($chosen($page('/admin/ticket/' . $ticket->id . '/view'), '#reply-notice'))->toBe('link');
+        ->and($chosen($view, '#reply-notice'))->toBe('link')
+        ->and([$waits($list, '/admin/ticket/open'), $waits($view, '/admin/ticket/' . $ticket->id), $waits($view, '/admin/ticket/' . $ticket->id . '/llm_reply')])
+        ->toBe(['this', 'this', 'this']);
 })->with(['tabler', 'material']);

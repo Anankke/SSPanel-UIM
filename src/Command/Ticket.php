@@ -72,8 +72,7 @@ EOL;
 
         try {
             if ($action === 'check') {
-                TicketSupport::user($words[0]);
-                TicketSupport::assertEnabled();
+                TicketSupport::assertReadableBy(TicketSupport::user($words[0]));
 
                 return 0;
             }
@@ -90,6 +89,10 @@ EOL;
         }
 
         fwrite($stdout, $ticket->id . ' ' . $_ENV['baseUrl'] . '/admin/ticket/' . $ticket->id . '/view' . PHP_EOL);
+
+        if (! $ticket->isUserTold) {
+            fwrite($stderr, TicketSupport::UNTOLD . PHP_EOL);
+        }
 
         if (($options['--close'] ?? '') !== '') {
             try {

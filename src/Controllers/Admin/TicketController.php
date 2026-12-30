@@ -68,18 +68,18 @@ final class TicketController extends BaseController
             return ResponseHelper::error($response, $e->getMessage());
         }
 
-        return $response->withHeader('HX-Redirect', '/admin/ticket/' . $ticket->id . '/view');
+        return $response->withHeader('HX-Redirect', self::page($ticket));
     }
 
     public function reply(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         try {
-            TicketSupport::reply((int) $args['id'], self::input($request, 'comment'), self::notice($request));
+            $ticket = TicketSupport::reply((int) $args['id'], self::input($request, 'comment'), self::notice($request));
         } catch (TicketRefused $e) {
             return ResponseHelper::error($response, $e->getMessage());
         }
 
-        return $response->withHeader('HX-Refresh', 'true');
+        return self::showReply($response, $ticket);
     }
 
     public function llmReply(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -107,12 +107,12 @@ final class TicketController extends BaseController
         }
 
         try {
-            TicketSupport::replyAsAssistant($ticket->id, LLM::genTextResponseWithContext($context));
+            $ticket = TicketSupport::replyAsAssistant($ticket->id, LLM::genTextResponseWithContext($context));
         } catch (LLMFailed|TicketRefused $e) {
             return ResponseHelper::error($response, $e->getMessage());
         }
 
-        return $response->withHeader('HX-Refresh', 'true');
+        return self::showReply($response, $ticket);
     }
 
     /**
@@ -144,6 +144,7 @@ final class TicketController extends BaseController
                 ->assign('comments', $comments)
                 ->assign('ticket_user', $ticket_user)
                 ->assign('paid', sprintf('%.2F', $paid))
+                ->assign('untold', self::input($request, 'untold') === '' ? '' : TicketSupport::UNTOLD)
                 ->fetch('admin/ticket/view.tpl')
         );
     }
@@ -222,6 +223,18 @@ final class TicketController extends BaseController
             'recordsFiltered' => $tickets->total(),
             'tickets' => $tickets,
         ]);
+    }
+
+    private static function page(Ticket $ticket): string
+    {
+        return '/admin/ticket/' . $ticket->id . '/view' . ($ticket->isUserTold ? '' : '?untold=1');
+    }
+
+    private static function showReply(Response $response, Ticket $ticket): ResponseInterface
+    {
+        return $ticket->isUserTold
+            ? $response->withHeader('HX-Refresh', 'true')
+            : $response->withHeader('HX-Redirect', self::page($ticket));
     }
 
     private static function notice(ServerRequest $request): TicketNotice

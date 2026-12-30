@@ -26,11 +26,13 @@ use function array_filter;
 use function array_values;
 use function base64_decode;
 use function error_log;
+use function htmlspecialchars;
 use function mb_scrub;
 use function mb_substr;
 use function preg_match;
 use function preg_replace;
 use function preg_replace_callback;
+use function str_contains;
 use function str_replace;
 use const ARRAY_FILTER_USE_BOTH;
 
@@ -79,11 +81,22 @@ final class Mail
         $smarty->setCacheDir(BASE_PATH . '/storage/framework/smarty/cache/');
         $smarty->assign('config', ['baseUrl' => self::siteUrl()] + View::getConfig());
 
-        foreach ($ary as $key => $value) {
+        $values = (array) $ary + ['link_url' => '', 'link_label' => ''];
+
+        foreach ($values as $key => $value) {
             $smarty->assign($key, $value);
         }
 
-        return $smarty->fetch($template);
+        $html = $smarty->fetch($template);
+        $url = htmlspecialchars($values['link_url']);
+
+        if ($url !== '' && ! str_contains($html, 'href="' . $url . '"')) {
+            $link = '<a href="' . $url . '" target="_blank">' . htmlspecialchars($values['link_label']) . '</a><br>' . $url;
+            $smarty->assign('text', ($values['text'] ?? '') . '<br><br>' . $link);
+            $html = $smarty->fetch($template);
+        }
+
+        return $html;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\NoticeLink;
 use App\Services\Notification;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
@@ -59,14 +60,16 @@ final class LoginIp extends Model
             $this->type = $type;
 
             if (Config::obtain('notify_new_login') &&
+                $type === 0 &&
                 $user_id !== 0 &&
-                (new LoginIp())->where('userid', $user_id)->where('ip', $this->ip)->count() === 0
+                (new LoginIp())->where('userid', $user_id)->where('ip', $this->ip)->where('type', 0)->count() === 0
             ) {
                 try {
                     Notification::notifyUser(
                         (new User())->where('id', $user_id)->first(),
                         Config::obtain('appName') . '-新登录通知',
-                        '你的账号于 ' . date('Y-m-d H:i:s') . ' 通过 ' . $this->ip . ' 地址登录了用户面板',
+                        '你的账号于 ' . date('Y-m-d H:i:s') . ' 通过 ' . $this->ip . ' 地址登录了用户面板。如果不是你本人，请修改密码。',
+                        link: NoticeLink::to('/user/edit?tab=login_security#login_security', '修改密码')
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                     error_log($e->getMessage());

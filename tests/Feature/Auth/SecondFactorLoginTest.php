@@ -596,6 +596,12 @@ describe('passkey login', function () {
     })->with([[[]], [['webauthn_login' => '*']]]);
 });
 
+dataset('pages asked for', [
+    'nothing' => [[], '/user'],
+    'a page of the user' => [['redir' => '/user/edit'], '/user/edit'],
+    'a page of the admin' => [['redir' => '/admin/ticket/5/view'], '/admin/ticket/5/view'],
+]);
+
 describe('page opened after signing in', function () {
     it('is the user centre unless another page was asked for', function (array $jar, string $page) {
         $user = secondFactorUser();
@@ -607,23 +613,23 @@ describe('page opened after signing in', function () {
         'an order page' => [['redir' => '/user/order/create?product_id=1'], '/user/order/create?product_id=1'],
     ]);
 
-    it('is the user centre after a second factor', function () {
-        [$user, $jar] = [secondFactorUser(), []];
+    it('is the same after a second factor', function (array $jar, string $page) {
+        $user = secondFactorUser();
         $secret = secondFactorTotp($user);
         secondFactorPassword($jar, $user);
         $response = secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
 
-        expect($response['json']['redir'])->toBe('/user')
-            ->and($response['redirect'])->toBe('/user');
-    });
+        expect($response['json']['redir'])->toBe($page)
+            ->and($response['redirect'])->toBe($page);
+    })->with('pages asked for');
 
-    it('is the user centre after a passkey', function () {
-        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+    it('is the same after a passkey', function (array $jar, string $page) {
+        [$user, $key] = [secondFactorUser(), new SoftwareSecurityKey()];
         secondFactorRegisterKey($user, $key, '/user/webauthn');
         $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
 
-        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['redir'])->toBe('/user');
-    });
+        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['redir'])->toBe($page);
+    })->with('pages asked for');
 });
 
 describe('second factor page', function () {

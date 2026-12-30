@@ -10,6 +10,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function file_get_contents;
+use function htmlspecialchars;
 use function json_decode;
 use function str_replace;
 use const PHP_EOL;
@@ -46,7 +47,8 @@ final class Detect
                 try {
                     Notification::notifyAdmin(
                         Config::obtain('appName') . '-系统警告',
-                        '管理员你好，系统发现节点 ' . $node->name . ' 被墙了。'
+                        '管理员你好，系统发现节点 ' . htmlspecialchars($node->name) . ' 被墙了。',
+                        link: NoticeLink::to('/admin/node/' . $node->id . '/edit', '查看节点')
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                     echo $e->getMessage() . PHP_EOL;
@@ -79,7 +81,8 @@ final class Detect
                 try {
                     Notification::notifyAdmin(
                         Config::obtain('appName') . '-系统提示',
-                        '管理员你好，系统发现节点 ' . $node->name . ' 溜出墙了。'
+                        '管理员你好，系统发现节点 ' . htmlspecialchars($node->name) . ' 溜出墙了。',
+                        link: NoticeLink::to('/admin/node/' . $node->id . '/edit', '查看节点')
                     );
                 } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                     echo $e->getMessage() . PHP_EOL;

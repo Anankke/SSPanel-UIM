@@ -249,6 +249,8 @@ it('opens the page that was asked for before the login', function (string $path,
 })->with([
     ['/user/ticket/5/view', '/user/ticket/5/view'],
     ['/user/order/create?product_id=1', '/user/order/create?product_id=1'],
+    ['/admin/ticket/5/view', '/admin/ticket/5/view'],
+    ['//example.com/admin', null],
     ['/user/logout', null],
 ]);
 

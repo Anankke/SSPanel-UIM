@@ -7,7 +7,7 @@ namespace App\Services\Account;
 use App\Models\Config;
 use App\Models\Order;
 use App\Models\User;
-use App\Services\Mail;
+use App\Services\NoticeLink;
 use App\Services\Notification;
 use DateTimeImmutable;
 use GuzzleHttp\Exception\GuzzleException;
@@ -60,8 +60,8 @@ final class ExpiryReminder
             Notification::notifyUser(
                 $user,
                 $site . '-你的账号等级快到期了',
-                '你好，你的账号等级将在 ' . $user->class_expire . ' 到期。要继续使用，请在这之前到<a href="'
-                    . Mail::siteUrl() . '/user/product">商店</a>续费。'
+                '你好，你的账号等级将在 ' . $user->class_expire . ' 到期。要继续使用，请在这之前到商店续费。',
+                link: NoticeLink::to('/user/product', '去商店续费')
             );
         } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
             echo $e->getMessage() . PHP_EOL;

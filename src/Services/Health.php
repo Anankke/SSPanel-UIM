@@ -353,13 +353,15 @@ final class Health
             self::alert(
                 'last_cron_alert_time',
                 $last,
-                '定时任务停过，上次运行于 ' . Tools::toDateTime($last) . '，刚刚恢复。'
+                '定时任务停过，上次运行于 ' . Tools::toDateTime($last) . '，刚刚恢复。',
+                NoticeLink::to('/admin/system', '查看系统状态')
             );
         } elseif ($broken !== []) {
             self::alert(
                 'last_cron_alert_time',
                 max(array_map(static fn (ScheduledJob $job): int => $job->succeeded_at_s, $broken)),
-                implode('；', array_map(self::jobFailure(...), $broken)) . '，原因见后台的系统状态。'
+                implode('；', array_map(self::jobFailure(...), $broken)) . '，原因见后台的系统状态。',
+                NoticeLink::to('/admin/system', '查看系统状态')
             );
         }
     }
@@ -372,7 +374,8 @@ final class Health
             self::alert(
                 'last_mail_alert_time',
                 (int) Config::obtain('mail_failing_since'),
-                self::mailFailures() . '，原因见后台的系统日志。'
+                self::mailFailures() . '，原因见后台的系统日志。',
+                NoticeLink::to('/admin/syslog', '查看系统日志')
             );
         }
     }
@@ -452,9 +455,9 @@ final class Health
             . (int) Config::obtain('mail_failures') . ' 次发信失败';
     }
 
-    private static function alert(string $sent_at, int $since, string $text): void
+    private static function alert(string $sent_at, int $since, string $text, NoticeLink $link): void
     {
-        if ((int) Config::obtain($sent_at) < $since && Notification::notifyAdminIm($text)) {
+        if ((int) Config::obtain($sent_at) < $since && Notification::notifyAdminIm($text, $link)) {
             Config::set($sent_at, time());
         }
     }

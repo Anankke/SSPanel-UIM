@@ -85,7 +85,7 @@
                 <div class="modal-footer">
                     <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
                     <button class="btn btn-primary" data-bs-dismiss="modal"
-                            hx-post="/admin/ticket/open" hx-swap="none"
+                            hx-post="/admin/ticket/open" hx-swap="none" hx-disabled-elt="this"
                             hx-vals='js:{
                                 user: document.getElementById("ticket-user").value,
                                 type: document.getElementById("ticket-type").value,
