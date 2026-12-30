@@ -9,6 +9,7 @@ use App\Models\Link;
 use App\Models\Node;
 use App\Models\User as ModelsUser;
 use App\Services\AppProfile;
+use App\Services\DB;
 use App\Services\Entitlement;
 use App\Services\GeoIP2;
 use App\Services\Health;
@@ -16,10 +17,12 @@ use App\Services\ImageUpgrade;
 use App\Services\LegacyConfigFile;
 use App\Services\LegacyUpgrade;
 use App\Services\Node\PushNotice;
+use App\Services\TableLocks;
 use App\Services\ThemedSmarty;
 use App\Utils\Hash;
 use App\Utils\Tools;
 use Exception;
+use PDOException;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
 use function array_pop;
@@ -274,7 +277,13 @@ EOL;
      */
     public function clearSubToken(): void
     {
-        Link::query()->truncate();
+        try {
+            TableLocks::limit(DB::connection());
+            Link::query()->truncate();
+        } catch (PDOException $e) {
+            echo (TableLocks::explain($e) ?? throw $e) . '数据库没有改动。' . PHP_EOL;
+            exit(1);
+        }
 
         echo '已清除所有用户 Sub Token' . PHP_EOL;
     }

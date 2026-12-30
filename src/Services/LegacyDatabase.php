@@ -47,6 +47,7 @@ final class LegacyDatabase
         $manager = new DB();
         $manager->addConnection(['modes' => ['STRICT_TRANS_TABLES', 'NO_ENGINE_SUBSTITUTION']] + DB::getConfig());
         $this->connection = $manager->getConnection();
+        TableLocks::limit($this->connection);
         $this->schema = $this->connection->getSchemaBuilder();
     }
 

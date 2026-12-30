@@ -8,6 +8,7 @@ use App\Services\Backup;
 use App\Services\DB;
 use App\Services\Maintenance;
 use App\Services\ProcessLock;
+use App\Services\TableLocks;
 use RuntimeException;
 use function array_any;
 use function array_diff;
@@ -62,8 +63,9 @@ final class ClosedSite
     private const TITLE = 'V2board import ';
     // What a migration puts in by itself.
     private const TABLES_OF_MIGRATIONS = ['migrations', 'migration_locks', 'scheduled_job'];
-    private const REQUESTS_TAKE = 5;
     private const CRON_TAKES = 900;
+
+    private static int $requests_take = 5;
 
     private readonly string $key;
     private string $backup = '';
@@ -134,7 +136,7 @@ final class ClosedSite
     {
         $site = new self(self::lock());
         echo '网站先关上，等正在处理的请求和定时任务结束' . PHP_EOL;
-        sleep(self::REQUESTS_TAKE);
+        sleep(self::$requests_take);
 
         if (! ProcessLock::take(ProcessLock::CRON, self::CRON_TAKES)) {
             throw new ImportRefused('这一轮定时任务一直没有结束，没有动新站的库。请看看它卡在哪里，再重新跑');
@@ -200,9 +202,10 @@ final class ClosedSite
                 DB::connection()->rollBack(0);
                 $this->backup === '' ? self::dropHalfMadeTables() : (new Backup())->restore($this->backup);
             } catch (RuntimeException $e) {
+                $reason = TableLocks::explain($e) ?? $e->getMessage();
                 echo $this->backup === ''
-                    ? '建了一半的表没有清掉：' . $e->getMessage() . PHP_EOL . '重新跑一次 import 就行' . PHP_EOL
-                    : '新站的库已经清空，还原又没有做成：' . $e->getMessage() . PHP_EOL . self::howToRestore($this->backup) . PHP_EOL;
+                    ? '建了一半的表没有清掉：' . $reason . PHP_EOL . '重新跑一次 import 就行' . PHP_EOL
+                    : '新站的库已经清空，还原又没有做成：' . $reason . PHP_EOL . self::howToRestore($this->backup) . PHP_EOL;
 
                 return;
             }

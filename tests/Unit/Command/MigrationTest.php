@@ -294,13 +294,16 @@ it('waits for no other migration for long, and goes on right after one that was 
         clearstatcache();
     }
 
+    putenv('LOCK_WAIT_SECONDS=1');
     [$code, $message] = migrate('', 'latest');
+    putenv('LOCK_WAIT_SECONDS');
     proc_terminate($first, 9);
     proc_close($first);
     unlink($this->root . '/wait');
 
     expect($message)->toContain('Another migration is running')
         ->and($code)->toBe(Migration::EXIT_LOCKED)
+        ->and((new ReflectionProperty(Migration::class, 'lock_wait_seconds'))->getValue())->toBe(10)
         ->and(migrate('', 'latest')[0])->toBe(Migration::EXIT_OK);
 });
 

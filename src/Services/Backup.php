@@ -158,6 +158,7 @@ final class Backup
     public function clear(): void
     {
         if ($this->database() !== 'database.sqlite') {
+            TableLocks::limit(DB::connection());
             DB::schema()->dropAllViews();
             DB::schema()->dropAllTables();
 
@@ -219,8 +220,10 @@ final class Backup
         $client = $this->tool(...self::ofServer('mariadb', 'mysql'));
 
         return function (string $dump) use ($client, $database): void {
-            DB::schema()->dropAllViews();
+            TableLocks::limit(DB::connection());
+            // Tables first: if another connection has one, none is dropped.
             DB::schema()->dropAllTables();
+            DB::schema()->dropAllViews();
             $this->runClient($client, [$database], $dump, '/dev/null');
         };
     }
@@ -246,7 +249,7 @@ final class Backup
     private function loadPostgres(string $client, string $database, string $dump): void
     {
         $schema = DB::schema();
-        $drop = '';
+        $drop = 'SET lock_timeout = ' . TableLocks::$seconds * 1000 . ';';
 
         foreach (['VIEW' => $schema->getViews('public'), 'TABLE' => $schema->getTables('public')] as $kind => $items) {
             foreach ($items as $item) {

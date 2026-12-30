@@ -7,12 +7,14 @@ declare(strict_types=1);
 // VERSION_FILE holds the version that last did so; another image backs up the site first, once until it has done so.
 // Images before 26.4 leave the file as it is, so it does not tell that the site went back to one by hand.
 
+use App\Command\Migration;
 use App\Services\Backup;
 use App\Services\Boot;
 use App\Services\DB;
 use App\Services\ImageUpgrade;
 use App\Services\Maintenance;
 use App\Services\Migrations;
+use App\Services\TableLocks;
 use App\Services\UpgradeBackups;
 
 require '/app/app/predefine.php';
@@ -66,14 +68,30 @@ $migrations = new Migrations();
 // `Migration new` only accepts a database without tables, `Migration latest` only one with them.
 $commands = ['Migration latest', 'Tool importSetting'];
 
-if (DB::schema()->getTables(DB::schema()->getCurrentSchemaListing()) === []) {
-    array_unshift($commands, 'Migration new');
-} elseif ($last !== NO_BACKUP && ($last !== VERSION || $migrations->pending($migrations->files()) !== [])) {
-    $backup = ImageUpgrade::backup();
+try {
+    TableLocks::limit(DB::connection());
+    $is_empty = TableLocks::tables(DB::connection()) === [];
+    $needs_backup = ! $is_empty && $last !== NO_BACKUP && ($last !== VERSION || $migrations->pending($migrations->files()) !== []);
+    $backup = $needs_backup ? ImageUpgrade::backup() : null;
+} catch (PDOException $e) {
+    fwrite(STDERR, (TableLocks::explain($e) ?? throw $e) . PHP_EOL . '[sspanel] nothing has been changed' . PHP_EOL);
+    exit(Migration::EXIT_LOCKED);
+}
 
+if ($is_empty) {
+    array_unshift($commands, 'Migration new');
+} elseif ($needs_backup) {
     if ($backup !== null) {
         echo "[sspanel] going on with an upgrade, {$backup} is from before it" . PHP_EOL;
     } else {
+        // Otherwise the backup waits for ever for a table that another connection has.
+        passthru('php /app/xcat Migration wait', $code);
+
+        if ($code !== 0) {
+            fwrite(STDERR, '[sspanel] nothing has been changed' . PHP_EOL);
+            exit($code);
+        }
+
         echo '[sspanel] backing up' . PHP_EOL;
 
         try {

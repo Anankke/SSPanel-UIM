@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Services\Backup as BackupService;
+use App\Services\DB;
 use App\Services\Import\ClosedSite;
 use App\Services\LegacyDatabase;
 use App\Services\Maintenance;
 use App\Services\Migrations;
 use App\Services\ProcessLock;
+use App\Services\TableLocks;
 use App\Services\UpgradeBackups;
+use PDOException;
 use RuntimeException;
 use function array_key_last;
 use function escapeshellarg;
@@ -46,7 +49,7 @@ final class Restore extends Command
         try {
             $this->restore($backup, $path);
         } catch (RuntimeException $e) {
-            echo '恢复失败：' . str_replace(BASE_PATH . '/', '', $e->getMessage()) . PHP_EOL
+            echo '恢复失败：' . str_replace(BASE_PATH . '/', '', TableLocks::explain($e) ?? $e->getMessage()) . PHP_EOL
                 . (! $by_caller && Maintenance::state() === Maintenance::RESTORING ? '网站还关着。解决上面的问题后再运行一次：' . $this->command($path) . PHP_EOL : '');
             exit(1);
         }
@@ -129,6 +132,12 @@ final class Restore extends Command
 
         if (! ProcessLock::take(ProcessLock::MIGRATION, self::WAIT_SECONDS)) {
             throw new RuntimeException('数据库迁移正在运行，什么都没有改。请等它结束再运行一次');
+        }
+
+        try {
+            TableLocks::waitForAll(DB::connection());
+        } catch (PDOException $e) {
+            throw new RuntimeException((TableLocks::explain($e) ?? $e->getMessage()) . '什么都没有改。', 0, $e);
         }
     }
 

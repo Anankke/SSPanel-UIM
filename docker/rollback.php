@@ -10,6 +10,8 @@ use App\Services\Boot;
 use App\Services\DB;
 use App\Services\ImageUpgrade;
 use App\Services\Maintenance;
+use App\Services\ProcessLock;
+use App\Services\TableLocks;
 use App\Services\UpgradeBackups;
 
 require '/app/app/predefine.php';
@@ -19,6 +21,7 @@ require '/app/config/.config.php';
 const COMMAND = 'docker compose run --rm -u root -v "$PWD/.env:/.env" init php docker/rollback.php && docker compose up -d';
 const DATA = '/data/sspanel';
 const VERSION_FILE = DATA . '/.version';
+const MIGRATION_TAKES = 600;
 
 $stop = static function (string $message): never {
     fwrite(STDERR, $message . PHP_EOL);
@@ -42,8 +45,31 @@ try {
     $stop('连不上数据库，什么都没有改：' . $e->getMessage());
 }
 
-$way = ImageUpgrade::wayBack(is_file(VERSION_FILE) ? (string) file_get_contents(VERSION_FILE) : '')
-    ?? $stop('没有可以退回的升级，什么都没有改。');
+$find_way = static function () use ($stop): ?array {
+    if (! ProcessLock::take(ProcessLock::MIGRATION)) {
+        echo '等正在跑的数据库迁移结束……' . PHP_EOL;
+    }
+
+    if (! ProcessLock::take(ProcessLock::MIGRATION, MIGRATION_TAKES)) {
+        $stop('等了十分钟，数据库迁移还没跑完，什么都没有改。请等它结束再运行一次：' . PHP_EOL . COMMAND);
+    }
+
+    try {
+        TableLocks::limit(DB::connection());
+
+        return ImageUpgrade::wayBack(is_file(VERSION_FILE) ? (string) file_get_contents(VERSION_FILE) : '');
+    } catch (PDOException $e) {
+        $stop((TableLocks::explain($e) ?? throw $e) . '什么都没有改。');
+    }
+};
+$way = $find_way();
+
+ProcessLock::releaseAll();
+
+if ($way === null) {
+    $stop('没有可以退回的升级，什么都没有改。');
+}
+
 ['version' => $version, 'backup' => $backup] = $way;
 
 echo "退回 {$version}。" . ($version === '26.3.1' ? '升级前是 26.3.1 或 26.3.0，两版的数据库一样，这里用 26.3.1。' : '') . PHP_EOL
@@ -58,7 +84,24 @@ if (trim((string) fgets(STDIN)) !== 'y') {
     $stop('已取消');
 }
 
+clearstatcache();
+
+if ($find_way() !== $way) {
+    $stop('等回答的时候情况变了，别处升级或者退回过。什么都没有改，请再运行一次：' . PHP_EOL . COMMAND);
+}
+
 if ($backup !== null) {
+    // xcat Restore takes the same lock.
+    ProcessLock::releaseAll();
+
+    if (Maintenance::state() !== Maintenance::RESTORING) {
+        passthru('php /app/xcat Migration wait', $code);
+
+        if ($code !== 0) {
+            $stop('还没有退回，什么都没有改，网站也没有关。解决上面的问题后再运行一次：' . PHP_EOL . COMMAND);
+        }
+    }
+
     Maintenance::close(Maintenance::RESTORING, $backup, '退回中途断了，请再运行一次：' . COMMAND);
     passthru('echo y | php /app/xcat Restore ' . escapeshellarg($backup), $code);
 

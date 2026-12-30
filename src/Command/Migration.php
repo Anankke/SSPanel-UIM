@@ -7,9 +7,12 @@ namespace App\Command;
 use App\Services\DB;
 use App\Services\LegacyDatabase;
 use App\Services\LegacyUpgrade;
+use App\Services\Maintenance;
 use App\Services\Migrations;
 use App\Services\ProcessLock;
+use App\Services\TableLocks;
 use Illuminate\Database\QueryException;
+use PDOException;
 use Throwable;
 use function array_diff;
 use function array_filter;
@@ -44,22 +47,44 @@ final class Migration extends Command
 
     // Of 26.4.0 and 26.4.1, nothing uses it any more.
     private const OLD_LOCK_TABLE = 'migration_locks';
-    private const LOCK_WAIT_SECONDS = 10;
 
     public string $description = <<< END
 ├─=: php xcat Migration [版本]
 │ ├─ <version> - 迁移至指定版本（只能前进），版本是 db/migrations 里文件名开头的数字
 │ ├─ latest    - 迁移至最新版本，再运行 local/migrations 里站点自己的迁移；26.2 起的旧数据库会先接入
 │ ├─ new       - 导入全新数据库（仅限空库，库非空时退出码 2），.config.php 里还是 ChangeMe 的 key、muKey 先换成随机值
-│ ├─ 退出码：0 完成；1 某个迁移失败，之前的都已完成；2 参数、库状态或 .config.php 不对，库未改动；3 另一个迁移进程正在运行，库未改动
+│ ├─ wait      - 不迁移，只看有没有别的连接占着表，update.sh 在改动之前用
+│ ├─ 退出码：0 完成；1 某个迁移失败，之前的都已完成；2 参数、库状态或 .config.php 不对，库未改动；3 另一个迁移进程正在运行，或者等不到别的连接占着的表，库未改动
 END;
 
+    private static int $lock_wait_seconds = 10;
     private Migrations $migrations;
 
     public function boot(): void
     {
         $this->migrations = new Migrations();
-        $target = $this->parseTarget();
+
+        try {
+            $target = $this->prepare($this->parseTarget());
+        } catch (PDOException $e) {
+            $held = TableLocks::explain($e) ?? throw $e;
+            $this->stop($held . (Maintenance::isUpgrading() ? '' : '数据库没有改动。'), self::EXIT_LOCKED);
+        }
+
+        if ($target !== 'wait') {
+            $this->run($target);
+        }
+    }
+
+    private function prepare(int|string $target): int|string
+    {
+        TableLocks::limit(DB::connection());
+
+        if ($target === 'wait') {
+            TableLocks::waitForAll(DB::connection());
+
+            return $target;
+        }
 
         if (is_int($target) && LegacyDatabase::version() !== null) {
             // People type the number of the release they come from.
@@ -78,6 +103,15 @@ END;
         // Again, for what another migration did in between.
         $this->check($target);
 
+        if (LegacyDatabase::version() !== null || $this->files($target) !== []) {
+            TableLocks::waitForAll(DB::connection());
+        }
+
+        return $target;
+    }
+
+    private function run(int|string $target): void
+    {
         if (LegacyDatabase::version() !== null) {
             $this->adopt();
         }
@@ -113,9 +147,6 @@ END;
         exit($code);
     }
 
-    /**
-     * @return int|string a version, "latest" or "new"
-     */
     private function parseTarget(): int|string
     {
         $target = $this->argv[2] ?? null;
@@ -124,7 +155,7 @@ END;
             $this->stop(trim($this->description), self::EXIT_USAGE);
         }
 
-        if ($target === 'latest' || $target === 'new') {
+        if (in_array($target, ['latest', 'new', 'wait'], true)) {
             return $target;
         }
 
@@ -226,7 +257,7 @@ END;
 
     private function lock(): void
     {
-        if (ProcessLock::take(ProcessLock::MIGRATION, self::LOCK_WAIT_SECONDS)) {
+        if (ProcessLock::take(ProcessLock::MIGRATION, self::$lock_wait_seconds)) {
             return;
         }
 
@@ -289,6 +320,12 @@ END;
 
         if ($e instanceof QueryException) {
             $message .= '  SQL: ' . $e->getSql() . PHP_EOL;
+        }
+
+        $held = TableLocks::explain($e);
+
+        if ($held !== null) {
+            $message .= $held . PHP_EOL;
         }
 
         $this->stop($message . $advice, self::EXIT_FAILED);

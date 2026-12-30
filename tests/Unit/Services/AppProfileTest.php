@@ -195,3 +195,121 @@ it('does not touch a file it cannot judge', function (string $source, bool $hist
     ],
     'already only changes' => ["<?php\nrequire __DIR__ . '/appprofile.example.php';\n", true],
 ]);
+
+it('keeps every statement of a site, whatever it ends with', function (string $statement, bool $history) {
+    if ($history) {
+        exec('rm -rf ' . escapeshellarg($this->root . '/.git'));
+        mkdir($this->root . '/config/appprofile.history');
+        file_put_contents($this->root . '/config/appprofile.history/1.php', appProfile('1.11', 'MATCH,A'));
+    }
+
+    $build = "<?php\nrequire __DIR__ . '/appprofile.example.php';\n\n\$_ENV['Clash_Config'] = ['port' => 7890];\n";
+    $copy = appProfile('1.11', 'MATCH,A');
+
+    foreach ([$build . $statement, str_replace("\n\$_ENV['Clash_Config']", "\n{$statement}\n\$_ENV['Clash_Config']", $build), $copy . $statement] as $source) {
+        ($this->own)($source);
+        $shrunk = (new AppProfile($this->root))->shrink();
+        exec('php -r ' . escapeshellarg('$_ENV["dns_select"] = "google"; require $argv[1]; echo json_encode($_ENV["mine"]);') . ' -- '
+            . escapeshellarg($this->root . '/config/appprofile.php') . ' 2>&1', $output);
+
+        expect($shrunk['followed'] ?? null)->toContain('Clash')
+            ->and(($this->own)())->toContain(...explode("\n\$_ENV['Clash_Config'] = ['port' => 7890]; ", $statement))->not->toContain("['port' => 7890]")
+            ->and(array_pop($output))->toBe('"kept"')
+            ->and((new AppProfile($this->root))->shrink())->toBeNull();
+    }
+})->with([
+    'foreach' => 'foreach ([1] as $i) { $_ENV["mine"] = "kept"; }',
+    'if and else' => 'if (PHP_SAPI === "none") { $_ENV["mine"] = 1; } // not here' . "\nelse {\n    \$_ENV['mine'] = 'kept';\n}",
+    'if without braces' => 'if (PHP_SAPI !== "none") $_ENV["mine"] = "kept"; else $_ENV["mine"] = 1;',
+    'function' => 'function mine(): string { return "kept"; } $_ENV["mine"] = mine();',
+    'class' => '#[Attribute] final class Mine { public const X = "kept"; public function a(): void {} } $_ENV["mine"] = Mine::X;',
+    'closure' => '$mine = static function (): string { return "kept"; }; $_ENV["mine"] = $mine();',
+    'match' => '$_ENV["mine"] = match (true) { default => (static fn (): string => ["{" => "kept"]["{"])() };',
+    'try' => 'try { throw new Exception("}"); } catch (Exception) { $_ENV["mine"] = "kept"; } finally { $mine = 1; }',
+    'do' => 'do { $_ENV["mine"] = "kept"; } while (false);',
+    'brackets in strings' => '$mine = "a"; $_ENV["mine"] = "$mine(" . "{$mine}[;" === "a(a[;" ? "kept" : "}"; /* { */ // ( [ {',
+    'statements on the line of another' => '$mine = 1; // mine' . "\n\$_ENV['Clash_Config'] = ['port' => 7890]; \$_ENV['mine'] = 'kept';",
+    'text' => "\$mine = <<<TEXT\n  { ( ;\n  TEXT;\n\$_ENV['mine'] = 'kept';",
+])->with(['git' => false, 'history' => true]);
+
+it('keeps a part that is another one for each request', function (string $own, string $part) {
+    $defaults = "<?php\nrequire __DIR__ . '/appprofile.example.php';\n";
+    $copy = appProfile('1.11', 'MATCH,A');
+    $sources = str_contains($own, '$isSfaVisitor =')
+        ? [str_replace("\$isSfaVisitor = str_contains(\$_SERVER['HTTP_USER_AGENT'] ?? '', 'SFA');", $own, $copy)]
+        : [$defaults . "\$_ENV['V2RayJson_Config'] = ['log' => 'none; really'];\n" . $own, $copy . $own];
+
+    foreach ($sources as $source) {
+        ($this->own)($source);
+        $shrunk = (new AppProfile($this->root))->shrink();
+
+        expect($shrunk['kept'])->toContain($part)->and($shrunk['followed'])->toContain('V2RayJson')->not->toContain($part)
+            ->and(($this->own)())->toContain($own);
+
+        $_SERVER['HTTP_USER_AGENT'] = 'SFI mihomo';
+
+        try {
+            $templates = ($this->templates)();
+        } finally {
+            unset($_SERVER['HTTP_USER_AGENT']);
+        }
+
+        expect($part === 'Clash' ? $templates['Clash_Config']['port'] : $templates['SingBox_Config']['vpn'])->toBe($part === 'Clash' ? 7899 : true);
+    }
+})->with([
+    'a condition' => ['$_ENV["Clash_Config"] = str_contains($_SERVER["HTTP_USER_AGENT"] ?? "", "mihomo") ? ["port" => 7899] + $_ENV["Clash_Config"] : $_ENV["Clash_Config"];', 'Clash'],
+    'a function' => ["// a = b\n\$_ENV['Clash_Config'] = ['port' => (static fn (): int => isset(\$_SERVER['HTTP_USER_AGENT']) ? 7899 : 7890)()];", 'Clash'],
+    'a constant' => ["\$_ENV['Clash_Config'] = ['port' => defined('X') || isset(\$_SERVER['HTTP_USER_AGENT']) ? 7899 : 7890];", 'Clash'],
+    'a variable of the defaults' => ['$isSfaVisitor = preg_match("/SF[AIM]/", $_SERVER["HTTP_USER_AGENT"] ?? "") === 1;', 'sing-box'],
+]);
+
+it('keeps a part that comes from another file', function () {
+    file_put_contents($this->root . '/config/mine.php', "<?php\n\$_ENV['mine'] = 1;\nreturn ['port' => 7890];\n");
+    $source = "<?php\nrequire __DIR__ . '/appprofile.example.php';\n\$_ENV['Clash_Config'] = require __DIR__ . '/mine.php';\n";
+    ($this->own)($source);
+
+    expect((new AppProfile($this->root))->shrink())->toBeNull()->and(($this->own)())->toBe($source);
+});
+
+it('keeps a part that reads a setting the site changes in the file', function () {
+    ($this->own)(str_replace('$_ENV[\'SingBox_Config\']', '$_ENV["dns_select"] = isset($_SERVER["HTTP_USER_AGENT"]) ? "mine" : "google";' . "\n\$_ENV['SingBox_Config']", appProfile('1.11', 'MATCH,A')));
+
+    expect((new AppProfile($this->root))->shrink()['kept'])->toBe(['sing-box']);
+});
+
+it('lets the parts follow whose variables the site only reads', function () {
+    ($this->own)(appProfile('1.11', 'MATCH,A') . "\$_ENV['Clash_Group_Config']['rules'][] = 'DOMAIN,' . \$_ENV['dns_select'] . ',Proxy';\n"
+        . "function mine(): array { return []; }\n\$mine = static function (): int { if (true) { return 1; } return 2; };\n");
+
+    expect((new AppProfile($this->root))->shrink()['kept'])->toBe([]);
+});
+
+it('keeps what comes before a closing tag', function () {
+    ($this->own)("<?php\nrequire __DIR__ . '/appprofile.example.php';\n\$_ENV['Clash_Config'] = ['port' => 7890];\n\$_ENV['mine'] = ['kept'] ?>\n");
+
+    expect((new AppProfile($this->root))->shrink()['followed'])->toBe(['Clash'])
+        ->and(($this->templates)())->toMatchArray(['mine' => ['kept'], 'Clash_Config' => ['port' => 7890]]);
+});
+
+it('keeps the file where it cannot tell that the site stays the same', function (string $source) {
+    ($this->own)("<?php\n" . $source);
+
+    expect(fn () => (new AppProfile($this->root))->shrink())->toThrow(RuntimeException::class)
+        ->and(($this->own)())->toBe("<?php\n" . $source)
+        ->and(is_file($this->root . '/config/appprofile.php.bak'))->toBeFalse();
+})->with(function () {
+    $defaults = "require __DIR__ . '/appprofile.example.php';\n";
+    $block = "\$_ENV['Clash_Config'] = ['port' => 7890];\n";
+
+    return [
+        'a change that the block undoes' => [$defaults . "\$_ENV['Clash_Config']['mode'] = 'Rule';\n" . $block],
+        'another syntax for blocks' => [$defaults . $block . 'if (true): $_ENV["mine"] = 1; endif;'],
+        'a page' => [$defaults . $block . "?>\n<p>\n"],
+        'an end that only some requests get to' => [$defaults . $block . 'if (isset($_SERVER["HTTP_USER_AGENT"])) { return; }'],
+        'a value of its own at the end' => [$defaults . "\$_ENV['Clash_Config'] = ['port' => 7899]; return [];"],
+        'an end before the end' => [$defaults . $block . 'if (true) { return; }'],
+        'an exit' => [$defaults . $block . 'exit;'],
+        'another value each time' => [$defaults . $block . '$_ENV["mine"] = bin2hex(random_bytes(8));'],
+        'the name of the defaults in a comment' => ["// see appprofile.example.php\n" . '$_ENV["Clash_Config"]["mode"] = "Rule";' . "\n" . "\$_ENV['Clash_Group_Indexes'] = [0];\n"],
+    ];
+});
