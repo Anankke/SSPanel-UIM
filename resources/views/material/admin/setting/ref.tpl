@@ -5,6 +5,7 @@
 
 <div class="tab-pane fade active in" id="invite">
     {include file='admin/setting/input.tpl' id='invite_min_class' label='邀请人至少几级（不够级的邀请不生效）'}
+    {include file='admin/setting/input.tpl' id='invite_code_limit' label='每人最多建几条邀请链接' guide='只管新建，已经有的都照样有效；最少 1 条'}
     {include file='admin/setting/input.tpl' id='invite_reg_money_reward' label='被邀请者初始账户余额（元）'}
     {include file='admin/setting/input.tpl' id='invite_reg_traffic_reward' label='被邀请者注册时，邀请者流量奖励（GB）'}
     {include file='admin/setting/input.tpl' id='invite_pay_traffic_reward' label='被邀请者首次付款时，邀请者流量奖励（GB）'}

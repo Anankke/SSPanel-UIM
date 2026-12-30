@@ -52,13 +52,13 @@ it('counts every inviter unless the site asks for a class', function () {
         ->and(($this->page)('material'))->toContain($this->code);
 });
 
-it('takes any code of a user who has several, and shows one', function () {
+it('takes any code of a user who has several, and shows them all', function () {
     InviteCode::query()->insert(['code' => 'another1', 'user_id' => $this->inviter->id]);
     $shown = $this->code;
     $this->code = 'another1';
 
     expect(($this->register)()[1])->toBe($this->inviter->id)
-        ->and(($this->page)('tabler'))->toContain($shown)->not->toContain('another1');
+        ->and(($this->page)('tabler'))->toContain($shown)->toContain('another1');
 });
 
 it('says so when the code in a link is gone, and lets people sign up without', function (string $mode, bool $is_open) {
@@ -94,6 +94,6 @@ it('tells users why they cannot invite', function (string $theme) {
     $html = ($this->page)($theme);
 
     expect($html)->toContain('等级达到 2 级才能邀请，你现在是 0 级')->not->toContain($this->code)
-        ->and(json_decode((string) $this->post('/user/invite/reset')->getBody(), true)['ret'])->toBe(0)
-        ->and(InviteCode::where('user_id', $this->inviter->id)->value('code'))->toBe($this->code);
+        ->and(json_decode((string) $this->post('/user/invite/code')->getBody(), true))->toBe(['ret' => 0, 'msg' => '等级达到 2 级才能邀请，你现在是 0 级'])
+        ->and(InviteCode::where('user_id', $this->inviter->id)->pluck('code')->all())->toBe([$this->code]);
 })->with(['tabler', 'material']);

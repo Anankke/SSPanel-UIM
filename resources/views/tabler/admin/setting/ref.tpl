@@ -51,6 +51,14 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">每人最多建几条邀请链接（只管新建，已经有的都照样有效；最少 1 条）</label>
+                                            <div class="col">
+                                                <input id="invite_code_limit" type="text"
+                                                       class="form-control"
+                                                       value="{$settings['invite_code_limit']}">
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">被邀请者初始账户余额（元）</label>
                                             <div class="col">
                                                 <input id="invite_reg_money_reward" type="text"

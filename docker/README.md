@@ -65,14 +65,18 @@ Every `SSPANEL_*` variable can instead be given as `<NAME>_FILE` pointing at a f
 
 Everything else is set in the admin area and kept in the database.
 
-少数设置（密钥、时区、Redis 细节等）和订阅模板在数据卷里：首次启动生成 `/data/sspanel/.config.php` 与 `/data/sspanel/appprofile.php`，之后不再覆盖。没有在这两个文件里改写的，用当前镜像的默认值，随镜像升级更新。在 `appprofile.php` 里放了默认模板的拷贝的，换了版本后第一次启动时，`init` 去掉其中从没改过的块，改过的原样保留，原文件存为 `appprofile.php.bak`。要改 Surge、Surfboard 的模板，把 `/app/resources/subscribe/` 里的 `surge.conf`、`surfboard.conf` 复制到 `/data/sspanel/` 再改。修改方式：
+少数设置（密钥、时区、邀请链接、Redis 细节等）和订阅模板在数据卷里：首次启动生成 `/data/sspanel/.config.php` 与 `/data/sspanel/appprofile.php`，之后不再覆盖。没有在这两个文件里改写的，用当前镜像的默认值，随镜像升级更新。在 `appprofile.php` 里放了默认模板的拷贝的，换了版本后第一次启动时，`init` 去掉其中从没改过的块，改过的原样保留，原文件存为 `appprofile.php.bak`。要改 Surge、Surfboard 的模板，把 `/app/resources/subscribe/` 里的 `surge.conf`、`surfboard.conf` 复制到 `/data/sspanel/` 再改。修改方式：
 
-A few settings (keys, time zone, Redis details) and the subscription templates live in the data volume: the first start creates `/data/sspanel/.config.php` and `/data/sspanel/appprofile.php` and never overwrites them. What is not reassigned there takes the defaults of the running image and follows its upgrades. Where `appprofile.php` holds a copy of the default templates, `init` takes out the blocks that were never changed on the first start of another version, keeps the others as they are and leaves the old file as `appprofile.php.bak`. To change the Surge or Surfboard template, copy `surge.conf` or `surfboard.conf` from `/app/resources/subscribe/` to `/data/sspanel/` and edit it there. To edit:
+A few settings (keys, time zone, invite links, Redis details) and the subscription templates live in the data volume: the first start creates `/data/sspanel/.config.php` and `/data/sspanel/appprofile.php` and never overwrites them. What is not reassigned there takes the defaults of the running image and follows its upgrades. Where `appprofile.php` holds a copy of the default templates, `init` takes out the blocks that were never changed on the first start of another version, keeps the others as they are and leaves the old file as `appprofile.php.bak`. To change the Surge or Surfboard template, copy `surge.conf` or `surfboard.conf` from `/app/resources/subscribe/` to `/data/sspanel/` and edit it there. To edit:
 
 ```bash
 docker compose exec web vi /data/sspanel/.config.php   # 例如 $_ENV['timeZone'] = 'Asia/Shanghai';
 docker compose restart web cron
 ```
+
+要让邀请链接用别的域名，在 `.config.php` 里加一行 `$_ENV['inviteUrl'] = 'https://go.example.com/invite/';`，邀请码直接接在后面，自己在那个域名上转到站点的 `/auth/register?code=<邀请码>`。
+
+To give invite links a domain of their own, add `$_ENV['inviteUrl'] = 'https://go.example.com/invite/';` to `.config.php`. The code goes right behind it; redirect that domain to `/auth/register?code=<code>` of the site yourself.
 
 `push` 自己发现 `.config.php` 改了并重启，不用管。
 
@@ -183,9 +187,9 @@ List the proxy's addresses in `trusted_proxies`: the Docker bridge range for an 
 
 ## 升级 | Upgrade
 
-在放 `compose.yaml` 的目录里运行，`<新版本号>` 换成要升到的版本，例如 `26.5.0`：
+在放 `compose.yaml` 的目录里运行，`<新版本号>` 换成要升到的版本，例如 `26.6.0`：
 
-In the directory of `compose.yaml`, with the version to upgrade to, such as `26.5.0`, in place of `<新版本号>`:
+In the directory of `compose.yaml`, with the version to upgrade to, such as `26.6.0`, in place of `<新版本号>`:
 
 ```bash
 sed -i '/^[^#]*SSPANEL_VERSION *=[^#a-z]*[0-9<]/s/=.*/=<新版本号>/' .env && docker compose pull && docker compose up -d

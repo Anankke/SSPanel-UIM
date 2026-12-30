@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Presses a button of the bot: argv is the chat ID, the callback data, the Telegram ID of the bound user and settings as JSON.
+// Presses a button of the bot: argv is the chat ID, the callback data, the Telegram ID of the bound user, settings and changes to $_ENV as JSON.
 // Prints the user before and after and what the bot sent.
 
 use App\Models\Config;
@@ -22,6 +22,7 @@ use Telegram\Bot\Objects\CallbackQuery;
 
 require_once __DIR__ . '/../bootstrap.php';
 
+$_ENV = [...$_ENV, ...json_decode($argv[5] ?? '{}', true)];
 App\Services\DB::init();
 App\Services\DB::connection()->beginTransaction();
 importTestSettings();

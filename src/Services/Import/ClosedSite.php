@@ -62,7 +62,6 @@ final class ClosedSite
     private const TITLE = 'V2board import ';
     // What a migration puts in by itself.
     private const TABLES_OF_MIGRATIONS = ['migrations', 'migration_locks', 'scheduled_job'];
-    // For the requests that came in before: they do not look at the file again.
     private const REQUESTS_TAKE = 5;
     private const CRON_TAKES = 900;
 

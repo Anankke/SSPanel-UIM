@@ -57,18 +57,7 @@ final class InviteController extends Base
 
     public function save(ServerRequest $request, Response $response): ResponseInterface
     {
-        $user = self::user($request);
-        $refusal = InviteCode::refusal($user);
-
-        if ($refusal !== '') {
-            throw new RequestRefused($refusal);
-        }
-
-        if (InviteCode::query()->where('user_id', $user->id)->exists()) {
-            throw new RequestRefused('每个账号只有一个邀请码');
-        }
-
-        (new InviteCode())->add($user->id);
+        InviteCode::make(self::user($request));
 
         return self::answer($response);
     }

@@ -22,6 +22,7 @@ return static function (Slim\App $app): void {
     $app->get('/', App\Controllers\HomeController::class . ':index');
     $app->get('/tos', App\Controllers\HomeController::class . ':tos');
     $app->get('/staff', App\Controllers\HomeController::class . ':staff');
+    $app->get('/favicon.ico', App\Controllers\HomeController::class . ':icon');
     $app->get('/healthz', App\Controllers\HealthController::class . ':index');
     // Error Page
     $app->get('/404', App\Controllers\HomeController::class . ':notFound');
@@ -52,7 +53,9 @@ return static function (Slim\App $app): void {
         $group->get('/profile', App\Controllers\User\ProfileController::class . ':index');
         // Invite
         $group->get('/invite', App\Controllers\User\InviteController::class . ':index');
-        $group->post('/invite/reset', App\Controllers\User\InviteController::class . ':reset');
+        $group->post('/invite/code', App\Controllers\User\InviteController::class . ':add');
+        $group->post('/invite/code/{id:[0-9]+}', App\Controllers\User\InviteController::class . ':rename');
+        $group->delete('/invite/code/{id:[0-9]+}', App\Controllers\User\InviteController::class . ':delete');
         $group->post('/invite/transfer', App\Controllers\User\InviteController::class . ':transfer');
         $group->post('/invite/withdraw', App\Controllers\User\InviteController::class . ':withdraw');
         // 封禁
@@ -181,6 +184,7 @@ return static function (Slim\App $app): void {
         $group->post('/node/ajax', App\Controllers\Admin\NodeController::class . ':ajax');
         // Ticket
         $group->get('/ticket', App\Controllers\Admin\TicketController::class . ':index');
+        $group->post('/ticket/open', App\Controllers\Admin\TicketController::class . ':add');
         $group->get('/ticket/{id:[0-9]+}/view', App\Controllers\Admin\TicketController::class . ':detail');
         $group->post('/ticket/{id:[0-9]+}/close', App\Controllers\Admin\TicketController::class . ':close');
         $group->post('/ticket/{id:[0-9]+}', App\Controllers\Admin\TicketController::class . ':reply');

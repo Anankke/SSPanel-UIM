@@ -9,6 +9,7 @@ use App\Models\InviteCode;
 use App\Models\Payback;
 use App\Models\Withdrawal;
 use App\Services\CommissionRefused;
+use App\Services\InviteRefused;
 use App\Services\Reward;
 use App\Services\Wallet;
 use App\Services\Withdrawals;
@@ -30,11 +31,8 @@ final class InviteController extends BaseController
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $refusal = InviteCode::refusal($this->user);
-        $code = InviteCode::of($this->user->id);
-
-        if ($code === null && $refusal === '') {
-            $code = (new InviteCode())->add($this->user->id);
-        }
+        $codes = $refusal === '' ? InviteCode::allOf($this->user->id) : [];
+        $link_start = InviteCode::linkPrefix();
 
         $paybacks = (new Payback())->where('ref_by', $this->user->id)
             ->orderBy('id', 'desc')
@@ -56,14 +54,17 @@ final class InviteController extends BaseController
             $withdrawal->create_time = Tools::toDateTime($withdrawal->create_time);
         }
 
-        $invite_url = $_ENV['baseUrl'] . '/auth/register?code=' . $code;
         $invite_reward_rate = round(Reward::rateOf($this->user) * 100, 2);
 
         return $response->write(
             $this->view()
                 ->assign('paybacks', $paybacks)
                 ->assign('invite_refusal', $refusal)
-                ->assign('invite_url', $invite_url)
+                ->assign('invite_codes', $codes)
+                ->assign('invite_link_start', $link_start)
+                ->assign('invite_url', isset($codes[0]) ? $link_start . $codes[0]->code : '')
+                ->assign('invite_limit', InviteCode::limit())
+                ->assign('longest_note', InviteCode::LONGEST_NOTE)
                 ->assign('paybacks_sum', $paybacks_sum)
                 ->assign('invite_reward_rate', $invite_reward_rate)
                 ->assign('withdrawals', $withdrawals)
@@ -73,28 +74,37 @@ final class InviteController extends BaseController
         );
     }
 
-    public function reset(ServerRequest $request, Response $response, array $args): ResponseInterface
+    public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $user = $this->user;
-        $refusal = InviteCode::refusal($user);
-
-        if ($refusal !== '') {
-            return $response->withJson([
-                'ret' => 0,
-                'msg' => $refusal,
-            ]);
+        try {
+            InviteCode::make($this->user, (string) $request->getParam('note'));
+        } catch (InviteRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
 
-        $user->removeInvite();
-        $code = (new InviteCode())->add($user->id);
+        return $response->withHeader('HX-Refresh', 'true');
+    }
 
-        return $response->withJson([
-            'ret' => 1,
-            'msg' => '重置成功',
-            'data' => [
-                'invite-url' => $_ENV['baseUrl'] . '/auth/register?code=' . $code,
-            ],
-        ]);
+    public function rename(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            $this->own($args['id'])->rename((string) $request->getParam('note'));
+        } catch (InviteRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
+        }
+
+        return $response->withHeader('HX-Refresh', 'true');
+    }
+
+    public function delete(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            $this->own($args['id'])->delete();
+        } catch (InviteRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
+        }
+
+        return $response->withHeader('HX-Refresh', 'true');
     }
 
     public function transfer(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -122,6 +132,12 @@ final class InviteController extends BaseController
         }
 
         return $response->withHeader('HX-Refresh', 'true');
+    }
+
+    private function own(string $id): InviteCode
+    {
+        return InviteCode::query()->where('user_id', $this->user->id)->find((int) $id)
+            ?? throw new InviteRefused('没有这条链接');
     }
 
     /**

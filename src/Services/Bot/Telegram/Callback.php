@@ -23,6 +23,7 @@ use function array_chunk;
 use function array_merge;
 use function end;
 use function explode;
+use function htmlspecialchars;
 use function implode;
 use function in_array;
 use function is_null;
@@ -879,8 +880,8 @@ final class Callback
             $text = InviteCode::refusal($this->user);
 
             if ($text === '') {
-                $code = InviteCode::of($this->user->id) ?? (new InviteCode())->add($this->user->id);
-                $inviteUrl = $_ENV['baseUrl'] . '/auth/register?code=' . $code;
+                $code = InviteCode::allOf($this->user->id)->value('code');
+                $inviteUrl = htmlspecialchars(InviteCode::linkPrefix() . $code);
                 $text = '<a href="' . $inviteUrl . '">' . $inviteUrl . '</a>';
             }
 

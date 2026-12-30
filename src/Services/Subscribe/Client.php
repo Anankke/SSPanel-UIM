@@ -9,9 +9,6 @@ use function is_string;
 use function preg_match;
 use function version_compare;
 
-/**
- * What the client that asks for a subscription says of itself.
- */
 final class Client
 {
     /**

@@ -183,6 +183,21 @@ button.btn-dl {
     white-space: normal;
 }
 
+@media (max-width: 767px) {
+    .table-wrap th {
+        display: none;
+    }
+
+    .table-wrap td {
+        display: block;
+    }
+
+    .table-wrap td + td {
+        border-top: 0;
+        padding-top: 0;
+    }
+}
+
 .table .cell-title {
     min-width: 15em;
     white-space: normal;
@@ -354,6 +369,39 @@ button.btn-dl {
     position: relative;
     top: 1px;
     font-size: 18px;
+}
+
+.invite-note summary {
+    display: inline-block;
+    margin-bottom: 4px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.invite-note .icon {
+    margin-right: 8px;
+}
+
+.invite-note small {
+    display: inline-block;
+}
+
+.invite-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.invite-row .form-control {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.invite-row .btn {
+    flex: none;
+    margin: 0;
 }
 
 .payback-list {

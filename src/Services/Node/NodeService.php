@@ -450,6 +450,7 @@ final class NodeService
         return $node->type === Node::OFF || $node->node_bandwidth_limit !== 0 && $node->node_bandwidth_limit <= $node->node_bandwidth;
     }
 
+    // 必须是事务里的第一条语句，列一次取齐：之前有普通读，HourlyUsage 会读到旧数；之后再读 user，SQL Server 会互锁
     /**
      * 必须是事务里的第一条语句：按 id 升序加锁，两个节点同时上报同一批用户时不会互锁；
      * HourlyUsage 的读改写靠这把锁排队，锁之前不能有普通读。

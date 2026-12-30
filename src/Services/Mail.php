@@ -63,7 +63,9 @@ final class Mail
 
     public static function siteUrl(): string
     {
-        return $_ENV['mailUrl'] ?? $_ENV['baseUrl'];
+        $own = $_ENV['mailUrl'] ?? '';
+
+        return $own === '' ? $_ENV['baseUrl'] : $own;
     }
 
     /**

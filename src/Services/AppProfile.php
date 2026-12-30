@@ -367,7 +367,7 @@ PHP;
     /**
      * @param list<Statement> $statements
      *
-     * @return array<string, mixed>|null what each assignment set, null if the code fails
+     * @return array<string, mixed>|null
      */
     private function evaluate(array $statements): ?array
     {

@@ -303,14 +303,6 @@ final class User extends Model
     }
 
     /**
-     * 删除用户的邀请码
-     */
-    public function removeInvite(): void
-    {
-        (new InviteCode())->where('user_id', $this->id)->delete();
-    }
-
-    /**
      * 销户
      */
     public function kill(): bool
