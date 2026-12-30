@@ -111,6 +111,40 @@ it('adds up to the same as one row after the other', function (int $seed) {
         ->and($batched[0][array_search(max($ids), $ids, true)])->toEqual($start[0]);
 })->with([1, 2, 3]);
 
+it('takes a report of 3000 users', function () {
+    $first = ($this->users)(1)[0];
+    $columns = array_diff_key($first->getAttributes(), ['id' => 0]);
+
+    foreach (array_chunk(range(1, 2999), 20) as $numbers) {
+        User::query()->insert(array_map(static fn (int $number): array => [
+            'email' => "payment-{$number}@example.com",
+            'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(),
+            'api_token' => "batch-{$number}",
+            'passwd' => "batch-{$number}",
+        ] + $columns, $numbers));
+    }
+
+    $ids = User::query()->where('email', 'like', 'payment-%')->orderBy('id')->pluck('id')->all();
+    $node = $this->nodes[] = nodeApiNode(14);
+    $reported = [...$ids, $ids[2500], max($ids) + 1, 0];
+    shuffle($reported);
+
+    foreach ([1, 2] as $times) {
+        NodeService::recordTraffic($node, array_map(static fn (int $id): TrafficDelta => new TrafficDelta($id, 10, 20), $reported));
+        $users = User::query()->where('email', 'like', 'payment-%')->orderBy('id')->pluck('transfer_total', 'id')
+            ->map(static fn (int|string $total): int => $total - 9_000_000_000_000);
+        $usage = HourlyUsage::query()->pluck('usage', 'user_id')->map(static fn (string $usage): int => array_sum(json_decode($usage)));
+
+        expect($users)->toHaveCount(3000)
+            ->and($users->except($ids[2500])->unique()->values()->all())->toBe([30 * $times])
+            ->and($users[$ids[2500]])->toBe(60 * $times)
+            ->and($usage)->toHaveCount(3001)
+            ->and($usage->except($ids[2500])->unique()->values()->all())->toBe([30 * $times])
+            ->and($usage[$ids[2500]])->toBe(60 * $times)
+            ->and($node->refresh()->node_bandwidth)->toBe(3002 * 30 * $times);
+    }
+});
+
 it('loses nothing while nodes report at once and a user pays', function (int $all, int $in_a_report) {
     $users = ($this->users)($all);
     $ids = array_column($users, 'id');
