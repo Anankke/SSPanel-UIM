@@ -12,7 +12,7 @@ function createTestUser(array $attributes = []): \App\Models\User
     $defaults = [
         'email' => $faker->unique()->safeEmail,
         'username' => $faker->userName,
-        'password' => password_hash('password', PASSWORD_DEFAULT),
+        'password' => quickPasswordHash('password'),
         'port' => rand(10000, 60000),
         'passwd' => bin2hex(random_bytes(16)),
         'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(),
@@ -215,14 +215,35 @@ function paymentSetting(string $item, string $value): void
     \App\Models\Config::reload();
 }
 
-/**
- * Import config/settings.json into the config table
- */
 function importTestSettings(): void
 {
-    ob_start();
-    (new \App\Command\Tool(['xcat', 'Tool', 'importSetting']))->importSetting();
-    ob_end_clean();
+    if (\App\Models\Config::query()->exists()) {
+        ob_start();
+        (new \App\Command\Tool(['xcat', 'Tool', 'importSetting']))->importSetting();
+        ob_end_clean();
+
+        return;
+    }
+
+    insertSettings(array_map(
+        static fn (array $setting): array => ['value' => \App\Services\LegacyConfigFile::firstValue($setting)] + $setting,
+        \App\Models\Config::shipped()
+    ));
+    \App\Models\Config::reload();
+    \App\Services\Health::deployed();
+}
+
+function insertSettings(array $settings): void
+{
+    // SQL Server takes 2100 values at a time.
+    foreach (array_chunk($settings, 100) as $rows) {
+        \App\Services\DB::table('config')->insert($rows);
+    }
+}
+
+function quickPasswordHash(string $password): string
+{
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]);
 }
 
 /**
@@ -279,21 +300,27 @@ const RACERS = 16;
  */
 function race(array $moves): int
 {
-    $start = sprintf('%.3F', microtime(true) + 1.5);
     $running = [];
 
     foreach ($moves as $move) {
         $pipes = [];
         $process = proc_open(
-            [PHP_BINARY, BASE_PATH . '/tests/Fixtures/racer.php', $start, ...array_map(strval(...), $move)],
-            [1 => ['pipe', 'w'], 2 => STDERR],
+            [PHP_BINARY, BASE_PATH . '/tests/Fixtures/racer.php', ...array_map(strval(...), $move)],
+            [['pipe', 'r'], ['pipe', 'w'], STDERR],
             $pipes
         );
-        $running[] = [$process, $pipes[1]];
+        $running[] = [$process, ...$pipes];
+    }
+
+    expect(array_map(static fn (array $run): string|false => fgets($run[2]), $running))->each->toBe("ready\n");
+    $start = sprintf("%.3F\n", microtime(true) + 0.05);
+
+    foreach ($running as [, $input]) {
+        fwrite($input, $start);
     }
 
     $results = array_map(static function (array $run): string {
-        $output = trim(stream_get_contents($run[1]));
+        $output = trim(stream_get_contents($run[2]));
         proc_close($run[0]);
 
         return $output;

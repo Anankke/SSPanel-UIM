@@ -15,7 +15,7 @@ function userUpdateCreateUser(): User
     $user = new User();
     $user->email = "userupdate{$suffix}@example.invalid";
     $user->user_name = "userupdate{$suffix}";
-    $user->pass = password_hash('password', PASSWORD_DEFAULT);
+    $user->pass = quickPasswordHash('password');
     $user->api_token = bin2hex(random_bytes(32));
     $user->port = random_int(20000, 60000);
     $user->passwd = bin2hex(random_bytes(16));

@@ -26,8 +26,8 @@ final class SendGrid extends Base
 
         $this->sg = new SG($configs['sendgrid_key'], [
             'curl' => [
-                CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT,
-                CURLOPT_TIMEOUT => self::TIMEOUT,
+                CURLOPT_CONNECTTIMEOUT => self::$connect_timeout,
+                CURLOPT_TIMEOUT => self::$timeout,
             ],
         ]);
         $this->email = new Mail();

@@ -13,7 +13,7 @@ final class Postmark extends Base
     public function send($to, $subject, $body): void
     {
         $configs = Config::getClass('email');
-        $client = new Client(self::HTTP_OPTIONS);
+        $client = new Client(self::httpOptions());
         $res = $client->post('https://api.postmarkapp.com/email', [
             'headers' => [
                 'Content-Type' => 'application/json',

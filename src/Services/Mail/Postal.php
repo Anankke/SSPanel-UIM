@@ -22,7 +22,7 @@ final class Postal extends Base
         $this->client = new Client($configs['postal_host'], $configs['postal_key'], new HttpClient([
             'base_uri' => $configs['postal_host'] . '/api/v1/',
             'headers' => ['X-Server-API-Key' => $configs['postal_key']],
-        ] + self::HTTP_OPTIONS));
+        ] + self::httpOptions()));
         $this->message = new Message();
         $this->message->sender($configs['postal_sender']); # 发件邮箱
         $this->message->from($configs['postal_name'] . ' <' . $configs['postal_sender'] . '>'); # 发件人

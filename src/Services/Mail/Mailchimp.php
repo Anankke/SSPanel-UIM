@@ -22,7 +22,7 @@ final class Mailchimp extends Base
     {
         $configs = Config::getClass('email');
 
-        $this->mc = new class(self::HTTP_OPTIONS) extends ApiClient {
+        $this->mc = new class(self::httpOptions()) extends ApiClient {
             public function __construct(private readonly array $options)
             {
                 parent::__construct();

@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Services\Cache;
 use App\Services\MFA\PendingLogin;
 use App\Services\MFA\WebAuthn;
-use App\Utils\Hash;
 use Ramsey\Uuid\Uuid;
 use Tests\Fixtures\SoftwareSecurityKey;
 use Vectorface\GoogleAuthenticator;
@@ -132,7 +131,7 @@ function secondFactorUser(): User
     $user = new User();
     $user->email = 'secondfactor' . bin2hex(random_bytes(6)) . '@example.invalid';
     $user->user_name = 'secondfactor';
-    $user->pass = Hash::passwordHash(SECOND_FACTOR_PASSWORD);
+    $user->pass = quickPasswordHash(SECOND_FACTOR_PASSWORD);
     $user->api_token = bin2hex(random_bytes(32));
     $user->port = random_int(20000, 60000);
     $user->passwd = bin2hex(random_bytes(16));
@@ -428,11 +427,15 @@ describe('second factor of a login', function () {
         $user = secondFactorUser();
         $secret = secondFactorTotp($user);
         $jar = [];
+        $before = time();
         $issued = secondFactorPassword($jar, $user)['cookies']['mfa_login'] ?? '';
+        $after = time();
+        preg_match('/; expires=([^;]+)/i', $issued, $expires);
         $pending = $jar;
         secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
 
-        expect(strtolower($issued))->toContain('max-age=300')->toContain('httponly')->toContain('secure')->toContain('samesite=lax')
+        expect(strtotime($expires[1] ?? ''))->toBeBetween($before + 300, $after + 300)
+            ->and(strtolower($issued))->toContain('httponly')->toContain('secure')->toContain('samesite=lax')
             ->and(secondFactorIsLoggedIn($jar, $user))->toBeTrue()
             ->and($jar)->not->toHaveKey('mfa_login')
             ->and(secondFactorRequest($pending, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)])['redirect'])->toBe('/auth/login')

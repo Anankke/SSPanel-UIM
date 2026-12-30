@@ -428,7 +428,7 @@ function createUsers(int $count): array
         $user = new User();
         $user->email = "test{$i}@example.com";
         $user->user_name = "testuser{$i}";
-        $user->pass = password_hash('password', PASSWORD_DEFAULT);
+        $user->pass = quickPasswordHash('password');
         $user->api_token = bin2hex(random_bytes(32)); // Add unique API token
         $user->port = 10000 + $i;
         $user->passwd = bin2hex(random_bytes(16));

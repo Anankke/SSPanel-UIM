@@ -365,6 +365,7 @@ describe('the addresses that a node reports', function () {
                 self::$site = $site;
             }, null, Extension::class);
             $minutes = [];
+            $core = Extension::get();
             $use($site);
 
             try {
@@ -373,7 +374,7 @@ describe('the addresses that a node reports', function () {
                     $site->given = [];
                 });
             } finally {
-                $use(null);
+                $use($core);
             }
 
             return $minutes;

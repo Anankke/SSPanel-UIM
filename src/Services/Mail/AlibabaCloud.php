@@ -28,10 +28,10 @@ final class AlibabaCloud extends Base
             'accessKeySecret' => $configs['alibabacloud_dm_access_key_secret'],
             'endpoint' => $configs['alibabacloud_dm_endpoint'],
             // In milliseconds; Tea adds the two up.
-            'connectTimeout' => self::CONNECT_TIMEOUT * 1000,
-            'readTimeout' => (self::TIMEOUT - self::CONNECT_TIMEOUT) * 1000,
+            'connectTimeout' => self::$connect_timeout * 1000,
+            'readTimeout' => (self::$timeout - self::$connect_timeout) * 1000,
         ]));
-        Tea::config(['connect_timeout' => self::CONNECT_TIMEOUT]);
+        Tea::config(['connect_timeout' => self::$connect_timeout]);
     }
 
     public function send($to, $subject, $body): void

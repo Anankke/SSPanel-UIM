@@ -56,7 +56,7 @@ class UserFactory
         return [
             'email' => $faker->unique()->safeEmail,
             'username' => $faker->userName,
-            'password' => password_hash('password', PASSWORD_DEFAULT),
+            'password' => quickPasswordHash('password'),
             'money' => 0,
             'is_admin' => 0,
             'is_banned' => 0,

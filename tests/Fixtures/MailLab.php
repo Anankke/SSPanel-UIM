@@ -140,7 +140,7 @@ final class MailLab
         );
         $this->servers[] = $process;
 
-        for ($i = 0; $i < 200; $i++) {
+        for ($i = 0; $i < 2000; $i++) {
             if (is_file($name . '.port')) {
                 $port = (int) file_get_contents($name . '.port');
                 rename($name . '.port', $name . '.started');
@@ -151,7 +151,7 @@ final class MailLab
                 return $port;
             }
 
-            usleep(50000);
+            usleep(5000);
         }
 
         throw new RuntimeException('mail server did not start: ' . file_get_contents($name . '.out'));

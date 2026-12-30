@@ -22,8 +22,8 @@ final class Smtp extends Base
 
         $mail = new PHPMailer(true);
         $mail->isSMTP();
-        $mail->Timeout = self::CONNECT_TIMEOUT;
-        $mail->setSMTPInstance(new SmtpConnection(self::TIMEOUT));
+        $mail->Timeout = self::$connect_timeout;
+        $mail->setSMTPInstance(new SmtpConnection(self::$timeout));
         $mail->Host = $configs['smtp_host'];
         $mail->Port = $configs['smtp_port'];
         $mail->SMTPAuth = ! ($configs['smtp_username'] === '' && $configs['smtp_password'] === '');
