@@ -230,10 +230,10 @@
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
                                     <div class="d-flex flex-wrap gap-2">
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/clash">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/clash">
                                             Clash
                                         </button>
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox">
                                             sing-box
                                         </button>
                                         <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
