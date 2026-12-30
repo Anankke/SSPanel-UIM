@@ -59,3 +59,12 @@ it('goes back to the list when the record does not exist', function (string $pat
     ['/user/order/999999999/view', '/user/order'],
     ['/user/invoice/999999999/view', '/user/invoice'],
 ]);
+
+it('answers 404 for a payment gateway that does not exist', function (string $method, string $path) {
+    expect($this->json($method, $path)->getStatusCode())->toBe(404);
+})->with([
+    ['GET', '/payment/notify/nothing'],
+    ['POST', '/payment/notify/nothing'],
+    ['GET', '/user/payment/purchase/nothing'],
+    ['GET', '/user/payment/return/nothing'],
+]);
