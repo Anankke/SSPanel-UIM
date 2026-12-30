@@ -6,6 +6,7 @@ namespace App\Services\Gateway;
 
 use App\Models\Config;
 use App\Models\Invoice;
+use App\Models\Paylist;
 use App\Services\Auth;
 use App\Services\Exchange;
 use App\Services\Purchase\Purchase;
@@ -23,6 +24,7 @@ use Stripe\StripeClient;
 use Stripe\Webhook;
 use UnexpectedValueException;
 use voku\helper\AntiXSS;
+use function bcmul;
 use function in_array;
 use function mb_trim;
 use function round;
@@ -188,5 +190,10 @@ final class Stripe extends Base
     public static function getPurchaseHTML(): string
     {
         return View::getSmarty()->fetch('gateway/stripe.tpl');
+    }
+
+    protected static function totalAsked(Paylist $attempt): string
+    {
+        return bcmul($attempt->total, '100', 0);
     }
 }

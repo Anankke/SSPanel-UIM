@@ -23,9 +23,9 @@ final class EpayNotify
             return false;
         }
 
-        // 网关的通知里，参数名和参数值都是不含 & 和 = 的文字
+        // 网关的通知里，参数名和参数值都是不含 &、= 和反斜杠的文字
         foreach ($_GET as $name => $value) {
-            if (! is_string($value) || strpbrk($name . $value, '&=') !== false) {
+            if (! is_string($value) || strpbrk($name . $value, '&=\\') !== false) {
                 return false;
             }
         }

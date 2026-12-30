@@ -188,7 +188,7 @@ final class PayPal extends Base
         ) {
             $this->postPayment(
                 $webhook_data['resource']['invoice_id'],
-                $webhook_data['resource']['amount']['value'],
+                $webhook_data['resource']['amount']['value'] ?? '',
                 $webhook_data['resource']['amount']['currency_code']
             );
 

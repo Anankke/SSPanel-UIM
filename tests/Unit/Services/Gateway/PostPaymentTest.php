@@ -6,6 +6,7 @@ use Alipay\OpenAPISDK\ApiException;
 use App\Models\Config;
 use App\Models\Invoice;
 use App\Models\Paylist;
+use App\Models\SysLog;
 use App\Models\User;
 use App\Models\UserMoneyLog;
 use App\Services\DB;
@@ -94,12 +95,22 @@ function paymentGateway(): Base
     };
 }
 
+it('settles nothing without an amount', function (string $currency) {
+    $user = paymentUser('0');
+    $paylist = paymentAttempt($user, paymentInvoice($user, '100'), '100');
+
+    paymentGateway()->postPayment($paylist->tradeno, '', $currency);
+
+    expect((new Paylist())->find($paylist->id)->status)->toBe(0)
+        ->and((new SysLog())->where('message', 'like', '%' . $paylist->tradeno . '%')->exists())->toBeTrue();
+})->with(['CNY', 'USD']);
+
 it('marks the invoice paid on the first notification', function () {
     $user = paymentUser('0');
     $invoice = paymentInvoice($user, '100');
     $paylist = paymentAttempt($user, $invoice, '100');
 
-    paymentGateway()->postPayment($paylist->tradeno);
+    paymentGateway()->postPayment($paylist->tradeno, $paylist->total);
 
     expect((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway')
         ->and((new Paylist())->find($paylist->id)->status)->toBe(1)
@@ -111,9 +122,9 @@ it('credits the amount paid above the invoice price only once when the notificat
     $invoice = paymentInvoice($user, '70', 'partially_paid');
     $paylist = paymentAttempt($user, $invoice, '100');
 
-    paymentGateway()->postPayment($paylist->tradeno);
-    paymentGateway()->postPayment($paylist->tradeno);
-    paymentGateway()->postPayment($paylist->tradeno);
+    paymentGateway()->postPayment($paylist->tradeno, $paylist->total);
+    paymentGateway()->postPayment($paylist->tradeno, $paylist->total);
+    paymentGateway()->postPayment($paylist->tradeno, $paylist->total);
 
     expect((new User())->find($user->id)->money)->toBe(30.0)
         ->and((new UserMoneyLog())->where('user_id', $user->id)->count())->toBe(1)
@@ -131,7 +142,7 @@ it('records each checkout at the amount due when it starts', function () {
     epayCheckout($user, $invoice);
 
     $attempt = (new Paylist())->where('invoice_id', $invoice->id)->orderByDesc('id')->first();
-    (new Epay())->postPayment($attempt->tradeno);
+    (new Epay())->postPayment($attempt->tradeno, $attempt->asked_amount);
 
     expect($attempt->total)->toBe('70.00')
         ->and((new User())->find($user->id)->money)->toBe(0.0)
@@ -143,8 +154,8 @@ it('adds the whole payment to balance once when the invoice no longer takes paym
     $invoice = paymentInvoice($user, '100', $status);
     $paylist = paymentAttempt($user, $invoice, '100');
 
-    paymentGateway()->postPayment($paylist->tradeno);
-    paymentGateway()->postPayment($paylist->tradeno);
+    paymentGateway()->postPayment($paylist->tradeno, $paylist->total);
+    paymentGateway()->postPayment($paylist->tradeno, $paylist->total);
 
     $logs = (new UserMoneyLog())->where('user_id', $user->id)->get();
 
@@ -177,7 +188,7 @@ it('settles payments recorded by the same gateway', function (string $gateway) {
         $invoice = paymentInvoice($user, '100');
         $paylist = paymentAttempt($user, $invoice, '100', $name);
 
-        (new $gateway())->postPayment($paylist->tradeno);
+        (new $gateway())->postPayment($paylist->tradeno, $gateway === Stripe::class ? '10000' : '100');
 
         expect((new Paylist())->find($paylist->id)->status)->toBe(1, $name)
             ->and((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway', $name);
@@ -195,7 +206,7 @@ it('ignores payments recorded by another gateway', function (string $gateway) {
         $paylist = paymentAttempt($user, $invoice, '150', $name);
         $before = (new Paylist())->find($paylist->id)->getAttributes();
 
-        (new $gateway())->postPayment($paylist->tradeno);
+        (new $gateway())->postPayment($paylist->tradeno, $gateway === Stripe::class ? '15000' : '150');
 
         expect((new Paylist())->find($paylist->id)->getAttributes())->toBe($before, $name)
             ->and((new Invoice())->find($invoice->id)->status)->toBe('unpaid', $name)
@@ -230,7 +241,7 @@ it('settles payments started through its own checkout', function (string $gatewa
     }
 
     $paylist = (new Paylist())->where('invoice_id', $invoice->id)->sole();
-    (new $gateway())->postPayment($paylist->tradeno);
+    (new $gateway())->postPayment($paylist->tradeno, $paylist->asked_amount, $paylist->asked_currency);
 
     expect($paylist->gateway)->toBe($name)
         ->and((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway');

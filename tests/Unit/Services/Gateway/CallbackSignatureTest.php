@@ -15,9 +15,14 @@ use App\Services\Gateway\PayPal;
 use App\Services\Gateway\Smogate;
 use App\Services\Gateway\Stripe;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\RequestInterface;
@@ -30,6 +35,7 @@ beforeEach(function () {
     DB::init();
     DB::connection()->beginTransaction();
     importTestSettings();
+    siteSetting('epay_check_order', false);
     $this->query = $_GET;
 });
 
@@ -68,16 +74,40 @@ function callbackSend(Base $gateway, string $body = '', array $headers = []): Re
     return $gateway->notify($request, (new DecoratedResponseFactory($factory, $factory))->createResponse(), []);
 }
 
-function callbackEpay(string $tradeNo, string $key, string $money = '100'): string
+function callbackEpay(string $tradeNo, string $key, string $money = '100', Epay $epay = new Epay(), string $gatewayNo = '1'): string
 {
-    $params = ['money' => $money, 'out_trade_no' => $tradeNo, 'pid' => '1000', 'trade_status' => 'TRADE_SUCCESS'];
+    $params = ['money' => $money, 'out_trade_no' => $tradeNo, 'pid' => '1000', 'trade_no' => $gatewayNo, 'trade_status' => 'TRADE_SUCCESS'];
     $_GET = [
         ...$params,
-        'sign' => hash('sha256', "money={$money}&out_trade_no={$tradeNo}&pid=1000&trade_status=TRADE_SUCCESS" . $key),
+        'sign' => hash('sha256', urldecode(http_build_query($params)) . $key),
         'sign_type' => 'SHA256',
     ];
 
-    return (string) callbackSend(new Epay())->getBody();
+    return (string) callbackSend($epay)->getBody();
+}
+
+/**
+ * @param list<Response|Throwable> $answers
+ * @param list<string>|false $addresses
+ */
+function callbackEpayGateway(array $answers, ArrayObject $asked, array|false $addresses): Epay
+{
+    $handler = HandlerStack::create(new MockHandler($answers));
+    $handler->push(Middleware::history($asked));
+
+    return new Epay(new Client(['handler' => $handler]), static fn (string $host): array|false => $host === 'pay.example.com' ? $addresses : false);
+}
+
+function callbackOrder(Paylist $paylist, array $changes = []): Response
+{
+    $order = ['code' => 1, 'msg' => 'succ', 'trade_no' => '1', 'out_trade_no' => $paylist->tradeno, 'pid' => '1000', 'money' => '100.00', 'status' => 1];
+
+    return new Response(200, [], (string) json_encode([...$order, ...$changes]));
+}
+
+function callbackLogged(Paylist $paylist): string
+{
+    return SysLog::query()->where('channel', 'payment')->where('message', 'like', '%' . $paylist->tradeno . '%')->pluck('message')->implode("\n");
 }
 
 function callbackStripe(string $tradeNo, string $secret, int $amount = 1406, string $currency = 'usd'): int
@@ -246,9 +276,9 @@ it('compares the currency of a payment', function (int $amount, string $currency
 it('checks the parameters of an EPay notification', function (array $params) {
     Config::set('epay_key', 'merchant-key');
     $paylist = callbackPaylist('EPay Alipay');
-    $params += ['out_trade_no' => $paylist->tradeno, 'trade_status' => 'TRADE_SUCCESS'];
+    $params += ['money' => '100', 'out_trade_no' => $paylist->tradeno, 'trade_status' => 'TRADE_SUCCESS'];
     ksort($params);
-    $_GET = [...$params, 'sign' => hash('sha256', urldecode(http_build_query($params)) . 'merchant-key')];
+    $_GET = [...$params, 'sign' => hash('sha256', stripslashes(urldecode(http_build_query($params))) . 'merchant-key')];
 
     expect((string) callbackSend(new Epay())->getBody())->toBe('failed')
         ->and(callbackPaid($paylist))->toBe([0, 'unpaid']);
@@ -256,7 +286,274 @@ it('checks the parameters of an EPay notification', function (array $params) {
     'value' => [['name' => 'a&b']],
     'name' => [['name=a&b' => 'c']],
     'notify_url' => [['notify_url' => 'https://example.com/']],
+    'backslash in a value' => [['name' => 'a\\b']],
+    'backslash in a name' => [['mo\\ney' => '100']],
 ]);
+
+it('needs the amount in an EPay notification', function (array $money) {
+    Config::set('epay_key', 'merchant-key');
+    $paylist = callbackPaylist('EPay Alipay');
+    $params = $money + ['out_trade_no' => $paylist->tradeno, 'trade_status' => 'TRADE_SUCCESS'];
+    $_GET = [...$params, 'sign' => hash('sha256', urldecode(http_build_query(array_filter($params))) . 'merchant-key')];
+
+    expect((string) callbackSend(new Epay())->getBody())->toBe('failed')
+        ->and(callbackPaid($paylist))->toBe([0, 'unpaid'])
+        ->and(callbackLogged($paylist))->toContain('不是数字');
+})->with(['none' => [[]], 'empty' => [['money' => '']], 'text' => [['money' => 'abc']]]);
+
+it('compares a payment that began before 26.4 with its total', function (string $money, array $paid) {
+    Config::set('epay_key', 'merchant-key');
+    $paylist = callbackPaylist('EPay Alipay');
+
+    callbackEpay($paylist->tradeno, 'merchant-key', $money);
+
+    expect(callbackPaid($paylist))->toBe($paid)
+        ->and(callbackLogged($paylist) === '')->toBe($paid[0] === 1);
+})->with([
+    ['100.00', [1, 'paid_gateway']],
+    ['0.01', [0, 'unpaid']],
+]);
+
+it('compares it in the unit of Stripe', function (int $amount, string $currency, array $paid) {
+    Config::set('stripe_endpoint_secret', 'whsec_test');
+    $paylist = callbackPaylist('Stripe');
+
+    callbackStripe($paylist->tradeno, 'whsec_test', $amount, $currency);
+
+    expect(callbackPaid($paylist))->toBe($paid);
+})->with([
+    [10000, 'cny', [1, 'paid_gateway']],
+    [100, 'cny', [0, 'unpaid']],
+    [1406, 'usd', [1, 'paid_gateway']],
+]);
+
+describe('EPay order check', function () {
+    beforeEach(function () {
+        Config::set('epay_url', 'https://pay.example.com');
+        Config::set('epay_pid', '1000');
+        Config::set('epay_key', 'merchant-key');
+        siteSetting('epay_check_order', true);
+        $this->paylist = callbackPaylist('EPay Alipay');
+        $this->paylist->update(['asked_amount' => '100', 'asked_currency' => 'CNY']);
+        $this->asked = new ArrayObject();
+        $this->addresses = ['192.0.2.1'];
+        $this->notify = fn (array $answers, string $money = '100', string $gatewayNo = '1'): string => callbackEpay(
+            $this->paylist->tradeno,
+            'merchant-key',
+            $money,
+            callbackEpayGateway($answers, $this->asked, $this->addresses),
+            $gatewayNo
+        );
+    });
+
+    it('settles a payment that the gateway has received, and asks once', function (array $order) {
+        expect(($this->notify)([callbackOrder($this->paylist, $order)]))->toBe('success')
+            ->and(callbackPaid($this->paylist))->toBe([1, 'paid_gateway'])
+            ->and(($this->notify)([]))->toBe('success')
+            ->and($this->asked)->toHaveCount(1)
+            ->and((string) $this->asked[0]['request']->getUri())
+            ->toBe('https://pay.example.com/api.php?act=order&pid=1000&key=merchant-key&out_trade_no=' . $this->paylist->tradeno)
+            ->and($this->asked[0]['options']['connect_timeout'])->toBe(2)
+            ->and($this->asked[0]['options']['timeout'])->toBe(5)
+            ->and(callbackLogged($this->paylist))->toBe('');
+    })->with(['numbers' => [[]], 'numbers as text' => [['code' => '1', 'status' => '1']], 'money as a number' => [['money' => 100]]]);
+
+    it('settles by the amount the gateway gives for the order', function (string $notified, string $received, array $paid) {
+        ($this->notify)([callbackOrder($this->paylist, ['money' => $received])], $notified);
+
+        expect(callbackPaid($this->paylist))->toBe($paid)
+            ->and(callbackLogged($this->paylist) === '')->toBe($paid[0] === 1);
+    })->with([
+        ['100', '0.01', [0, 'unpaid']],
+        ['0.01', '100.00', [1, 'paid_gateway']],
+    ]);
+
+    it('refuses a payment that the gateway has not received', function (array $order, string $logged) {
+        expect(($this->notify)([callbackOrder($this->paylist, $order)]))->toBe('failed')
+            ->and(callbackPaid($this->paylist))->toBe([0, 'unpaid'])
+            ->and($this->asked)->toHaveCount(1)
+            ->and(callbackLogged($this->paylist))
+            ->toContain('签名对得上，网关说没有收到这笔钱，商户密钥可能已经泄露')
+            ->toContain($logged)
+            ->not->toContain('没问到');
+    })->with([
+        'not paid' => [['status' => 0], '"status":0'],
+        'an error' => [['code' => -1], '"code":-1'],
+        'another order' => [['out_trade_no' => 'another'], '"out_trade_no":"another"'],
+        'no amount' => [['money' => null], '"money":null'],
+    ]);
+
+    it('asks for the order that was paid when the gateway has two with this number', function () {
+        $answers = [callbackOrder($this->paylist, ['status' => 0]), callbackOrder($this->paylist, ['trade_no' => '2'])];
+
+        expect(($this->notify)($answers, '100', '2'))->toBe('success')
+            ->and(callbackPaid($this->paylist))->toBe([1, 'paid_gateway'])
+            ->and($this->asked)->toHaveCount(2)
+            ->and((string) $this->asked[1]['request']->getUri())->toEndWith('&out_trade_no=' . $this->paylist->tradeno . '&trade_no=2')
+            ->and(callbackLogged($this->paylist))->toBe('');
+    });
+
+    it('refuses a payment when that order is not paid either', function (array $order) {
+        $answers = [callbackOrder($this->paylist, ['status' => 0]), callbackOrder($this->paylist, ['trade_no' => '2', ...$order])];
+
+        expect(($this->notify)($answers, '100', '2'))->toBe('failed')
+            ->and(callbackPaid($this->paylist))->toBe([0, 'unpaid'])
+            ->and($this->asked)->toHaveCount(2)
+            ->and(callbackLogged($this->paylist))->toContain('网关说没有收到这笔钱');
+    })->with(['not paid' => [['status' => 0]], 'another order' => [['out_trade_no' => 'another']], 'no amount' => [['money' => null]]]);
+
+    it('tells of a payment that is not at the gateway', function (string $first, array $then) {
+        $answers = [new Response(200, [], $first), ...array_map(static fn (int $status): Response => new Response($status, [], '{"code":-1,"msg":"订单号不存在"}'), $then)];
+
+        expect(($this->notify)($answers, '100', '2'))->toBe('failed')
+            ->and(callbackPaid($this->paylist))->toBe([0, 'unpaid'])
+            ->and($this->asked)->toHaveCount(count($answers))
+            ->and(callbackLogged($this->paylist))
+            ->toContain('商户密钥可能已经泄露')->toContain($first)->not->toContain('没问到');
+    })->with([
+        'no such order' => ['{"code":-1,"msg":"订单号不存在"}', [200]],
+        'no answer about the other number' => ['{"code":1,"status":0}', [502, 502]],
+    ]);
+
+    it('refuses a payment while the gateway gives no answer', function (Response|Throwable $answer, string $reason, array|false $addresses) {
+        $this->addresses = $addresses;
+
+        expect(($this->notify)([$answer, $answer]))->toBe('failed')
+            ->and(callbackPaid($this->paylist))->toBe([0, 'unpaid'])
+            ->and($this->asked)->toHaveCount(2)
+            ->and(callbackLogged($this->paylist))->toContain("没问到（{$reason}、{$reason}；")->not->toContain('没有收到')
+            ->and($this->asked[0]['options']['curl'][CURLOPT_RESOLVE])->toContain($addresses ? 'pay.example.com:443:192.0.2.1' : '-pay.example.com:443')
+            ->and($this->asked[1]['options']['curl'][CURLOPT_RESOLVE])->toContain('-pay.example.com:443');
+
+        expect(($this->notify)([$answer, callbackOrder($this->paylist)]))->toBe('success')
+            ->and(callbackPaid($this->paylist))->toBe([1, 'paid_gateway']);
+    })->with([
+        'timeout' => [new ConnectException('timed out', new Request('GET', 'https://pay.example.com/'), null, ['errno' => CURLE_OPERATION_TIMEDOUT]), 'Timeout was reached'],
+        'page' => [new Response(200, [], '<html></html>'), '不是 JSON'],
+        'error' => [new Response(502, [], '{"code":1}'), 'HTTP 502'],
+    ])->with(['one address' => [['192.0.2.1']], 'no address found' => [false]]);
+
+    it('asks the next address of the gateway when one gives no answer', function () {
+        $this->addresses = ['192.0.2.1', '192.0.2.2'];
+
+        expect(($this->notify)([new Response(403), callbackOrder($this->paylist)]))->toBe('success')
+            ->and(callbackPaid($this->paylist))->toBe([1, 'paid_gateway'])
+            ->and($this->asked)->toHaveCount(2)
+            ->and(callbackLogged($this->paylist))->toBe('');
+
+        foreach ($this->addresses as $i => $address) {
+            expect($this->asked[$i]['request']->getUri()->getHost())->toBe('pay.example.com')
+                ->and($this->asked[$i]['options']['curl'][CURLOPT_RESOLVE])->toContain("pay.example.com:443:{$address}")
+                ->and($this->asked[$i]['options']['curl'][CURLOPT_FRESH_CONNECT])->toBeTrue();
+        }
+    });
+
+    it('asks four times at most and logs why there was no answer', function () {
+        $this->addresses = ['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.4'];
+        $error = static fn (int $number): Throwable => new ConnectException(
+            'cURL error for https://pay.example.com/api.php?act=order&pid=1000&key=merchant-key',
+            new Request('GET', 'https://pay.example.com/'),
+            null,
+            ['errno' => $number]
+        );
+        $answers = [
+            new Response(403),
+            $error(CURLE_SSL_PEER_CERTIFICATE),
+            $error(CURLE_COULDNT_CONNECT),
+            new Response(200, [], '<html></html>'),
+            callbackOrder($this->paylist),
+        ];
+        $reasons = ['HTTP 403', curl_strerror(CURLE_SSL_PEER_CERTIFICATE), curl_strerror(CURLE_COULDNT_CONNECT), '不是 JSON'];
+
+        expect(($this->notify)($answers))->toBe('failed')
+            ->and(callbackPaid($this->paylist))->toBe([0, 'unpaid'])
+            ->and($this->asked)->toHaveCount(4)
+            ->and($this->asked[2]['options']['curl'][CURLOPT_RESOLVE])->toContain('pay.example.com:443:192.0.2.3')
+            ->and($this->asked[3]['options']['curl'][CURLOPT_RESOLVE])->toBe(['-pay.example.com:80', '-pay.example.com:443'])
+            ->and(callbackLogged($this->paylist))
+            ->toContain('没问到（' . implode('、', $reasons) . '；')
+            ->not->toContain('merchant-key');
+    });
+
+    it('opens a new connection each time it asks', function (string $host, ?Closure $resolve, string $answer, array $paid, string $asked) {
+        $server = proc_open(
+            [PHP_BINARY, BASE_PATH . '/tests/Fixtures/gateway-addresses.php', (string) callbackOrder($this->paylist)->getBody()],
+            [['pipe', 'r'], ['pipe', 'w']],
+            $pipes
+        );
+        $port = (int) fgets($pipes[1]);
+        Config::set('epay_url', "http://{$host}:{$port}");
+
+        $body = callbackEpay($this->paylist->tradeno, 'merchant-key', '100', new Epay(new Client(['proxy' => '']), $resolve));
+        fclose($pipes[0]);
+        $log = stream_get_contents($pipes[1]);
+        proc_close($server);
+
+        expect($body)->toBe($answer)
+            ->and(callbackPaid($this->paylist))->toBe($paid)
+            ->and($log)->toBe($asked);
+    })->with([
+        'two addresses' => [
+            'pay.example.com',
+            static fn (): array => ['127.0.0.1', '127.0.0.2'],
+            'success',
+            [1, 'paid_gateway'],
+            "127.0.0.1 over connection 1\n127.0.0.2 over connection 2\n",
+        ],
+        'where the name leads after other addresses' => [
+            'localhost',
+            static fn (): array => ['127.0.0.3', '127.0.0.4'],
+            'failed',
+            [0, 'unpaid'],
+            "127.0.0.1 over connection 1\n",
+        ],
+        'an address in place of a name' => [
+            '127.0.0.1',
+            null,
+            'failed',
+            [0, 'unpaid'],
+            "127.0.0.1 over connection 1\n127.0.0.1 over connection 2\n",
+        ],
+    ]);
+
+    it('keeps the merchant key out of the logs and the answer', function (Closure $answer) {
+        $file = tempnam(sys_get_temp_dir(), 'epay');
+        $previous = ini_set('error_log', $file);
+
+        try {
+            $body = ($this->notify)([$answer(), $answer()]);
+            $logged = file_get_contents($file);
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($file);
+        }
+
+        expect(callbackLogged($this->paylist))->not->toBe('')
+            ->and($body . $logged . SysLog::query()->pluck('message')->implode(''))->not->toContain('merchant-key');
+    })->with([
+        'exception' => [static fn (): Throwable => new ConnectException(
+            'cURL error 28 for https://pay.example.com/api.php?act=order&pid=1000&key=merchant-key',
+            new Request('GET', 'https://pay.example.com/api.php?act=order&pid=1000&key=merchant-key')
+        )],
+        'answer' => [static fn (): Response => new Response(200, [], '{"code":-3,"msg":"merchant-key is wrong"}')],
+    ]);
+
+    it('asks nothing about a payment it does not know', function (string $gateway) {
+        $this->paylist->update(['gateway' => $gateway]);
+
+        expect(($this->notify)([]))->toBe('success')
+            ->and(callbackPaid($this->paylist))->toBe([0, 'unpaid'])
+            ->and($this->asked)->toHaveCount(0);
+    })->with(['Stripe', '']);
+
+    it('asks nothing while the setting is off', function () {
+        siteSetting('epay_check_order', false);
+
+        expect(($this->notify)([]))->toBe('success')
+            ->and(callbackPaid($this->paylist))->toBe([1, 'paid_gateway'])
+            ->and($this->asked)->toHaveCount(0);
+    });
+});
 
 it('settles a PayPal notification that PayPal confirms', function (array $headers, ?string $webhook, int $status, array $paid) {
     Config::set('paypal_client_id', 'test-id');

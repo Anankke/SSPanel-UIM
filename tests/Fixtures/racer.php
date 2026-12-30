@@ -13,6 +13,7 @@ use App\Controllers\User\MoneyController;
 use App\Controllers\User\OrderController;
 use App\Controllers\User\TicketController;
 use App\Models\Node;
+use App\Models\Paylist;
 use App\Models\User;
 use App\Services\AccountStanding;
 use App\Services\Bot\Telegram\Callback;
@@ -78,6 +79,8 @@ function askBotForInvite(User $user): void
     ]));
 }
 
+$total = $action === 'notify' ? Paylist::query()->where('tradeno', $target)->sole()->total : '';
+
 echo "ready\n";
 usleep((int) max(0, ((float) fgets(STDIN) - microtime(true)) * 1_000_000));
 shippedSettings(['auto_detect_ban_number' => '10', 'enable_detect_ban' => '1']);
@@ -87,7 +90,7 @@ $result = match ($action) {
     'buy' => (new OrderController())->product($request, $response, []),
     'balance' => (new InvoiceController())->payBalance($request, $response, []),
     'cancel' => (new AdminOrderController())->cancel($request, $response, ['id' => $target]),
-    'notify' => (new Epay())->postPayment($target),
+    'notify' => (new Epay())->postPayment($target, $total),
     'cron' => Cron::processOrderActivation(),
     'renew' => Cron::renewPlans(),
     'refund' => (new AdminOrderController())->refund($request, $response, ['id' => $target]),

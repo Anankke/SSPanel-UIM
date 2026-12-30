@@ -129,7 +129,7 @@ final class AlipayF2F extends Base
         $aliResponse = $api->query($aliRequest);
 
         if ($aliResponse->getTradeStatus() === 'TRADE_SUCCESS') {
-            $this->postPayment($aliResponse->getOutTradeNo(), $aliResponse->getTotalAmount());
+            $this->postPayment($aliResponse->getOutTradeNo(), $aliResponse->getTotalAmount() ?? '');
             // https://opendocs.alipay.com/open/194/103296#%E5%BC%82%E6%AD%A5%E9%80%9A%E7%9F%A5%E7%89%B9%E6%80%A7
             return $response->write('success');
         }

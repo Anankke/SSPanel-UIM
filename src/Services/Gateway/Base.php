@@ -49,21 +49,26 @@ abstract class Base
 
     abstract public static function getPurchaseHTML(): string;
 
-    /**
-     * Settles a payment the gateway has confirmed. Null for an amount the gateway does not report.
-     */
-    public function postPayment(string $trade_no, ?string $amount = null, string $currency = 'CNY'): void
+    public function postPayment(string $trade_no, string $amount, string $currency = 'CNY'): void
     {
-        $attempt = (new Paylist())->where('tradeno', $trade_no)->first();
+        $attempt = static::findAttempt($trade_no);
 
-        if ($attempt === null || ! static::ownsPayment($attempt->gateway)) {
+        if ($attempt === null) {
             return;
         }
 
-        if ($amount !== null && ! self::isAsked($attempt, $amount, $currency)) {
+        // 升级到 26.4 以前发起的支付没有记下向网关报的金额和币种
+        $recorded = $attempt->asked_currency !== '';
+        $asked_amount = $recorded ? $attempt->asked_amount : static::totalAsked($attempt);
+        $asked_currency = $recorded ? $attempt->asked_currency : 'CNY';
+        $same_currency = strcasecmp($currency, $asked_currency) === 0;
+
+        if (! is_numeric($amount)
+            || ($same_currency && (float) $amount !== (float) $asked_amount)
+            || (! $same_currency && $recorded)) {
             Mail::log(
                 'payment',
-                "支付 {$trade_no} 没有入账：网关报 {$amount} {$currency}，发起时是 {$attempt->asked_amount} {$attempt->asked_currency}。"
+                "支付 {$trade_no} 没有入账：网关报「{$amount}」{$currency}，发起时是 {$asked_amount} {$asked_currency}。"
             );
 
             return;
@@ -77,9 +82,22 @@ abstract class Base
         return Tools::callbackUrl('/payment/notify/' . get_called_class()::_name());
     }
 
+    protected static function findAttempt(string $trade_no): ?Paylist
+    {
+        $attempt = Paylist::onWriteConnection()->where('tradeno', $trade_no)->first();
+
+        return $attempt !== null && static::ownsPayment($attempt->gateway) ? $attempt : null;
+    }
+
     protected static function ownsPayment(string $gateway): bool
     {
         return $gateway === static::_readableName();
+    }
+
+    // In the unit in which the gateway reports amounts.
+    protected static function totalAsked(Paylist $attempt): string
+    {
+        return $attempt->total;
     }
 
     /**
@@ -94,14 +112,5 @@ abstract class Base
     protected static function getActiveGateway(string $key): bool
     {
         return in_array($key, Config::obtain('payment_gateway'));
-    }
-
-    private static function isAsked(Paylist $attempt, string $amount, string $currency): bool
-    {
-        // 升级到 26.4 以前发起的支付，这两列是空的
-        return $attempt->asked_currency === ''
-            || (strcasecmp($currency, $attempt->asked_currency) === 0
-                && is_numeric($amount)
-                && (float) $amount === (float) $attempt->asked_amount);
     }
 }

@@ -109,13 +109,26 @@ namespace {
 
         paymentCheckout(new Smogate(), $user, $invoice, ['amount' => $amount]);
         $paylist = (new Paylist())->where('invoice_id', $invoice->id)->sole();
-        (new Smogate())->postPayment($paylist->tradeno);
+        (new Smogate())->postPaymentWithoutAmount($paylist->tradeno);
 
         expect(SmogateApi::$posted['total_amount'])->toBe(1999)
             ->and($paylist->total)->toBe('19.99')
             ->and((new Invoice())->find($invoice->id)->status)->toBe('paid_gateway')
             ->and((new User())->find($user->id)->money)->toBe(0.0);
     })->with(['0.01', '184467440737095557.12']);
+
+    it('settles only its own payments', function () {
+        $user = paymentUser('0');
+        $invoice = paymentInvoice($user, '100');
+        $paylist = Paylist::query()->create([
+            'userid' => $user->id, 'total' => '100', 'invoice_id' => $invoice->id, 'tradeno' => bin2hex(random_bytes(8)), 'gateway' => 'EPay Alipay',
+        ]);
+
+        (new Smogate())->postPaymentWithoutAmount($paylist->tradeno);
+
+        expect($paylist->fresh()->status)->toBe(0)
+            ->and($invoice->fresh()->status)->toBe('unpaid');
+    });
 
     it('refuses an invoice that does not exist', function () {
         $user = paymentUser('0');

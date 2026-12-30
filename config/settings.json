@@ -162,6 +162,15 @@
         "mark": "易支付签名方式"
     },
     {
+        "item": "epay_check_order",
+        "value": "0",
+        "class": "billing",
+        "is_public": 0,
+        "type": "bool",
+        "default": "0",
+        "mark": "易支付入账前向网关核对订单"
+    },
+    {
         "item": "epay_alipay",
         "value": "1",
         "class": "billing",

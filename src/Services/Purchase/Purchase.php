@@ -212,7 +212,7 @@ final class Purchase
 
     public static function gatewayPaid(Paylist $attempt): void
     {
-        $seen = Invoice::query()->find($attempt->invoice_id);
+        $seen = Invoice::onWriteConnection()->find($attempt->invoice_id);
         $plans = self::plansOf($seen?->user_id);
         $ref_by = (int) User::query()->where('id', $attempt->userid)->value('ref_by');
         $rewarded = $ref_by > 0 && Config::obtain('invite_mode') === 'reward';

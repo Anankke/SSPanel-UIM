@@ -224,6 +224,16 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label">入账前向网关核对订单</label>
+                                            <div class="col">
+                                                <select id="epay_check_order" class="col form-select">
+                                                    <option value="0">关闭</option>
+                                                    <option value="1" {if $settings['epay_check_order']|default:false}selected{/if}>开启</option>
+                                                </select>
+                                                <small class="form-hint">网关要支持 api.php?act=order，网关地址要用 https</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">支付宝</label>
                                             <div class="col">
                                                 <select id="epay_alipay" class="col form-select"
