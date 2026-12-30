@@ -8,7 +8,6 @@ permissions:
 
 jobs:
   minify:
-    # Prevent infinite loop - don't run if triggered by bot
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:

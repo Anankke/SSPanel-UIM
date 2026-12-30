@@ -23,9 +23,6 @@ function backupClientMissing(): bool
     return trim((string) shell_exec('command -v mariadb-dump || command -v mysqldump')) === '';
 }
 
-/**
- * @return array<string, array<int, mixed>>
- */
 function backupTables(): array
 {
     $tables = [];

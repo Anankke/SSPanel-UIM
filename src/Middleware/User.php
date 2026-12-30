@@ -35,7 +35,6 @@ final class User implements MiddlewareInterface
             return AppFactory::determineResponseFactory()->createResponse(302)->withHeader('Location', '/user/banned');
         }
 
-        // What a page asks for by itself does not mean that somebody is there.
         if (! $request->hasHeader('X-Unattended')) {
             AuthService::renew($user);
         }

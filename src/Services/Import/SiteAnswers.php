@@ -20,9 +20,6 @@ use function str_contains;
 use function str_replace;
 use function yaml_parse;
 
-/**
- * What a site tells the back ends and the clients of the old one.
- */
 final readonly class SiteAnswers
 {
     public const CLASH = 'meta';
@@ -30,11 +27,6 @@ final readonly class SiteAnswers
     public const SURFBOARD = 'surfboard';
     public const QUANTUMULT_X = 'quantumult%20x';
 
-    /**
-     * @param string $name for the reader
-     * @param ClientInterface $http has the address of the site as base_uri, and http_errors off
-     * @param string $api_host the Host that the back ends use, '' for the one of the address
-     */
     public function __construct(
         public string $name,
         private ClientInterface $http,
@@ -44,22 +36,16 @@ final readonly class SiteAnswers
     ) {
     }
 
-    /**
-     * Whether it is one of ours. The old site has no such page.
-     *
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public function isNew(): bool
     {
         return isset(((array) json_decode((string) $this->get('/healthz', [])->getBody(), true))['status']);
     }
 
     /**
-     * @param string $asked_as protocol:number, without the protocol for a back end that does not say it
+     * @return array<string, mixed>|string
      *
-     * @return array<string, mixed>|string a string says why there is no answer
-     *
-     * @throws ImportRefused when the site refuses all back ends
+     * @throws ImportRefused
      */
     public function listener(OldNode $node, string $asked_as): array|string
     {
@@ -78,10 +64,6 @@ final readonly class SiteAnswers
         return is_array($answer) ? array_values($answer['users'] ?? []) : $answer;
     }
 
-    /**
-     * @param string $path as OldSite::subscribePath() gives it
-     * @param string $flag of the client, as V2Board knows it
-     */
     public function subscription(string $path, #[SensitiveParameter] string $token, string $flag): PromiseInterface
     {
         $token = rawurlencode($token);

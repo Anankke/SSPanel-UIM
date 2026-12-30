@@ -23,9 +23,6 @@ use function strtolower;
 use function strtoupper;
 use function trim;
 
-/**
- * The payment methods of the old site as the gateways here. It may have the same one several times, here there is one of each.
- */
 final class V2boardPayments
 {
     private const CHANNELS = [
@@ -39,16 +36,12 @@ final class V2boardPayments
     private const EPAY = '易支付';
     private const STRIPE = 'Stripe';
 
-    /**
-     * @var array<string, array<string, string>> by the name of the gateway
-     */
+    /** @var array<string, array<string, string>> */
     private array $gateways = [];
 
     private int $left = 0;
 
-    /**
-     * @param Collection<int, stdClass> $rows of v2_payment
-     */
+    /** @param Collection<int, stdClass> $rows */
     public function __construct(Collection $rows)
     {
         foreach ($rows->sortBy([['enable', 'desc'], ['sort', 'asc'], ['id', 'asc']]) as $row) {
@@ -71,17 +64,13 @@ final class V2boardPayments
         }
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     public function settings(): array
     {
         return array_merge([], ...array_values($this->gateways));
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     public function names(): array
     {
         return array_keys($this->gateways);

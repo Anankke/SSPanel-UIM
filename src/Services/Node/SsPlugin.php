@@ -31,9 +31,7 @@ final readonly class SsPlugin
     {
     }
 
-    /**
-     * @return array{string, array<string, mixed>|null}|null
-     */
+    /** @return array{string, array<string, mixed>|null}|null */
     public function clash(): ?array
     {
         $options = is_array($this->options) ? $this->options : null;
@@ -49,9 +47,7 @@ final readonly class SsPlugin
         };
     }
 
-    /**
-     * @return array{string, string}|null
-     */
+    /** @return array{string, string}|null */
     public function sip003(): ?array
     {
         $given = $this->options;
@@ -65,9 +61,7 @@ final readonly class SsPlugin
         };
     }
 
-    /**
-     * @return array{string, string}|null
-     */
+    /** @return array{string, string}|null */
     public function singBox(): ?array
     {
         $plugin = $this->sip003();
@@ -91,9 +85,7 @@ final readonly class SsPlugin
         return in_array($options['mode'] ?? '', $modes, true) ? [$name, $options] : null;
     }
 
-    /**
-     * @param array<string, bool|string> $options
-     */
+    /** @param array<string, bool|string> $options */
     private static function join(array $options): string
     {
         $parts = [];
@@ -109,9 +101,7 @@ final readonly class SsPlugin
         return implode(';', $parts);
     }
 
-    /**
-     * @param array<string, mixed> $given
-     */
+    /** @param array<string, mixed> $given */
     private static function v2raySip003(array $given): string
     {
         $mode = $given['mode'] ?? '';
@@ -127,9 +117,7 @@ final readonly class SsPlugin
         ]);
     }
 
-    /**
-     * @param array<string, string> $given
-     */
+    /** @param array<string, string> $given */
     private static function loadsInSingBox(array $given): bool
     {
         $has_tls = isset($given['tls']);
@@ -164,9 +152,7 @@ final readonly class SsPlugin
         return implode(';', array_filter(preg_split('/(?<!\\\\);/', $options) ?: [], static fn (string $part): bool => $part !== ''));
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function split(string $options): array
     {
         $given = [];
@@ -184,9 +170,7 @@ final readonly class SsPlugin
         return in_array($this->name, ['obfs', 'obfs-local', 'obfs-server', 'simple-obfs'], true);
     }
 
-    /**
-     * @return array{string, string}|null
-     */
+    /** @return array{string, string}|null */
     private function obfsLocal(): ?array
     {
         $options = $this->clash()[1] ?? null;
@@ -200,9 +184,7 @@ final readonly class SsPlugin
         return ['obfs-local', is_string($this->options) ? $this->options : $written];
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function obfs(): array
     {
         $given = $this->given();
@@ -210,9 +192,7 @@ final readonly class SsPlugin
         return array_filter(['mode' => $given['obfs'] ?? '', 'host' => $given['obfs-host'] ?? '']);
     }
 
-    /**
-     * @return array<string, bool|string>
-     */
+    /** @return array<string, bool|string> */
     private function v2ray(): array
     {
         $given = $this->given();
@@ -232,9 +212,7 @@ final readonly class SsPlugin
         return isset($given['cert']) || isset($given['certRaw']);
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function given(): array
     {
         return self::split(is_string($this->options) ? $this->options : '');

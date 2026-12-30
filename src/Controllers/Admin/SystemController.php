@@ -45,11 +45,7 @@ final class SystemController extends BaseController
         );
     }
 
-    /**
-     * 本站的订阅模板和默认模板的差别
-     *
-     * @throws Exception
-     */
+    /** @throws Exception */
     public function template(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $differences = array_map(
@@ -93,17 +89,11 @@ final class SystemController extends BaseController
         ]);
     }
 
-    /**
-     * 检查证书到期时间
-     */
     public function checkCertificate(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         return $response->withJson(Health::certificate());
     }
 
-    /**
-     * @return string '' if the files came without git, then they have to be downloaded
-     */
     private static function upgradeCommand(string $version): string
     {
         if (ImageUpgrade::isDockerSite()) {

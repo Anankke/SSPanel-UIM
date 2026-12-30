@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-// Someone with an account adds the bot to a group or sends /ping there: argv is join or ping, whether he is an admin, whether he
-// has ever written to the bot, and settings as JSON. Prints what the bot did and what the settings page offers.
-
 use App\Models\User;
 use App\Services\Bot\Telegram\Commands\PingCommand;
 use App\Services\Bot\Telegram\Message;

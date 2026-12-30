@@ -20,15 +20,13 @@ use function min;
 use function sprintf;
 use function time;
 
-/**
- * What a user pays. His own discount and that of a coupon both go by the listed price.
- */
+// His own discount and that of a coupon both go by the listed price.
 final readonly class Quote
 {
     /**
      * @param numeric-string $price
-     * @param numeric-string $discount what the coupon takes off
-     * @param numeric-string $own_discount what the discount of the user takes off
+     * @param numeric-string $discount
+     * @param numeric-string $own_discount
      */
     private function __construct(
         public string $price,
@@ -38,18 +36,13 @@ final readonly class Quote
     ) {
     }
 
-    /**
-     * @param int|null $percent the discount of the user
-     * @param numeric-string $listed
-     */
+    /** @param numeric-string $listed */
     public static function withoutCoupon(?int $percent, string $listed): self
     {
         return self::reduced($percent, $listed, '0', null);
     }
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function of(User $user, Product $product, Period $period, string $code): self
     {
         if ($code === '') {
@@ -75,11 +68,7 @@ final readonly class Quote
         return self::reduced($user->discount, $period->price, $discount, $coupon);
     }
 
-    /**
-     * @param Period|null $period null when nobody has chosen one yet
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function checkCoupon(User $user, Product $product, ?Period $period, UserCoupon $coupon): void
     {
         if ($coupon->expire_time !== 0 && $coupon->expire_time < time()) {

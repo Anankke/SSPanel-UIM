@@ -19,10 +19,7 @@ use function str_contains;
 use function strtolower;
 use const PHP_EOL;
 
-/**
- * A MariaDB database that was built by the migrations of 26.2 or 26.3, which kept their version in config.db_version.
- * adopt() gives it the tables of the baseline migration. It looks before every change, so it can be run again.
- */
+// It looks before every change, so it can be run again.
 final class LegacyDatabase
 {
     public const OLDEST_VERSION = 2025073100;
@@ -72,9 +69,7 @@ final class LegacyDatabase
         return str_contains((string) DB::connection()->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION), 'MariaDB');
     }
 
-    /**
-     * @param array<string, Closure(Blueprint): void> $tables
-     */
+    /** @param array<string, Closure(Blueprint): void> $tables */
     public function adopt(array $tables): void
     {
         foreach ($tables as $name => $define) {
@@ -92,7 +87,7 @@ final class LegacyDatabase
             $this->alterIndexes($name, $wanted);
         }
 
-        // What is looked up in lower case since: only some databases match it whatever the case.
+        // These are looked up in lower case.
         $this->lowerCase('user', 'email');
         $this->lowerCase('user_invite_code', 'code');
         $this->lowerCase('user_coupon', 'code');

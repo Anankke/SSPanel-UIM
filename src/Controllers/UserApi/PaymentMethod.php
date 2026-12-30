@@ -15,9 +15,7 @@ use function is_array;
 use function is_string;
 use function json_decode;
 
-/**
- * A way to pay. PayPal is left out: its payment has to be finished on a page of the panel.
- */
+// PayPal is left out: its payment has to be finished on a page of the panel.
 final readonly class PaymentMethod
 {
     public const PAID = -1;
@@ -44,9 +42,7 @@ final readonly class PaymentMethod
     ) {
     }
 
-    /**
-     * @return array<int, self> by id, those that the site has turned on
-     */
+    /** @return array<int, self> */
     public static function enabled(): array
     {
         $gateways = Payment::getPaymentMap();
@@ -61,9 +57,7 @@ final readonly class PaymentMethod
         return $methods;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function toArray(): array
     {
         return [
@@ -76,9 +70,7 @@ final readonly class PaymentMethod
         ];
     }
 
-    /**
-     * @return array{int, string} what comes next, and the link or the content of the QR code for it
-     */
+    /** @return array{int, string} */
     public function pay(ServerRequest $request, Response $response, Invoice $invoice): array
     {
         /** @var Gateway $gateway */
@@ -90,11 +82,7 @@ final readonly class PaymentMethod
         ]), $response, []));
     }
 
-    /**
-     * Gateways answer the pages of the panel, with a redirect or with JSON.
-     *
-     * @return array{int, string}
-     */
+    /** @return array{int, string} */
     public static function read(ResponseInterface $answer): array
     {
         $link = $answer->getHeaderLine('HX-Redirect');

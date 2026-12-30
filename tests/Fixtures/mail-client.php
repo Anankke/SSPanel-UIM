@@ -2,11 +2,6 @@
 
 declare(strict_types=1);
 
-/*
- * Runs one job of the panel's mail code in its own process and prints the outcome as JSON.
- * It works on the database of the job, which other jobs may be working on as well, but with settings of its own.
- */
-
 use App\Models\Config;
 use App\Services\Cron;
 use App\Services\DB;
@@ -45,7 +40,7 @@ if (! DB::schema()->hasTable('email_dropped')) {
 }
 
 if (DB::connection()->getDriverName() === 'sqlsrv') {
-    // A temporary table has another name there, so jobs on one database share the settings of the last to start.
+    // Temporary tables have another name there, so jobs on one database share the settings of the last to start.
     DB::schema()->dropIfExists('config');
 }
 
@@ -58,7 +53,7 @@ $settings = array_column(json_decode(file_get_contents(BASE_PATH . '/config/sett
 $settings = array_diff_key($settings, array_flip($job['missing'] ?? []));
 
 foreach (array_intersect_key($job['config'], $settings) as $item => $value) {
-    // SQL Server takes the type of a column from all rows, and a number in one makes it a number.
+    // One number among the rows makes the whole column a number on SQL Server.
     $settings[$item]['value'] = (string) $value;
 }
 
@@ -74,9 +69,6 @@ foreach ($job['queue'] ?? [] as $to => $age) {
     ]);
 }
 
-/**
- * Lets the queue get older by this many seconds.
- */
 function pass(int $seconds): void
 {
     foreach (DB::table('email_queue')->get() as $mail) {
@@ -112,7 +104,6 @@ try {
         Cron::cleanDb();
     } elseif (isset($job['queue'])) {
         for ($round = 0; $round < ($job['rounds'] ?? 1); $round++) {
-            // "late" is how long ago the cron run started when it gets to the queue, "gap" the time between two rounds.
             $_SERVER['REQUEST_TIME'] = time() - ($job['late'][$round] ?? 0);
             $before = ob_get_length();
             Cron::processEmailQueue();

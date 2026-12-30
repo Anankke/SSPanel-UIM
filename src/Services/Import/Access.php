@@ -17,27 +17,21 @@ use function ksort;
 use function max;
 use function uasort;
 
-/**
- * The permission groups of the old site, where a node lists the groups that may use it, as classes and groups here, where
- * a user may use the nodes up to his class in his own group and in group 0.
- *
- * Groups whose nodes lie one within the other become classes 1, 2, 3. Groups that share no node become groups.
- */
 final readonly class Access
 {
     /**
-     * @param array<int, array{class: int, group: int}> $of_groups old group id => what its users get
-     * @param array<string, array{class: int, group: int}> $of_nodes key of the node => what it asks for
+     * @param array<int, array{class: int, group: int}> $of_groups
+     * @param array<string, array{class: int, group: int}> $of_nodes
      */
     private function __construct(private array $of_groups, private array $of_nodes)
     {
     }
 
     /**
-     * @param list<int> $group_ids all groups that users or plans are in
+     * @param list<int> $group_ids
      * @param list<OldNode> $nodes
      *
-     * @throws ImportRefused when classes and groups cannot say the same
+     * @throws ImportRefused
      */
     public static function of(array $group_ids, array $nodes): self
     {
@@ -88,25 +82,19 @@ final readonly class Access
         return new self($of_groups, $of_nodes);
     }
 
-    /**
-     * @return array{class: int, group: int}
-     */
+    /** @return array{class: int, group: int} */
     public function ofGroup(int $group_id): array
     {
         return $this->of_groups[$group_id];
     }
 
-    /**
-     * @return array{class: int, group: int}
-     */
+    /** @return array{class: int, group: int} */
     public function ofNode(OldNode $node): array
     {
         return $this->of_nodes[$node->key()];
     }
 
     /**
-     * Puts groups together that share a node, directly or through others.
-     *
      * @param array<int, list<string>> $nodes_of
      *
      * @return list<array<int, list<string>>>

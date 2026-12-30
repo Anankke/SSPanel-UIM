@@ -320,7 +320,7 @@ final class UserController extends BaseController
             Password::change($user, $request->getParam('pass'));
         }
 
-        // 页面只提交改过的字段，没提交的不写，打开页面以后付款、上报流量、封禁改过的值才不会被盖掉
+        // 没提交的字段不写，打开页面以后付款、上报流量、封禁改过的值才不会被盖掉
         foreach (self::$columns as $column) {
             $value = $request->getParam($column);
 
@@ -434,9 +434,6 @@ final class UserController extends BaseController
         ]);
     }
 
-    /**
-     * The time of day may be left out. Returns null for what is not a date.
-     */
     private static function readTime(string $text): ?string
     {
         foreach (['!Y-m-d H:i:s', '!Y-m-d H:i', '!Y-m-d'] as $format) {
@@ -463,9 +460,7 @@ final class UserController extends BaseController
         }
     }
 
-    /**
-     * @throws AccountStandingRefused
-     */
+    /** @throws AccountStandingRefused */
     private static function changeStanding(int $id, ServerRequest $request): void
     {
         $banned = $request->getParam('is_banned');

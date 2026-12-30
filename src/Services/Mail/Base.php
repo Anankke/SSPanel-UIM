@@ -6,7 +6,7 @@ namespace App\Services\Mail;
 
 abstract class Base
 {
-    // In seconds. The mail queue holds a row lock and a web page waits this long.
+    // In seconds. $timeout has to stay below Cron::EMAIL_HOLD, and a web page waits this long.
     protected static int $connect_timeout = 5;
     protected static int $timeout = 20;
 

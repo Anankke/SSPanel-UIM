@@ -49,22 +49,17 @@ use const ENT_HTML5;
 use const ENT_QUOTES;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * What V2Board, its forks and Xboard have in common: tables that only ever added to those of V2Board.
- */
 abstract class V2boardFamily implements OldSite
 {
-    // What v2_plan.reset_traffic_method says.
     protected const FIRST_OF_MONTH = 0;
     protected const DAY_OF_EXPIRY = 1;
     protected const FIRST_OF_YEAR = 3;
     protected const DATE_OF_EXPIRY = 4;
 
-    // What v2_order.status says.
     protected const OPENED = 3;
     protected const REPLACED = 4;
 
-    // Xboard has other names for them, and keeps the old ones in orders that it did not know what to do with.
+    // Xboard has other names for them, and keeps the old ones in some orders.
     private const PERIODS = [
         'month_price' => 30,
         'monthly' => 30,
@@ -84,37 +79,29 @@ abstract class V2boardFamily implements OldSite
     private const OPENING = 1;
     private const TOPUP = 'deposit';
     private const PAID = [self::OPENING, self::OPENED, self::REPLACED];
-    // What v2_order.type says of one for the plan that the user has.
     private const RENEWAL = 2;
 
-    // Those that it lets sign up until somebody changes the list.
     private const MAIL_SUFFIXES = ['gmail.com', 'qq.com', '163.com', 'yahoo.com', 'sina.com', '126.com', 'outlook.com', 'yeah.net', 'foxmail.com'];
 
     private const WITHDRAW_METHODS = ['支付宝', 'USDT', 'Paypal'];
-    // What v2_order.commission_status says until the inviter has got it.
     private const COMMISSION_WAITS = 0;
     private const COMMISSION_IS_DUE = 1;
 
     private const FOREIGN_CALLS = '/\bonclick\s*+=\s*+["\']?+\s*+(?!(?:window\.)?(?:copy|jump)\s*\()/i';
 
-    // More than anybody needs, where the old site has no limit.
     private const NO_LIMIT = '100000';
 
-    /**
-     * @var array<string, mixed>
-     */
+    /** @var array<string, mixed> */
     protected readonly array $config;
 
     private ?V2boardPayments $payments = null;
 
-    /**
-     * @var list<OldCommission>|null
-     */
+    /** @var list<OldCommission>|null */
     private ?array $unpaid_commissions = null;
 
     /**
-     * @param array<string, mixed> $config the settings of the old site
-     * @param array<string, string|null> $templates by the names that the old site has for them
+     * @param array<string, mixed> $config
+     * @param array<string, string|null> $templates
      */
     final public function __construct(
         protected readonly Connection $db,
@@ -136,7 +123,6 @@ abstract class V2boardFamily implements OldSite
 
         return array_filter([
             'webAPIUrl' => $panel,
-            // One of several is as good as another.
             'subUrl' => self::origin(explode(',', (string) ($this->config['subscribe_url'] ?? ''))[0]) ?: $panel,
         ]);
     }
@@ -153,9 +139,7 @@ abstract class V2boardFamily implements OldSite
         ];
     }
 
-    /**
-     * @return Generator<int, OldUser>
-     */
+    /** @return Generator<int, OldUser> */
     public function users(): Generator
     {
         // An unpaid order holds back what was to come from the balance.
@@ -258,9 +242,7 @@ abstract class V2boardFamily implements OldSite
         })->all());
     }
 
-    /**
-     * @return Generator<int, OldOrder>
-     */
+    /** @return Generator<int, OldOrder> */
     public function orders(): Generator
     {
         $gateways = $this->db->table('v2_payment')->pluck('name', 'id');
@@ -343,9 +325,7 @@ abstract class V2boardFamily implements OldSite
         return $codes;
     }
 
-    /**
-     * @return Generator<int, OldTicket>
-     */
+    /** @return Generator<int, OldTicket> */
     public function tickets(): Generator
     {
         foreach ($this->db->table('v2_ticket')->orderBy('id')->get()->chunk(500) as $tickets) {
@@ -399,9 +379,7 @@ abstract class V2boardFamily implements OldSite
         ))->all());
     }
 
-    /**
-     * @return Generator<int, OldCommission>
-     */
+    /** @return Generator<int, OldCommission> */
     public function commissions(): Generator
     {
         foreach ($this->db->table('v2_commission_log')->lazyById(1000) as $row) {
@@ -458,7 +436,7 @@ abstract class V2boardFamily implements OldSite
             'invite_reward_mode' => 'reward_count',
             'invite_reward_rate' => (string) round($rate, 4),
             'invite_reward_count_limit' => $on('commission_first_time_enable', true) ? '1' : self::NO_LIMIT,
-            // It lets you withdraw any amount when the minimum is 0, here that means none.
+            // 0 is no minimum there, and no withdrawals here.
             'withdraw_min' => $this->letsWithdraw() ? (string) max(1, (int) ceil((float) ($this->config['commission_withdraw_limit'] ?? 100))) : '0',
             'withdraw_methods' => implode("\n", $this->withdrawMethods()),
             'expire_remind_days' => $this->sendsReminders() ? '1' : '0',
@@ -527,41 +505,24 @@ abstract class V2boardFamily implements OldSite
         return $warnings;
     }
 
-    /**
-     * @return array<string, int|string> what a setting is when the administrator never touched it
-     */
+    /** @return array<string, int|string> */
     abstract protected function defaults(): array;
 
     abstract protected function nodeRows(): V2boardNodes;
 
-    /**
-     * @return array<string, numeric-string> what v2_order.period calls it => yuan
-     */
+    /** @return array<string, numeric-string> */
     abstract protected function prices(stdClass $plan): array;
 
-    /**
-     * When the old site would next start the traffic over, for a plan that has not ended.
-     */
     abstract protected function nextReset(stdClass $user, int $expires_at): ?int;
 
-    /**
-     * How many unused gift cards there are that giftCards() leaves out.
-     */
     abstract protected function otherGiftCards(): int;
 
-    /**
-     * What the page of the plan says, as HTML or as a list in JSON.
-     */
     protected function describe(stdClass $plan): string
     {
         return (string) $plan->content;
     }
 
-    /**
-     * What v2_order.status says of the orders that it gives the inviter something for.
-     *
-     * @return list<int>
-     */
+    /** @return list<int> */
     protected function rewarded(): array
     {
         return [self::OPENED];
@@ -572,17 +533,13 @@ abstract class V2boardFamily implements OldSite
         return (int) ($plan->reset_traffic_method ?? $this->config['reset_traffic_method']);
     }
 
-    /**
-     * @return numeric-string
-     */
+    /** @return numeric-string */
     protected static function yuan(int $cents): string
     {
         return bcdiv((string) $cents, '100', 2);
     }
 
-    /**
-     * @return array<mixed>
-     */
+    /** @return array<mixed> */
     protected static function decode(?string $json): array
     {
         $value = json_decode((string) $json, true);
@@ -600,19 +557,13 @@ abstract class V2boardFamily implements OldSite
         return $this->db->table('v2_order')->whereNotNull('invite_user_id')->where('commission_balance', '>', 0);
     }
 
-    /**
-     * What the old site would give for the orders so far, to whom its own job would.
-     *
-     * @return list<OldCommission>
-     */
+    /** @return list<OldCommission> */
     private function unpaidCommissions(): array
     {
         return $this->unpaid_commissions ??= $this->findUnpaidCommissions();
     }
 
-    /**
-     * @return list<OldCommission>
-     */
+    /** @return list<OldCommission> */
     private function findUnpaidCommissions(): array
     {
         $orders = $this->commissionedOrders()->where(function (Builder $query): void {
@@ -651,17 +602,12 @@ abstract class V2boardFamily implements OldSite
         return $commissions;
     }
 
-    /**
-     * Of several levels of inviters, only the first one is there here.
-     */
     private function firstShare(): float
     {
         return $this->commissionShares()[0] / 100;
     }
 
-    /**
-     * @return non-empty-list<int> per cent for each level of inviters
-     */
+    /** @return non-empty-list<int> */
     private function commissionShares(): array
     {
         return (int) ($this->config['commission_distribution_enable'] ?? 0) !== 1 ? [100] : array_map(
@@ -670,9 +616,7 @@ abstract class V2boardFamily implements OldSite
         );
     }
 
-    /**
-     * @return numeric-string
-     */
+    /** @return numeric-string */
     private function topupBonus(int $paid): string
     {
         $bonus = 0;
@@ -695,9 +639,7 @@ abstract class V2boardFamily implements OldSite
         return SiteImage::isAddress($logo) ? $logo : '';
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function mail(): array
     {
         $host = trim((string) ($this->config['email_host'] ?? ''));
@@ -713,14 +655,12 @@ abstract class V2boardFamily implements OldSite
             'smtp_password' => (string) ($this->config['email_password'] ?? ''),
             'smtp_sender' => (string) ($this->config['email_from_address'] ?? '') ?: $username,
             'smtp_name' => (string) $this->config['app_name'],
-            // It means TLS from the first byte here, except on 587. Without it STARTTLS is still used where the server has it.
+            // Here it means TLS from the first byte, except on 587.
             'smtp_ssl' => (string) (int) ($port === 465 || $encryption === 'ssl' || ($encryption === 'tls' && $port === 587)),
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function mailFilter(): array
     {
         if ((int) ($this->config['email_whitelist_enable'] ?? 0) !== 1) {
@@ -742,16 +682,13 @@ abstract class V2boardFamily implements OldSite
         return (int) ($this->config['captcha_enable'] ?? $this->config['recaptcha_enable'] ?? 0) === 1;
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function captcha(): array
     {
         return ($this->config['captcha_type'] ?? '') !== 'turnstile' ? [] : [
             'captcha_provider' => 'turnstile',
             'turnstile_sitekey' => (string) ($this->config['turnstile_site_key'] ?? ''),
             'turnstile_secret' => (string) ($this->config['turnstile_secret_key'] ?? ''),
-            // It asks before it sends any code by mail, and that takes one in both cases.
             'enable_reg_captcha' => (string) (int) $this->hasCaptcha(),
             'enable_reset_password_captcha' => (string) (int) $this->hasCaptcha(),
         ];
@@ -772,9 +709,7 @@ abstract class V2boardFamily implements OldSite
         return (int) ($this->config['withdraw_close_enable'] ?? 0) !== 1;
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     private function withdrawMethods(): array
     {
         $methods = $this->config['commission_withdraw_method'] ?? self::WITHDRAW_METHODS;
@@ -782,17 +717,11 @@ abstract class V2boardFamily implements OldSite
         return array_filter(is_array($methods) ? $methods : self::decode((string) $methods), is_string(...));
     }
 
-    /**
-     * As .config.php wants it, whose addresses all begin with https://.
-     */
     private static function origin(string $url): string
     {
         return preg_match('~^\s*(?:https?://)?([^/\s]+)~i', $url, $match) === 1 ? 'https://' . strtolower($match[1]) : '';
     }
 
-    /**
-     * The name of any other algorithm does nothing there either.
-     */
     private static function passwordHash(stdClass $user): string
     {
         return match ($user->password_algo) {
@@ -803,9 +732,6 @@ abstract class V2boardFamily implements OldSite
         };
     }
 
-    /**
-     * The text of a plan is HTML, or a JSON list of {feature, support} that some themes read.
-     */
     private static function plainLines(string $content): string
     {
         $list = json_decode($content, true);
@@ -822,9 +748,7 @@ abstract class V2boardFamily implements OldSite
         return implode("\n", array_filter(array_map(trim(...), $lines), static fn (string $line): bool => $line !== ''));
     }
 
-    /**
-     * @return list<int>
-     */
+    /** @return list<int> */
     private static function ids(?string $json): array
     {
         return array_map(static fn (mixed $id): int => (int) $id, array_values(self::decode($json)));

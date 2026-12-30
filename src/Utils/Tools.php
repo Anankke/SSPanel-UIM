@@ -46,9 +46,6 @@ use const PHP_INT_MAX;
 
 final class Tools
 {
-    /**
-     * Get IP location
-     */
     public static function getIpLocation(string $ip): string
     {
         $data = 'GeoIP2 service not configured';
@@ -86,9 +83,6 @@ final class Tools
         return $data;
     }
 
-    /**
-     * Auto convert bytes to human readable format
-     */
     public static function autoBytes($size, int $precision = 2): string
     {
         if ($size < 1) {
@@ -105,9 +99,6 @@ final class Tools
         return round(pow(1024, $base - floor($base)), $precision) . $units[floor($base)];
     }
 
-    /**
-     * Convert human readable format to bytes
-     */
     public static function autoBytesR(string $size): int
     {
         $suffix_single = substr($size, -1);
@@ -143,9 +134,6 @@ final class Tools
         return (int) $bytes;
     }
 
-    /**
-     * Auto convert bandwidth to human readable format
-     */
     public static function autoMbps($size, int $precision = 2): string
     {
         if ($size <= 0) {
@@ -247,17 +235,12 @@ final class Tools
         return $time === 0 ? '-' : date('Y-m-d H:i:s', $time);
     }
 
-    /**
-     * One that no user has, or 0
-     */
     public static function getSsPort(): int
     {
         return self::freeSsPorts()[0] ?? 0;
     }
 
-    /**
-     * @return list<int> in random order
-     */
+    /** @return list<int> */
     public static function freeSsPorts(): array
     {
         $max_port = Config::obtain('max_port');
@@ -363,10 +346,8 @@ final class Tools
     }
 
     /**
-     * What is wrong with the numbers in a form, null when nothing is. A field that is not there is left alone.
-     *
      * @param array<string, mixed> $form
-     * @param array<string, array{string, int, int|float}> $fields name => label, least and most, a float where fractions will do
+     * @param array<string, array{string, int, int|float}> $fields
      */
     public static function numberProblem(array $form, array $fields): ?string
     {
@@ -398,10 +379,6 @@ final class Tools
         return true;
     }
 
-    /**
-     * Check if string is valid JSON
-     * TODO: Remove this function when PHP 8.3 is minimum requirement and replace it with native function
-     */
     public static function isJson(string $string): bool
     {
         if (! json_decode($string)) {
@@ -411,9 +388,6 @@ final class Tools
         return true;
     }
 
-    /**
-     * Where others call the panel: payment gateways and Telegram
-     */
     public static function callbackUrl(string $path): string
     {
         $url = $_ENV['callbackUrl'] ?? '';
@@ -421,9 +395,6 @@ final class Tools
         return ($url === '' ? $_ENV['baseUrl'] : $url) . $path;
     }
 
-    /**
-     * Get site domain
-     */
     public static function getSiteDomain(): string
     {
         return parse_url($_ENV['baseUrl'], PHP_URL_HOST);

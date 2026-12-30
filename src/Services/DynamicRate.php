@@ -22,17 +22,13 @@ final class DynamicRate
     public const RANGES = 2;
     private const METHODS = [0 => 'logistic', 1 => 'linear'];
 
-    /**
-     * 这个节点此刻几倍，计费和给人看的都问这里
-     */
+    // 计费和给人看的都问这里
     public static function now(Node $node): float
     {
         return self::at($node, (int) date('H'), (int) date('i'));
     }
 
-    /**
-     * @return list<float> 每个整点几倍
-     */
+    /** @return list<float> */
     public static function ofDay(Node $node): array
     {
         return array_map(static fn (int $hour): float => self::at($node, $hour, 0), range(0, 23));

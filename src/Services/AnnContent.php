@@ -13,7 +13,6 @@ use function preg_match;
 use function trim;
 use const LIBXML_NOERROR;
 
-// The editor writes addresses relative to a page of the site.
 final class AnnContent
 {
     public const string PAGE = '/user/announcement';

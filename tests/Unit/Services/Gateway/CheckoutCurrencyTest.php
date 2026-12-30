@@ -49,7 +49,7 @@ beforeEach(function () {
     Config::set('paypal_client_secret', 'test-secret');
     $this->stripeApi = new StripeCheckoutApi();
     ApiRequestor::setHttpClient($this->stripeApi);
-    // 漏打桩的请求落到本机关闭的端口，不出网
+    // 这个端口没人监听，漏打桩的请求不会出网
     putenv('HTTPS_PROXY=http://127.0.0.1:9');
 });
 

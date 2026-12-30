@@ -33,9 +33,7 @@ const OLD_REALITY_PROXY = [
     'reality-opts' => ['public-key' => 'HWH9nUGVLDNKHvkt2zFipT5b1d_o0jhi_HGHcNfxrBE', 'short-id' => '02fe39be', 'support-x25519mlkem768' => true],
 ];
 
-/**
- * What V2Board 1.7.4 and the wyx2685 fork answered for nodes of each kind, 2026-12-25
- */
+// Recorded from V2Board 1.7.4 and the wyx2685 fork.
 dataset('old nodes', [
     'single-port Shadowsocks on a port range' => ['shadowsocks', ['cipher' => 'aes-128-gcm', 'port' => '30000-30100'],
         ['cipher' => 'aes-128-gcm', 'obfs' => null, 'obfs_settings' => null],
@@ -114,9 +112,7 @@ dataset('old nodes', [
         ['type' => 'vless', 'uuid' => '{uuid}', 'flow' => 'xtls-rprx-vision'] + OLD_REALITY_PROXY],
 ]);
 
-/**
- * What Xboard answered, 2026-12-25
- */
+// Recorded from Xboard.
 dataset('Xboard nodes', [
     'Shadowsocks 2022' => ['shadowsocks', ['cipher' => '2022-blake3-aes-128-gcm'],
         ['protocol' => 'shadowsocks', 'network' => null, 'networkSettings' => null, 'cipher' => '2022-blake3-aes-128-gcm', 'plugin' => null, 'server_key' => 'OWVjNGNlNDcwMTg4MWU3Mw=='],

@@ -1,9 +1,5 @@
 <?php
 
-/**
- * ResponseHelper Utils tests using Pest
- */
-
 use App\Utils\ResponseHelper;
 use GuzzleHttp\Psr7\HttpFactory;
 use Slim\Http\Factory\DecoratedResponseFactory;

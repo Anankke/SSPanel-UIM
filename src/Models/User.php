@@ -23,61 +23,61 @@ use function round;
 use const PHP_EOL;
 
 /**
- * @property int    $id 用户ID
- * @property string $user_name 用户名
- * @property string $email E-Mail
- * @property string $pass 登录密码
- * @property string $passwd 节点密码
- * @property string $uuid UUID
- * @property int    $u 账户当前上传流量
- * @property int    $d 账户当前下载流量
- * @property int    $transfer_today 账户今日所用流量
- * @property int    $transfer_total 账户累计使用流量
- * @property int    $transfer_enable 账户当前可用流量
- * @property int    $traffic_started_at 流量最近一次重新计的时间，0 为没有记录
- * @property int    $port 端口
- * @property string $last_detect_ban_time 最后一次被封禁的时间
- * @property int    $all_detect_number 累计违规次数
- * @property int    $last_use_time 最后使用时间
- * @property int    $last_check_in_time 最后签到时间
- * @property int    $last_login_time 最后登录时间
- * @property string $reg_date 注册时间
- * @property float  $money 账户余额
- * @property numeric-string $commission 佣金，能转进余额，也能提现
- * @property int    $ref_by 邀请人ID
- * @property int|null $discount 买东西减百分之几，充值不减
- * @property numeric-string|null $commission_rate 返利比例，百分之几，0 跟随站点
- * @property int|null $commission_type 每个被邀请人返几次：0 跟随站点，1 每单都返，2 只返首单
- * @property string $method Shadowsocks加密方式
- * @property string $reg_ip 注册IP
- * @property int    $node_speedlimit 用户限速
- * @property int    $node_iplimit 同时可连接IP数
- * @property int    $is_admin 是否管理员
- * @property int    $im_type 联系方式类型
- * @property string $im_value 联系方式
- * @property int    $contact_method 偏好的联系方式
- * @property int    $daily_mail_enable 每日报告开关
- * @property int    $class 等级
- * @property string $class_expire 等级过期时间
- * @property string $theme 自己挑的网站主题，空的跟随站点
- * @property string $remark 备注
- * @property int    $node_group 节点分组
- * @property string $account_standing 是否封禁，以及由谁封禁：active、banned_manual 或 banned_detect
- * @property int    $detect_ban_until 审计封禁到期的时间，没有审计封禁时为 0
- * @property int    $is_banned 是否封禁，只给旧版本读
- * @property string $banned_reason 封禁理由
- * @property int    $is_shadow_banned 是否处于账户异常状态
- * @property string|null $expire_reminded_for 上一次到期提醒说的是哪个等级过期时间
- * @property int    $traffic_notified 流量提醒
- * @property int|null $remind_expire 到期前提醒他
- * @property int|null $remind_traffic 流量不多时提醒他
- * @property int    $auto_day_trade 流量不足时是否自动用等级天数换
- * @property int    $auto_reset_day 自动重置流量日
- * @property float  $auto_reset_bandwidth 自动重置流量
- * @property string $api_token API 密钥
- * @property int    $is_dark_mode 是否启用暗黑模式
- * @property int    $is_inactive 是否处于闲置状态
- * @property string $locale 显示语言
+ * @property int $id
+ * @property string $user_name
+ * @property string $email
+ * @property string $pass
+ * @property string $passwd 节点用，登录用的是 pass
+ * @property string $uuid
+ * @property int $u
+ * @property int $d
+ * @property int $transfer_today
+ * @property int $transfer_total
+ * @property int $transfer_enable
+ * @property int $traffic_started_at 0 为没有记录
+ * @property int $port
+ * @property string $last_detect_ban_time
+ * @property int $all_detect_number
+ * @property int $last_use_time
+ * @property int $last_check_in_time
+ * @property int $last_login_time
+ * @property string $reg_date
+ * @property float $money
+ * @property numeric-string $commission
+ * @property int $ref_by
+ * @property int|null $discount 减百分之几
+ * @property numeric-string|null $commission_rate 百分之几，0 跟随站点
+ * @property int|null $commission_type 0 跟随站点
+ * @property string $method
+ * @property string $reg_ip
+ * @property int $node_speedlimit
+ * @property int $node_iplimit
+ * @property int $is_admin
+ * @property int $im_type
+ * @property string $im_value
+ * @property int $contact_method
+ * @property int $daily_mail_enable
+ * @property int $class
+ * @property string $class_expire
+ * @property string $theme 空的跟随站点
+ * @property string $remark
+ * @property int $node_group
+ * @property string $account_standing active、banned_manual 或 banned_detect
+ * @property int $detect_ban_until 没有审计封禁时为 0
+ * @property int $is_banned 只给旧版本读
+ * @property string $banned_reason
+ * @property int $is_shadow_banned
+ * @property string|null $expire_reminded_for
+ * @property int $traffic_notified
+ * @property int|null $remind_expire
+ * @property int|null $remind_traffic
+ * @property int $auto_day_trade
+ * @property int $auto_reset_day
+ * @property float $auto_reset_bandwidth
+ * @property string $api_token
+ * @property int $is_dark_mode
+ * @property int $is_inactive
+ * @property string $locale
  *
  * @mixin Builder
  */
@@ -267,17 +267,12 @@ final class User extends Model
         return $this->account_standing !== 'active';
     }
 
-    /**
-     * 没有下过订单的用户，取消了的不算
-     */
     public function isNewUser(): bool
     {
         return ! (new Order())->where('user_id', $this->id)->where('status', '!=', 'cancelled')->exists();
     }
 
-    /**
-     * 更换节点认的凭据，连接密码和 UUID 要一起换，各协议认的不是同一个
-     */
+    // 连接密码和 UUID 要一起换，各协议认的不是同一个
     public function renewConnection(): void
     {
         $this->passwd = Tools::genRandomChar(16);
@@ -292,9 +287,6 @@ final class User extends Model
         (new Link())->where('userid', $this->id)->delete();
     }
 
-    /**
-     * 作废已经给出去的订阅，连同里面的节点凭据
-     */
     public function revokeSubscription(): void
     {
         DB::connection()->transaction(function (): void {
@@ -323,9 +315,6 @@ final class User extends Model
         return $this->delete();
     }
 
-    /**
-     * @return bool false when that account of the service is bound already
-     */
     public function bindIM(ImType $type, string $value): bool
     {
         if ((new self())->where('im_type', $type->value)->where('im_value', $value)->exists()) {
@@ -338,9 +327,7 @@ final class User extends Model
         return $this->save();
     }
 
-    /**
-     * 从原来绑着它的账号换到这个账号。不经 unbindIM，那里会把人踢出群
-     */
+    // 不经 unbindIM，那里会把人踢出群
     public function takeIM(ImType $type, string $value): void
     {
         DB::connection()->transaction(function () use ($type, $value): void {
@@ -415,11 +402,6 @@ final class User extends Model
         }
     }
 
-    /**
-     * 检查多因素认证启用状态
-     *
-     * @return array
-     */
     public function checkMfaStatus(): array
     {
         $fido = (new MFADevice())->where('userid', $this->id)->where('type', 'fido')->first();

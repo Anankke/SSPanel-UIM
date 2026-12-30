@@ -27,19 +27,14 @@ use function min;
 use function sprintf;
 use function time;
 
-/**
- * Gives the money for an activated order back to the balance and takes back what the order gave. Of a top-up it takes the
- * money out of the balance, the administrator pays it back outside the panel. It locks in the order that Purchase does.
- */
+// It locks in the order that Purchase does. The administrator pays a top-up back outside the panel.
 final readonly class Refund
 {
     private const NOT_ACTIVE = '只有已激活、或者用户还剩着它的天数的订单能退款';
 
     /**
      * @param numeric-string $full
-     * @param numeric-string|null $unused null when there is no such part
-     * @param User $after the user without the order, not saved
-     * @param bool $had_cleared whether the order had the used traffic start over that now counts for the plan below
+     * @param numeric-string|null $unused
      */
     private function __construct(
         public string $full,
@@ -49,10 +44,9 @@ final readonly class Refund
     ) {
     }
 
+    // It really does it and rolls it back, so that this is also true for the plan that starts next.
     /**
-     * What a refund would do. It really does it and rolls it back, so that this is also true for the plan that starts next.
-     *
-     * @return array{Refund, User, list<int>} with the user after it and the ids of the orders that start
+     * @return array{Refund, User, list<int>}
      *
      * @throws Refused
      */
@@ -80,9 +74,7 @@ final readonly class Refund
     }
 
     /**
-     * @param bool $unused_only whether what the user has used stays paid
-     *
-     * @return numeric-string what was paid back
+     * @return numeric-string
      *
      * @throws Refused
      */
@@ -96,13 +88,8 @@ final readonly class Refund
         return $paid_back;
     }
 
-    /**
-     * What to lock, read before the transaction: its first plain read may only come once all is locked.
-     *
-     * The orders include those that starting the next plan locks, which otherwise come after the user.
-     *
-     * @return array{orders: list<int>, user: int, invoice: int, inviters: list<int>}
-     */
+    // Read before the transaction, with the orders that starting the next plan locks: orders lock before the user.
+    /** @return array{orders: list<int>, user: int, invoice: int, inviters: list<int>} */
     private static function rowsOf(int $order_id): array
     {
         $invoice_id = (int) Invoice::query()->where('order_id', $order_id)->value('id');
@@ -126,7 +113,7 @@ final readonly class Refund
     /**
      * @param array{orders: list<int>, user: int, invoice: int, inviters: list<int>} $rows
      *
-     * @return array{Refund, numeric-string} with what was paid back
+     * @return array{Refund, numeric-string}
      *
      * @throws Refused
      */
@@ -167,9 +154,7 @@ final readonly class Refund
         return [$refund, $amount];
     }
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     private static function of(Order $order, ?User $user): self
     {
         if ($order->status !== 'activated' && ($order->status !== 'expired' || $order->product_type !== 'tabp')) {
@@ -188,9 +173,7 @@ final readonly class Refund
         };
     }
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     private static function ofTopup(Order $order, User $user): self
     {
         $amount = sprintf('%.2F', $order->content()->amount ?? $order->price);
@@ -211,11 +194,7 @@ final readonly class Refund
         return new self($order->price, PlanValue::ofOrder($user, $order), $after);
     }
 
-    /**
-     * A plan or a time pack. The days of the last one lie behind those of the others, so it goes first.
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     private static function ofDays(Order $order, User $user): self
     {
         $content = $order->content();
@@ -272,9 +251,7 @@ final readonly class Refund
         );
     }
 
-    /**
-     * @param list<Order> $orders
-     */
+    /** @param list<Order> $orders */
     private static function firstPlan(array $orders): ?Order
     {
         foreach ($orders as $order) {
@@ -286,11 +263,7 @@ final readonly class Refund
         return null;
     }
 
-    /**
-     * When the class ends, traffic starts over and takes the packs along, or it can no longer be told apart from theirs.
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     private static function checkPacks(User $user): void
     {
         $packs = Order::query();
@@ -303,9 +276,6 @@ final readonly class Refund
         }
     }
 
-    /**
-     * What the user has used stays used: it counts for the plan that goes on.
-     */
     private static function takePlanTraffic(User $after, User $user, Order $order, ?Order $below): void
     {
         if (Config::obtain('purchase_resets_traffic') === 0) {
@@ -318,9 +288,7 @@ final readonly class Refund
         Entitlement::takeTraffic($after, $bytes, Tools::gbToB($below?->content()->bandwidth ?? 0));
     }
 
-    /**
-     * Bytes that the user has left of those of a plan. Where plans start the traffic over, theirs is used first.
-     */
+    // Where plans start the traffic over, theirs is used first.
     private static function unusedOfPlan(User $user, Order $order): int
     {
         $bytes = Tools::gbToB($order->content()->bandwidth);
@@ -331,8 +299,6 @@ final readonly class Refund
     }
 
     /**
-     * From the commission first, then from the balance. What both lack is only written down.
-     *
      * @param numeric-string $part
      * @param numeric-string $of
      */

@@ -34,9 +34,6 @@ function userUpdateCreateUser(): User
     return $user;
 }
 
-/**
- * The payload the admin edit page sends: every field of the form as a string, checkboxes as "true" or "false".
- */
 function userUpdatePayload(User $user, array $overrides = []): array
 {
     return array_merge([

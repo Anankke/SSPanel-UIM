@@ -7,10 +7,7 @@ namespace App\Services\Subscribe;
 use function in_array;
 use function strtr;
 
-/**
- * Hysteria 2 came with Surge for iOS 5.8 and AnyTLS with 5.17, but a profile can tell versions apart from 5.11 on, and the
- * numbers of those before 5.21 are not published.
- */
+// A profile can tell versions apart from 5.11 on, and the numbers of those before 5.21 are not published.
 final class Surge extends SurgeProfile
 {
     private const IOS_6_0 = 6012000;

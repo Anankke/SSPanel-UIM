@@ -36,12 +36,7 @@ use const JSON_UNESCAPED_UNICODE;
 use const PHP_EOL;
 use const PREG_OFFSET_CAPTURE;
 
-/**
- * SQL Server has no client that writes a database to a file, so this does it over a connection of its own.
- *
- * Every line of the file is JSON: a string is a statement to run, an object has the INSERT for the rows after it, an array
- * is a row, and the last line is the number of lines before it.
- */
+// Each line is JSON: a string is a statement, an object the INSERT for the rows after it, an array a row, the last counts the preceding lines.
 final class SqlServerBackup
 {
     private const BATCH_BYTES = 1048576;
@@ -52,7 +47,6 @@ final class SqlServerBackup
     private const CLUSTERED = 1;
     private const NONCLUSTERED = 2;
 
-    // What would come back as something else or not at all, and what would keep a restore from dropping the tables
     private const UNKNOWN = <<<'SQL'
         SELECT t.name
         FROM sys.tables t
@@ -149,7 +143,6 @@ final class SqlServerBackup
         ORDER BY t.name, i.index_id
         SQL;
 
-    // Every constraint gets its name back, also one that SQL Server made up.
     private const CONSTRAINTS = [
         <<<'SQL'
         SELECT CONCAT('ALTER TABLE ', t.name, ' WITH ', IIF(k.is_not_trusted = 1, 'NOCHECK', 'CHECK'), ' ADD CONSTRAINT ', QUOTENAME(k.name),
@@ -205,9 +198,7 @@ final class SqlServerBackup
         $this->pdo = (new SqlServerConnector())->connect(['host' => $config['write']['host'] ?? $config['host']] + $config);
     }
 
-    /**
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public function dump(string $path): void
     {
         $this->check();
@@ -236,11 +227,7 @@ final class SqlServerBackup
         }
     }
 
-    /**
-     * In one transaction, so that a file that cannot be loaded leaves everything as it was.
-     *
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public function load(string $path): void
     {
         $this->pdo->exec('SET XACT_ABORT ON; SET LOCK_TIMEOUT ' . TableLocks::$seconds * 1000);
@@ -288,9 +275,7 @@ final class SqlServerBackup
         $this->refuseBrokenTriggers();
     }
 
-    /**
-     * SQL Server makes a trigger for a table that does not exist, but not for a column that does not.
-     */
+    // SQL Server makes a trigger for a table that does not exist, but not for a column that does not.
     private function refuseBrokenTriggers(): void
     {
         foreach ($this->query(self::TRIGGERS)->fetchAll(PDO::FETCH_ASSOC) as $trigger) {
@@ -316,14 +301,9 @@ final class SqlServerBackup
         }
     }
 
-    /**
-     * From here on the rows of these tables are read as they are at one moment.
-     *
-     * @return array<string>
-     */
+    /** @return array<string> */
     private function hold(): array
     {
-        // When the site and the backup wait for each other, the site goes on.
         $this->pdo->exec('SET DEADLOCK_PRIORITY LOW');
 
         if ((int) $this->list('SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()')[0] === 1) {
@@ -347,7 +327,7 @@ final class SqlServerBackup
                     $tables
                 )));
 
-                // Unless there is a new one, which has no lock, since the wait for the others
+                // Unless there is a new one, which has no lock, since the wait for the others.
                 if ($this->tables() === $tables) {
                     return $tables;
                 }
@@ -363,8 +343,6 @@ final class SqlServerBackup
     }
 
     /**
-     * Everything but the rows
-     *
      * @return array{create: array<string>, tables: array<string, array{select: string, insert: string, has_identity: bool}>, finish: array<string>}
      */
     private function structure(): array
@@ -453,9 +431,7 @@ final class SqlServerBackup
         ];
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     private function triggers(): array
     {
         $statements = [];
@@ -476,9 +452,7 @@ final class SqlServerBackup
         return $statements;
     }
 
-    /**
-     * SQL Server keeps the text of a trigger as it was when the trigger or its table gets another name.
-     */
+    // SQL Server keeps the text of a trigger as it was when the trigger or its table gets another name.
     private function withPresentNames(string $definition, string $name, string $table): string
     {
         $part = '(?:\[(?:[^]]|]])+]|"(?:[^"]|"")+"|[\w@#$]+)';
@@ -519,7 +493,7 @@ final class SqlServerBackup
     /**
      * @param array{name: string, base: string, type: string} $column
      *
-     * @return array{string, string, string} how to read it, its type in OPENJSON, how to write it
+     * @return array{string, string, string}
      */
     private function conversion(string $table, array $column, string $value): array
     {
@@ -541,10 +515,7 @@ final class SqlServerBackup
         };
     }
 
-    /**
-     * Read after the rows, whose ids it may not fall behind. A table that never had a row takes the number itself as its next id,
-     * another one the number after it.
-     */
+    // Read after the rows, whose ids it may not fall behind. A table that never had a row starts at the number itself.
     private function nextId(string $table, bool $empty): string
     {
         $last = $this->list(<<<'SQL'
@@ -597,9 +568,7 @@ final class SqlServerBackup
         throw new RuntimeException('备份不完整');
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     private function tables(): array
     {
         return $this->list('SELECT QUOTENAME(name) FROM sys.tables WHERE schema_id = SCHEMA_ID() AND is_ms_shipped = 0 ORDER BY name');
@@ -613,9 +582,7 @@ final class SqlServerBackup
         return $this->query(self::COLUMNS, $table)->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * @return array<string> the first column
-     */
+    /** @return array<string> */
     private function list(string $query, int|string ...$values): array
     {
         return $this->query($query, ...$values)->fetchAll(PDO::FETCH_COLUMN);

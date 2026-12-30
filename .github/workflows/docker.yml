@@ -3,7 +3,6 @@ name: Docker Image
 on:
   push:
     tags: [ '[0-9]+.[0-9]+.[0-9]+' ]
-  # Manual runs build both architectures without publishing.
   workflow_dispatch:
 
 permissions:

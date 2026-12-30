@@ -57,9 +57,6 @@ function raceProduct(int $stock): Product
     return $product;
 }
 
-/**
- * What the user buys after this has to wait, so that it can still be cancelled.
- */
 function raceRunningPlan(User $user): void
 {
     $user->update(['class' => 1, 'class_expire' => Tools::toDateTime(time() + 30 * 86400)]);

@@ -17,16 +17,11 @@ use function strtolower;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 
-/**
- * What a back end learns about its node from an answer to UniProxy/config or v2/server/config, in one form for both sites.
- */
 final class ListenerFacts
 {
     private const REALITY = 2;
 
-    // Left out: security, the cipher of VMess clients. It is compared where they get it.
     private const NAMED_SETTINGS = ['path', 'headers', 'host', 'header', 'serviceName', 'security'];
-    // Only Xboard gives them.
     private const PASSED_ON = ['多路复用' => 'multiplex', '自定义出口' => 'custom_outbounds', '自定义路由' => 'custom_routes', '证书设置' => 'cert_config'];
 
     /**
@@ -59,7 +54,6 @@ final class ListenerFacts
                 'hysteria2' => [
                     '上行' => (int) ($answer['up_mbps'] ?? 0),
                     '下行' => (int) ($answer['down_mbps'] ?? 0),
-                    // Xboard does not say, and its back end does not ask.
                     '不看客户端报的带宽' => (bool) ($answer['ignore_client_bandwidth'] ?? ($answer['up_mbps'] ?? 0) + ($answer['down_mbps'] ?? 0) === 0),
                     '混淆' => (string) ($answer['obfs'] ?? ''),
                     '混淆口令' => ($answer['obfs'] ?? '') === '' ? '' : (string) ($answer['obfs-password'] ?? $answer['obfs_password'] ?? ''),
@@ -103,14 +97,11 @@ final class ListenerFacts
         ];
     }
 
-    /**
-     * @param array<string, mixed> $answer
-     */
+    /** @param array<string, mixed> $answer */
     private static function encryption(array $answer): string
     {
         $settings = $answer['encryption_settings'] ?? [];
 
-        // Xboard gives it whole.
         if (($answer['encryption'] ?? '') === '' || $settings === []) {
             return (string) ($answer['decryption'] ?? '');
         }
@@ -159,9 +150,7 @@ final class ListenerFacts
         ];
     }
 
-    /**
-     * @param array<string, mixed> $from
-     */
+    /** @param array<string, mixed> $from */
     private static function filled(array $from, string $key, string $default): string
     {
         $value = (string) ($from[$key] ?? '');

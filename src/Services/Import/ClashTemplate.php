@@ -16,19 +16,10 @@ use function strtr;
 use function var_export;
 use function yaml_parse;
 
-/**
- * A template of V2Board for Clash or Stash as statements for config/appprofile.php.
- */
 final class ClashTemplate
 {
-    /**
-     * @param string $client Clash or Stash, what the names of the variables begin with
-     *
-     * @return string|null null if it cannot be read
-     */
     public static function toPhp(string $client, string $yaml): ?string
     {
-        // Neither tells otherwise than by a warning that it does not understand something.
         set_error_handler(static fn (): bool => true);
 
         try {
@@ -53,7 +44,6 @@ final class ClashTemplate
             static fn (mixed $value): bool => $value !== null
         );
 
-        // The first rule is one that the old site adds to those of the template.
         return self::assign($client . '_Config', $settings)
             . self::assign($client . '_Group_Indexes', [])
             . self::assign($client . '_Group_Config', [
@@ -63,8 +53,6 @@ final class ClashTemplate
     }
 
     /**
-     * The old site adds all nodes to a group, or where it has regular expressions, those whose names match. They come last.
-     *
      * @param array<mixed> $proxies
      *
      * @return list<string>
@@ -84,9 +72,7 @@ final class ClashTemplate
         return [...$named, ...$placed === [] ? ['{nodes}'] : $placed];
     }
 
-    /**
-     * @param array<mixed> $value
-     */
+    /** @param array<mixed> $value */
     private static function assign(string $variable, array $value): string
     {
         return "\$_ENV['{$variable}'] = " . strtr(var_export($value, true), [

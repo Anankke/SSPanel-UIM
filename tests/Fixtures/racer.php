@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-// One of the processes that race() starts: waits for the starting shot, does one thing and says how it went.
-
 use App\Controllers\Admin\OrderController as AdminOrderController;
 use App\Controllers\Admin\TicketController as AdminTicketController;
 use App\Controllers\Admin\WithdrawalController;

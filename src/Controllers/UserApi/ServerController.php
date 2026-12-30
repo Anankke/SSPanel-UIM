@@ -35,9 +35,7 @@ final class ServerController extends Base
         return self::answer($response, $servers);
     }
 
-    /**
-     * @param array<string, string> $args
-     */
+    /** @param array<string, string> $args */
     public function subscribe(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         if (! Config::obtain('Subscribe')) {
@@ -52,9 +50,7 @@ final class ServerController extends Base
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function server(Node $node, int $index): array
     {
         $online = (int) ($node->getNodeOnlineStatus() === self::ONLINE);

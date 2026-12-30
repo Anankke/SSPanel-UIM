@@ -13,15 +13,12 @@ use function explode;
 use function json_encode;
 use function mb_substr;
 
-/**
- * 用账户页给的码绑定。发来码的 Telegram 已经绑着别的账号时先问一句，问的时候码换成只有它自己能用的
- */
 final class Binding
 {
     private const string EXPIRED = '绑定码无效或已过期，请回到网站的账户页，再点一次绑定按钮。';
 
     /**
-     * @return array<string, string> 要发的消息
+     * @return array<string, string>
      *
      * @throws RedisException
      */
@@ -59,11 +56,7 @@ final class Binding
         ];
     }
 
-    /**
-     * @param string $data 按钮上的 bind.yes.码 或 bind.no.码
-     *
-     * @throws RedisException
-     */
+    /** @throws RedisException */
     public static function answer(string $data, string $telegram_id): string
     {
         [, $choice, $code] = explode('.', $data, 3) + ['', '', ''];
@@ -84,7 +77,7 @@ final class Binding
     }
 
     /**
-     * @return array{User|null, int} 码是谁的，还有几秒过期；一个码只取得到一次
+     * @return array{User|null, int}
      *
      * @throws RedisException
      */

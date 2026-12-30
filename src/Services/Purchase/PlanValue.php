@@ -23,26 +23,16 @@ use function sprintf;
 use function strtotime;
 use function time;
 
-/**
- * What a user has not used of his plan and of his orders, in days, traffic and money. It only reads.
- */
 final class PlanValue
 {
     private const DAY = 86400;
-    // A value of purchase_resets_traffic, which is 0 where a plan adds its traffic, and 1 where it starts over.
     private const DAYS_ONLY = 2;
 
-    /**
-     * The order that the plan of the user runs by.
-     */
     public static function current(User $user): ?Order
     {
         return self::plans($user)->first(static fn (Order $order): bool => $order->content()->class === $user->class);
     }
 
-    /**
-     * The product of a plan that has not ended, if its traffic can be bought to start over.
-     */
     public static function resettable(User $user): ?Product
     {
         $product = $user->class > 0 && self::daysLeft($user) > 0 ? Product::query()->find(self::current($user)?->product_id) : null;
@@ -50,9 +40,6 @@ final class PlanValue
         return $product?->content()->reset_price === null ? null : $product;
     }
 
-    /**
-     * What the user pays to have the traffic of his plan start over, null when that is not sold.
-     */
     public static function resetPrice(User $user): ?string
     {
         $listed = self::resettable($user)?->content()->reset_price;
@@ -60,9 +47,6 @@ final class PlanValue
         return $listed === null ? null : Quote::withoutCoupon($user->discount, $listed)->price;
     }
 
-    /**
-     * Whether this order ends the plan of the user when it starts, instead of adding to its days.
-     */
     public static function isEndedBy(User $user, Order $next): bool
     {
         if ($next->product_type !== 'tabp' || $next->activate_mode !== 'now' || $user->class <= 0 || self::daysLeft($user) === 0) {
@@ -78,17 +62,11 @@ final class PlanValue
         return $current !== null && $current->product_id !== $next->product_id;
     }
 
-    /**
-     * Whether a plan bought before the last one has ended adds to the days and leaves the traffic alone.
-     */
     public static function addsDaysOnly(): bool
     {
         return Config::obtain('purchase_resets_traffic') === self::DAYS_ONLY;
     }
 
-    /**
-     * Whether this order adds to the days of the plan and to nothing else.
-     */
     public static function onlyExtends(User $user, Order $next): bool
     {
         return self::addsDaysOnly() && $next->product_type === 'tabp' && $next->activate_mode === 'now'
@@ -97,21 +75,15 @@ final class PlanValue
             && self::current($user) !== null;
     }
 
-    /**
-     * What the user gets back when this order ends his plan, null when it does not or the site gives nothing back.
-     *
-     * @return numeric-string|null
-     */
+    /** @return numeric-string|null */
     public static function returnedFor(User $user, Order $next): ?string
     {
         return Config::obtain('plan_change') === 'credit' && self::isEndedBy($user, $next) ? self::of($user) : null;
     }
 
     /**
-     * What the balance lacks to pay all of a price at once, null when it does not.
-     *
      * @param numeric-string $price
-     * @param numeric-string|null $returned what comes in from the plan of the user, which gets less until he pays
+     * @param numeric-string|null $returned
      *
      * @return numeric-string|null
      */
@@ -131,9 +103,7 @@ final class PlanValue
         return max(0, (int) ceil((strtotime($user->class_expire) - time()) / self::DAY));
     }
 
-    /**
-     * @return numeric-string
-     */
+    /** @return numeric-string */
     public static function of(User $user): string
     {
         $current = self::current($user);
@@ -150,14 +120,7 @@ final class PlanValue
             : self::lastDays($user, $current, $days));
     }
 
-    /**
-     * What the user has not used of an order, null when the order does not tell.
-     *
-     * @param int $days those of the class that he still has from it
-     * @param bool $days_only whether the traffic of the plan below goes on
-     *
-     * @return numeric-string|null
-     */
+    /** @return numeric-string|null */
     public static function ofOrder(User $user, Order $order, int $days = 0, bool $days_only = false): ?string
     {
         $content = $order->content();
@@ -177,9 +140,6 @@ final class PlanValue
             : self::unusedDays($user, $order, $days)));
     }
 
-    /**
-     * Bytes of a traffic pack that the user still has.
-     */
     public static function unusedTraffic(User $user, Order $pack): int
     {
         if ($pack->update_time < self::trafficStart($user)) {
@@ -196,9 +156,7 @@ final class PlanValue
         ));
     }
 
-    /**
-     * When the traffic last started over. Before 26.5.0 nobody wrote that down, then the orders have to tell.
-     */
+    // Before 26.5.0 nobody wrote that down, then the orders have to tell.
     private static function trafficStart(User $user): int
     {
         if ($user->traffic_started_at > 0) {
@@ -221,12 +179,8 @@ final class PlanValue
         return max([$period, ...$orders->get()->map(Stack::earliestStart(...))->values()->all()]);
     }
 
-    /**
-     * What the last days of the plan have cost, order by order from its end. Traffic starts over with a new order, so an
-     * earlier one counts for no more than the current one: else a cheap one would bring back what a dear one has used.
-     *
-     * @return numeric-string
-     */
+    // An earlier order counts for no more than the current one, or a cheap one would bring back what a dear one has used.
+    /** @return numeric-string */
     private static function lastDays(User $user, Order $current, float $days): string
     {
         $value = '0';
@@ -250,9 +204,7 @@ final class PlanValue
         return $value;
     }
 
-    /**
-     * @return Collection<int, Order> newest first
-     */
+    /** @return Collection<int, Order> */
     private static function plans(User $user): Collection
     {
         $orders = Order::query()->where('user_id', $user->id)->where('product_type', 'tabp')->latest('id');
@@ -261,10 +213,7 @@ final class PlanValue
         return $orders->get();
     }
 
-    /**
-     * Whether the traffic was bought to start over in the period that runs: then nothing of the period is paid back, or a
-     * cheap reset would bring back what the used traffic has cost.
-     */
+    // Nothing of a period with a bought reset is paid back, or a cheap reset would bring back what the used traffic has cost.
     private static function wasReset(User $user, Order $current, Content $content): bool
     {
         return Order::query()->where('user_id', $user->id)
@@ -276,9 +225,6 @@ final class PlanValue
             ->exists();
     }
 
-    /**
-     * How many of the days left are not used up by traffic.
-     */
     private static function unusedDays(User $user, Order $current, int $days): float
     {
         $content = $current->content();
@@ -288,7 +234,6 @@ final class PlanValue
             return min($days, $content->class_time * $unused);
         }
 
-        // Traffic used ahead of time has used up the days until it starts over.
         $until_reset = min($days, max(0, ceil(($current->next_reset_at - time()) / self::DAY)));
 
         return $days - max(0, $until_reset - $content->reset_days * $unused);
@@ -303,11 +248,7 @@ final class PlanValue
         return $whole > 0 ? min(1, max(0, $left / $whole)) : 0;
     }
 
-    /**
-     * What so many days of an order have cost, at most all of it.
-     *
-     * @return numeric-string
-     */
+    /** @return numeric-string */
     private static function share(Order $order, float $days): string
     {
         $all = $order->content()->class_time;

@@ -6,9 +6,6 @@ use App\Services\DB;
 use Illuminate\Database\Migrations\Migration;
 
 return new class() extends Migration {
-    /**
-     * Only what is still at the old default: a model that the site chose stays.
-     */
     public function up(): void
     {
         $settings = DB::connection()->table('config');

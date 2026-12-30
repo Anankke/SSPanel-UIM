@@ -14,7 +14,6 @@ it('starts thirty passkey logins a minute for one address', function () {
     $redis = (new Cache())->initRedis();
     $before = $redis->keys('webauthn_assertion_*');
 
-    // Cookies are set, for which it is too late once the test run has printed something.
     set_error_handler(static fn (int $level, string $message): bool => str_contains($message, 'headers already sent'));
 
     try {

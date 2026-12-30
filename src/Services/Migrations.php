@@ -21,9 +21,6 @@ use function preg_match;
 use const ARRAY_FILTER_USE_KEY;
 use const BASE_PATH;
 
-/**
- * The migration files and which of them have run. A migration is known by its file name, YYYYMMDDNN_name.
- */
 final class Migrations
 {
     public const TABLE = 'migrations';
@@ -43,9 +40,7 @@ final class Migrations
         return (int) $name;
     }
 
-    /**
-     * @return array<string, string> name => path, oldest first
-     */
+    /** @return array<string, string> */
     public function files(): array
     {
         // Those of 26.3, YYYYMMDDNN-name, are still there when somebody unpacked this release over it.
@@ -56,19 +51,13 @@ final class Migrations
         );
     }
 
-    /**
-     * The site's own migrations, which are not part of this repository
-     *
-     * @return array<string, string> name => path, oldest first
-     */
+    /** @return array<string, string> */
     public function localFiles(): array
     {
         return $this->migrator->getMigrationFiles(BASE_PATH . '/local/migrations');
     }
 
-    /**
-     * @return array<string> names
-     */
+    /** @return array<string> */
     public function ran(): array
     {
         return $this->repository->repositoryExists() ? $this->repository->getRan() : [];
@@ -84,9 +73,6 @@ final class Migrations
         return array_diff_key($files, array_flip($this->ran()));
     }
 
-    /**
-     * The number of the newest migration that has run, 0 when none has. The site's own ones do not count.
-     */
     public function version(): int
     {
         $ran = array_intersect_key($this->files(), array_flip($this->ran()));
@@ -100,9 +86,6 @@ final class Migrations
         $this->migrator->run($path);
     }
 
-    /**
-     * Note a migration as run without running it
-     */
     public function record(string $name): void
     {
         $this->prepare();

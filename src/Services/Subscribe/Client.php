@@ -62,9 +62,6 @@ final class Client
 
     private const SMART_GROUPS = ['FlClash' => '0.9.6', '(?:StashCore/\S+ )?Stash' => '5.1'];
 
-    /**
-     * What it adds to the link as flag, then its User-Agent
-     */
     public static function name(): string
     {
         $flag = $_GET['flag'] ?? '';
@@ -72,9 +69,7 @@ final class Client
         return (is_string($flag) ? $flag . ' ' : '') . ($_SERVER['HTTP_USER_AGENT'] ?? '');
     }
 
-    /**
-     * @param array<string, mixed> $proxy
-     */
+    /** @param array<string, mixed> $proxy */
     public static function reads(string $format, array $proxy): bool
     {
         foreach (self::SINCE[$format] as $client => $since) {

@@ -36,27 +36,21 @@ final class HtmlReader
     private const array BOLD = ['b', 'strong', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
     private const array CODE = ['code', 'kbd', 'pre', 'samp', 'tt'];
 
-    /**
-     * @var list<Span>
-     */
+    /** @var list<Span> */
     private array $spans = [];
     private int $breaks = 0;
     private ?Span $space = null;
     private bool $atMarker = false;
     private int $rowBreaks = 0;
 
-    /**
-     * @var list<int|null>
-     */
+    /** @var list<int|null> */
     private array $lists = [];
 
     private function __construct()
     {
     }
 
-    /**
-     * @return list<Span>
-     */
+    /** @return list<Span> */
     public static function read(string $html): array
     {
         $reader = new self();

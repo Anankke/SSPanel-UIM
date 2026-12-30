@@ -8,9 +8,7 @@ use Tests\Fixtures\LabDatabase;
 
 const SQL_SERVER_LAB = 'sspanel_test_sql_server';
 
-/**
- * Not the connection of the panel, which gives a datetime without its milliseconds.
- */
+// The connection of the panel gives a datetime without its milliseconds.
 function sqlServer(): PDO
 {
     return new PDO(
@@ -21,9 +19,6 @@ function sqlServer(): PDO
     );
 }
 
-/**
- * All tables with their columns, indexes and constraints, the views and triggers, and the bytes of every value.
- */
 function sqlServerImage(PDO $server): array
 {
     $image = array_map(static fn (string $query): array => $server->query($query)->fetchAll(PDO::FETCH_NUM), [
@@ -67,9 +62,6 @@ function sqlServerImage(PDO $server): array
     return $image;
 }
 
-/**
- * A copy of the backup with another dump in it
- */
 function sqlServerBackupWith(string $path, Closure $change): string
 {
     $copy = $path . '.changed.zip';
@@ -171,7 +163,6 @@ it('brings every table back byte by byte', function () {
     $before = sqlServerImage($this->server);
     $path = $this->backup->create();
 
-    // The second time from what the first one restored
     foreach ([$path, null] as $path) {
         $path ??= $this->backup->create();
         $this->server->exec("DELETE FROM odd WHERE amount = 1; UPDATE odd SET word = NULL; DROP TABLE no_key; CREATE TABLE half_migrated (id int);
@@ -197,7 +188,6 @@ it('leaves everything as it was when a restore fails', function (Closure $break)
     $this->server->exec('DELETE FROM odd WHERE amount = 1');
     $before = sqlServerImage($this->server);
 
-    // ZipArchive also warns of a damaged archive.
     set_error_handler(static fn (): bool => true, E_WARNING);
 
     try {

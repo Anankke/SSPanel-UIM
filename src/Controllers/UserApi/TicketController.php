@@ -69,9 +69,7 @@ final class TicketController extends Base
         return self::answer($response);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function ticket(Ticket $ticket): array
     {
         return [
@@ -86,9 +84,7 @@ final class TicketController extends Base
         ];
     }
 
-    /**
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     private static function messages(Ticket $ticket): array
     {
         $messages = [];

@@ -165,9 +165,7 @@ it('adds the whole payment to balance once when the invoice no longer takes paym
         ->and((new Invoice())->find($invoice->id)->status)->toBe($status);
 })->with(['cancelled', 'paid_gateway', 'refunded_balance']);
 
-/**
- * paylist.gateway 里各网关已经写过的值
- */
+// paylist.gateway 里已经写过这些值
 function paymentGatewayNames(): array
 {
     return [
@@ -226,7 +224,7 @@ it('settles payments started through its own checkout', function (string $gatewa
     Config::set('paypal_client_secret', 'test-secret');
     exchangeRates(['USD' => 0.14]);
     $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
-    // 支付记录在请求网关之前写入，出网全部指向本机关闭的端口
+    // 这个端口没人监听，请求不会出网
     putenv('HTTPS_PROXY=http://127.0.0.1:9');
 
     $user = paymentUser('0');

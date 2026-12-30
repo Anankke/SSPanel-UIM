@@ -20,9 +20,8 @@ use function posix_getpwuid;
 use function touch;
 use const PHP_INT_MAX;
 
+// PHPStan only sees these, and the rules of phpstan.neon only apply, when they are declared.
 /**
- * Manager forwards these to the connection. PHPStan only sees them, and the rules of phpstan.neon only apply, when they are declared.
- *
  * @method static array select(string $query, array $bindings = [])
  * @method static mixed selectOne(string $query, array $bindings = [])
  * @method static array selectResultSets(string $query, array $bindings = [])
@@ -55,9 +54,6 @@ final class DB extends Manager
         $db->getDatabaseManager()->connection('default')->enableQueryLog();
     }
 
-    /**
-     * For a new site on SQLite, whose database is a file.
-     */
     public static function createSqliteFile(): void
     {
         $file = $_ENV['db_database'];

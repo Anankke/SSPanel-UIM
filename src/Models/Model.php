@@ -16,20 +16,15 @@ use function array_map;
 use function array_unique;
 use function sort;
 
-/**
- * @mixin Builder<static>
- */
+/** @mixin Builder<static> */
 abstract class Model extends EloquentModel
 {
-    // SQL Server takes 2100 values in a query
+    // SQL Server takes 2100 values in a query.
     protected const IDS_AT_ONCE = 500;
 
     public $timestamps = false;
     protected $guarded = [];
 
-    /**
-     * The row, locked until the transaction ends.
-     */
     public static function findLocked(int|string|null $id): ?static
     {
         $query = static::query();
@@ -41,7 +36,7 @@ abstract class Model extends EloquentModel
     /**
      * @param array<int|null> $ids
      *
-     * @return Collection<int, static> by id, locked until the transaction ends
+     * @return Collection<int, static>
      */
     public static function findAllLocked(array $ids): Collection
     {
@@ -62,7 +57,7 @@ abstract class Model extends EloquentModel
     public static function lockedById(array $ids): array
     {
         $ids = array_unique(array_filter($ids, static fn (int|string|null $id): bool => $id !== null));
-        // orderBy() is for one query only. In another order two reports would deadlock.
+        // orderBy() only sorts one batch: in another order two reports would deadlock.
         sort($ids);
 
         return array_map(static function (array $ids): Builder {
@@ -77,10 +72,7 @@ abstract class Model extends EloquentModel
         }, array_chunk($ids, self::IDS_AT_ONCE));
     }
 
-    /**
-     * Whether nodes that are connected to the push have to hear of it when this is saved. Whoever writes such a column
-     * without the model calls PushNotice::due() himself.
-     */
+    // Whoever writes such a column without the model calls PushNotice::due() himself.
     protected static function isSeenByNodes(string $column): bool
     {
         return false;
@@ -88,7 +80,7 @@ abstract class Model extends EloquentModel
 
     protected function finishSave(array $options): void
     {
-        // An insert leaves no changes
+        // An insert leaves no changes.
         self::tellNodes($this->getChanges() ?: ($this->wasRecentlyCreated ? $this->getAttributes() : []));
         parent::finishSave($options);
     }
@@ -99,9 +91,7 @@ abstract class Model extends EloquentModel
         self::tellNodes($this->getAttributes());
     }
 
-    /**
-     * @param array<string, mixed> $columns
-     */
+    /** @param array<string, mixed> $columns */
     private static function tellNodes(array $columns): void
     {
         if (array_filter(array_keys($columns), static::isSeenByNodes(...)) !== []) {

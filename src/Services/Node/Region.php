@@ -23,7 +23,6 @@ final class Region
 
     private const FLAG_A = 0x1F1E6;
 
-    // What it is called, what a name says in Chinese for it, the codes for it, and what a name says in English.
     private const REGIONS = [
         'HK' => ['香港', '香港', 'HKG?', 'Hong ?Kong'],
         'MO' => ['澳门', '澳门|澳門', 'MO|MAC', 'Maca[ou]'],
@@ -95,7 +94,7 @@ final class Region
         'CO' => ['哥伦比亚', '哥伦比亚|波哥大', 'COL', 'Colombia|Bogota'],
         'PE' => ['秘鲁', '秘鲁', 'PER', 'Peru|Lima'],
         'MX' => ['墨西哥', '墨西哥', 'MX|MEX', '(?<!New )Mexico'],
-        // CN2 is a network, and names of nodes elsewhere have their carrier or their entry in them.
+        // CN2 is a network.
         'CN' => ['中国大陆', '中国大陆|中國大陸|回国|回國', 'CN(?!2(?![0-9]))|CHN', 'Mainland China'],
     ];
 

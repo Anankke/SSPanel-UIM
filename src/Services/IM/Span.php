@@ -20,9 +20,7 @@ final readonly class Span
     ) {
     }
 
-    /**
-     * @param list<self> $spans
-     */
+    /** @param list<self> $spans */
     public static function add(array &$spans, self $next): void
     {
         $last = array_key_last($spans);

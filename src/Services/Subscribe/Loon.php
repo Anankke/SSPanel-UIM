@@ -14,9 +14,7 @@ use function preg_match;
 use function preg_replace;
 use function str_contains;
 
-/**
- * @phpstan-type Node array<int|string, bool|int|string>
- */
+/** @phpstan-type Node array<int|string, bool|int|string> */
 final class Loon extends Base
 {
     private const SS_METHODS = [
@@ -26,9 +24,7 @@ final class Loon extends Base
         'cast5-cfb', 'des-cfb', 'idea-cfb', 'rc2-cfb', 'seed-cfb', 'salsa20', 'chacha20', 'chacha20-ietf',
     ];
 
-    /**
-     * @param User $user
-     */
+    /** @param User $user */
     public function getContent($user): string
     {
         $nodes = $this->nodes($user);
@@ -210,9 +206,7 @@ final class Loon extends Base
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function encryption(string $encryption): array
     {
         return preg_match('/^\w+\.(\w+)\.(\w+)((?:\.[\d-]{1,19})*)\.(.+)$/', $encryption, $part) !== 1 ? [] : [
@@ -228,9 +222,7 @@ final class Loon extends Base
         return '"' . $value . '"';
     }
 
-    /**
-     * @param Node $node
-     */
+    /** @param Node $node */
     private static function render(array $node): string
     {
         $parts = [];

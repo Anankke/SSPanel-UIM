@@ -11,9 +11,7 @@ use function in_array;
 use function is_object;
 use function substr;
 
-/**
- * What pdo_sqlsrv returns in another way than the other databases: a bigint as a string, a datetime with milliseconds.
- */
+// pdo_sqlsrv returns a bigint as a string and a datetime with milliseconds.
 final class SqlServerStatement extends PDOStatement
 {
     public function fetch(
@@ -50,9 +48,7 @@ final class SqlServerStatement extends PDOStatement
         return $rows;
     }
 
-    /**
-     * @return array<string, string> bigint or datetime, by the name of the column
-     */
+    /** @return array<string, string> */
     private function types(): array
     {
         $types = [];
@@ -61,7 +57,7 @@ final class SqlServerStatement extends PDOStatement
         for ($index = 0; $index < $count; $index++) {
             /** @var array{name: string, 'sqlsrv:decl_type'?: string}|false $column */
             $column = $this->getColumnMeta($index);
-            // "bigint identity" for an id
+            // "bigint identity" for an id.
             $type = $column === false ? '' : explode(' ', $column['sqlsrv:decl_type'] ?? '')[0];
 
             if ($column !== false && in_array($type, ['bigint', 'datetime'], true)) {

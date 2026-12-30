@@ -23,18 +23,14 @@ abstract class Base
     /** @var array<int, float>|null */
     private ?array $rates = null;
 
-    /**
-     * @param Collection<int, Node>|null $nodes of the user, where they were read already
-     */
+    /** @param Collection<int, Node>|null $nodes */
     final public function __construct(private ?Collection $nodes = null, private ?Only $only = null)
     {
     }
 
     abstract public function getContent($user): string;
 
-    /**
-     * @return Collection<int, Node>
-     */
+    /** @return Collection<int, Node> */
     protected function nodes(User $user): Collection
     {
         return $this->nodes ??= Subscribe::getUserNodes($user);
@@ -46,7 +42,7 @@ abstract class Base
         return $this->only ?? Only::of(null);
     }
 
-    /** Isolate invalid VLESS nodes without logging credentials or private keys. */
+    // The log must not get credentials or private keys.
     protected function vlessClient(object $node, mixed $config): ?array
     {
         if (! is_array($config)) {
@@ -62,11 +58,8 @@ abstract class Base
         }
     }
 
-    /**
-     * 只会 Shadowsocks 的客户端怎么连这个节点，它们连不了的为 null。不给 Shadowsocks 2022，老客户端不认
-     *
-     * @return array{port: mixed, method: string, password: string}|null
-     */
+    // 不给 Shadowsocks 2022，老客户端不认
+    /** @return array{port: mixed, method: string, password: string}|null */
     protected function shadowsocks(Node $node, User $user): ?array
     {
         $spec = NodeSpec::of($node);

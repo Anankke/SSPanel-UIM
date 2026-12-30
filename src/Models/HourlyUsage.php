@@ -32,11 +32,8 @@ final class HourlyUsage extends Model
         'usage' => '{}',
     ];
 
-    /**
-     * Adds to the current hour. The caller holds the locks of the users.
-     *
-     * @param array<int, int> $bytes by user id
-     */
+    // The caller holds the locks of the users.
+    /** @param array<int, int> $bytes */
     public static function record(array $bytes): void
     {
         $hour = (int) date('H');

@@ -19,9 +19,7 @@ final class Contents
 {
     private const LAST_SORT = 255;
 
-    /**
-     * @param list<OldText> $notices newest first
-     */
+    /** @param list<OldText> $notices */
     public static function addNotices(array $notices): void
     {
         foreach (array_reverse($notices) as $notice) {
@@ -34,11 +32,8 @@ final class Contents
         }
     }
 
-    /**
-     * They link to each other by their numbers.
-     *
-     * @param list<OldText> $articles in their order
-     */
+    // Articles link to each other by their ids.
+    /** @param list<OldText> $articles */
     public static function addArticles(array $articles): void
     {
         $rows = [];
@@ -59,7 +54,7 @@ final class Contents
 
     /**
      * @param iterable<OldTicket> $tickets
-     * @param array<int, string> $names user id => name
+     * @param array<int, string> $names
      */
     public static function addTickets(iterable $tickets, array $names): int
     {
@@ -96,9 +91,7 @@ final class Contents
         return $count;
     }
 
-    /**
-     * @param list<OldGiftCard> $cards
-     */
+    /** @param list<OldGiftCard> $cards */
     public static function addGiftCards(array $cards): void
     {
         foreach ($cards as $card) {

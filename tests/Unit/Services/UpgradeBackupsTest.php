@@ -19,7 +19,6 @@ beforeEach(function () {
         $names
     );
 
-    // As after two upgrades: what the next one may delete is $due.
     [$this->first, $this->second, $this->now] = array_map(fn (int $days): string => ($this->name)('upgrade', $days), [90, 45, 0]);
     $this->due = [($this->name)('failed', 50), $this->first, ($this->name)('upgrade', 60)];
     ($this->put)($this->second, $this->now, ...$this->due);
@@ -96,7 +95,6 @@ it('deletes nothing while anything is in doubt, and sorts the record out for the
 ]);
 
 it('deletes nothing when the clock was wrong in between', function () {
-    // Two upgrades while it was 50 days behind, then one after it was put right.
     ($this->put)($behind = ($this->name)('upgrade', 51), $still_behind = ($this->name)('upgrade', 49));
 
     expect(($this->finish)($behind))->toBe([])

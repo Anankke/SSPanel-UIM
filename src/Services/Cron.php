@@ -51,7 +51,7 @@ use const PHP_EOL;
 final class Cron
 {
     private const EMAIL_FAILURES_IN_A_ROW = 20;
-    // In seconds, doubled on every retry. The grace is for cron runs that start a bit early.
+    // The grace is for cron runs that start a bit early.
     private const EMAIL_RETRY_AFTER = 300;
     private const EMAIL_RETRY_GRACE = 60;
     // Must be longer than sending one mail can take, or another round sends it a second time.
@@ -518,7 +518,6 @@ final class Cron
             if ($under_limit) {
                 $trade = self::tradeDays($user);
 
-                // The days that were taken are no reminder: he hears of those anyway.
                 if ($user->remind_traffic === 0 && $trade === null) {
                     $user->traffic_notified = true;
                     $user->save();
@@ -656,9 +655,6 @@ final class Cron
         }
     }
 
-    /**
-     * One that cannot be processed must not hold up the ones after it.
-     */
     private static function each(string $what, array $ids, Closure $process): void
     {
         $failed = [];

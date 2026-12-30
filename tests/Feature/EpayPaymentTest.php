@@ -28,9 +28,7 @@ afterEach(function () {
     DB::connection()->rollBack();
 });
 
-/**
- * @return array<string, string> what the gateway is asked to collect
- */
+/** @return array<string, string> */
 function epayAsked(string $link): array
 {
     expect($link)->toStartWith('https://pay.example.com/submit.php?');

@@ -25,11 +25,8 @@ use function time;
 
 final class SignUp
 {
-    /**
-     * A site may ban the new user, see Registration.
-     *
-     * @throws Refused
-     */
+    // The user may come back banned, see Registration.
+    /** @throws Refused */
     public static function register(
         ServerRequestInterface $request,
         string $name,
@@ -76,9 +73,6 @@ final class SignUp
         return $user;
     }
 
-    /**
-     * A user as the settings for new ones say, not saved yet.
-     */
     public static function make(string $name, string $email, #[SensitiveParameter] string $password, int $ref_by): User
     {
         $settings = Config::getClass('reg');
@@ -114,9 +108,7 @@ final class SignUp
         return User::query()->where('id', InviteCode::query()->where('code', $code)->value('user_id') ?? 0)->first();
     }
 
-    /**
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     private static function inviter(string $code): int
     {
         if ($code === '') {

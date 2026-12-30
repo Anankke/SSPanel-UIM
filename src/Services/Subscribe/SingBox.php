@@ -118,7 +118,7 @@ final class SingBox extends Base
                         if ($client === null) {
                             continue 2;
                         }
-                        // Official sing-box has no XHTTP transport and no VLESS encryption; omit rather than emit an invalid outbound.
+                        // sing-box has no XHTTP and no VLESS encryption.
                         if ($client['network'] === 'xhttp' || $client['encryption'] !== 'none') {
                             $node = [];
                             break;
@@ -315,8 +315,6 @@ final class SingBox extends Base
     }
 
     /**
-     * A template that does not say where the nodes go has them in its first two groups.
-     *
      * @param list<array<string, mixed>> $outbounds
      * @param array<int, string> $names
      * @param array<string> $left_out
@@ -368,9 +366,7 @@ final class SingBox extends Base
         ];
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private static function portRanges(string $ports): array
     {
         $ranges = array_filter(explode(',', str_replace('-', ':', (string) preg_replace('/\s+/', '', $ports))));
@@ -381,11 +377,7 @@ final class SingBox extends Base
         ));
     }
 
-    /**
-     * @param string $host the Host header, unless the node says another one
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function transport(NodeSpec $spec, string $host): array
     {
         $config = $spec->config;

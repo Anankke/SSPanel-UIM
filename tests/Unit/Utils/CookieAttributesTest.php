@@ -24,7 +24,7 @@ afterEach(function () {
 function cookieTestServer(): array
 {
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        // Below the ephemeral ports: a connection to one of those that nobody listens on can end up at itself.
+        // Below the ephemeral ports: connecting to one of those that nobody listens on can end up at itself.
         $port = random_int(20000, 32767);
         $pipes = [];
         $process = proc_open(
@@ -42,7 +42,7 @@ function cookieTestServer(): array
 
             if ($socket !== false) {
                 fclose($socket);
-                // Time for a server that found the port taken to exit, it was another one that answered then.
+                // If another server had the port and answered, this one exits now.
                 usleep(50000);
 
                 if (proc_get_status($process)['running']) {

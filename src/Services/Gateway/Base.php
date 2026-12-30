@@ -57,7 +57,6 @@ abstract class Base
             return;
         }
 
-        // 升级到 26.4 以前发起的支付没有记下向网关报的金额和币种
         $recorded = $attempt->asked_currency !== '';
         $asked_amount = $recorded ? $attempt->asked_amount : static::totalAsked($attempt);
         $asked_currency = $recorded ? $attempt->asked_currency : 'CNY';
@@ -94,15 +93,11 @@ abstract class Base
         return $gateway === static::_readableName();
     }
 
-    // In the unit in which the gateway reports amounts.
     protected static function totalAsked(Paylist $attempt): string
     {
         return $attempt->total;
     }
 
-    /**
-     * Where the browser goes when it is done at the gateway: a theme elsewhere says so in the attribute return_url.
-     */
     protected static function getReturnUrl(ServerRequest $request, Invoice $invoice): string
     {
         return $request->getAttribute('return_url')

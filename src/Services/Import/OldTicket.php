@@ -6,9 +6,7 @@ namespace App\Services\Import;
 
 final readonly class OldTicket
 {
-    /**
-     * @param list<array{by_user: bool, text: string, at: int}> $messages oldest first
-     */
+    /** @param list<array{by_user: bool, text: string, at: int}> $messages */
     public function __construct(
         public int $id,
         public int $user_id,

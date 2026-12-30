@@ -6,13 +6,9 @@ namespace App\Services\Import;
 
 final class Report
 {
-    /**
-     * @var array<string, int> what came over => how many
-     */
+    /** @var array<string, int> */
     public array $counts = [];
 
-    /**
-     * @var list<string> what the administrator has to know or do
-     */
+    /** @var list<string> */
     public array $notes = [];
 }

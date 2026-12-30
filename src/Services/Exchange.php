@@ -29,24 +29,19 @@ final class Exchange
 {
     private const int FRESH_FOR = 3600;
     private const int RETRY_AFTER = 300;
-    // 两个来源都取不到时，旧表最多用三天：2021 年底以来人民币对美元、欧元、日元、英镑、港元三天内的变动最大 3.6%，七天到 6.4%
+    // 2021 年底以来人民币对美元、欧元、日元、英镑、港元三天内的变动最大 3.6%，七天到 6.4%
     private const int KEPT_FOR = 86400 * 3;
 
     public function __construct(private readonly ClientInterface $client = new Client())
     {
     }
 
-    /**
-     * 站长可能写成小写，或者多打了空格
-     */
     public static function currency(string $code): string
     {
         return strtoupper(trim($code));
     }
 
-    /**
-     * 取不到汇率表时说不准，当作有
-     */
+    // 取不到汇率表时说不准，当作有
     public function knows(string $currency): bool
     {
         try {
@@ -71,7 +66,7 @@ final class Exchange
     }
 
     /**
-     * @throws DomainException 汇率表里没有目标货币
+     * @throws DomainException
      * @throws GuzzleException
      * @throws RedisException
      */
@@ -83,7 +78,7 @@ final class Exchange
     }
 
     /**
-     * @return array<string, float> 1 个 $from 换多少，按货币代码
+     * @return array<string, float>
      *
      * @throws GuzzleException
      * @throws RedisException
@@ -151,7 +146,7 @@ final class Exchange
      *
      * @return array<string, float>
      *
-     * @throws TransferException 不是一张汇率表
+     * @throws TransferException
      */
     private static function checked(array $rates): array
     {

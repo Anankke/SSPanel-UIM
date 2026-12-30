@@ -96,9 +96,7 @@ final readonly class Only implements Stringable
         return new self($regions, $rates === [] ? null : min($rates), $tags, $is_nothing);
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     public static function knownTags(): array
     {
         $tags = [];
@@ -126,7 +124,7 @@ final readonly class Only implements Stringable
 
     /**
      * @param array<mixed> $written
-     * @param array<mixed> $own of the template
+     * @param array<mixed> $own
      */
     public function hasNone(array $written, array $own = []): bool
     {
@@ -149,19 +147,16 @@ final readonly class Only implements Stringable
     }
 
     /**
-     * @param Collection<int, Node> $nodes what is left of those of the user
+     * @param Collection<int, Node> $nodes
      *
-     * @return array<string> the names of the others
+     * @return array<string>
      */
     public function leftOut(User $user, Collection $nodes): array
     {
         return $this->isAll() ? [] : array_diff(Subscribe::getUserNodes($user)->pluck('name')->all(), $nodes->pluck('name')->all());
     }
 
-    /**
-     * @param string $rules of Clash or Surge
-     * @param array<string> $policies
-     */
+    /** @param array<string> $policies */
     public static function rejected(string $rules, array $policies): string
     {
         $names = implode('|', array_map(static fn (string $name): string => preg_quote($name, '~'), $policies));

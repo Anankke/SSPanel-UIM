@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Prints what the admins get over IM in each case. A process of its own, because it replaces App\Services\IM.
+// Only for a process of its own: it replaces App\Services\IM.
 
 namespace App\Services {
     final class IM

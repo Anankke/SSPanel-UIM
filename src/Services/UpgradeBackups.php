@@ -33,11 +33,6 @@ use const BASE_PATH;
 use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 
-/**
- * Deletes the old ones of the backups that upgrades have made. The names that they get when they are made tell them from
- * those of people, so that one that has been renamed stays, like all that 26.4.0 and 26.4.1 have made. Nothing is deleted
- * as long as anything about them is in doubt.
- */
 final class UpgradeBackups
 {
     private const KEPT = 2;
@@ -46,7 +41,6 @@ final class UpgradeBackups
     private const RECORDED = 10;
 
     private readonly string $directory;
-    // One line for each of the last upgrades that have succeeded: the name of the backup from before it.
     private readonly string $record;
 
     public function __construct(string $root = BASE_PATH)
@@ -55,11 +49,7 @@ final class UpgradeBackups
         $this->record = $this->directory . 'upgraded';
     }
 
-    /**
-     * @param string $path the backup from before an upgrade that has succeeded
-     *
-     * @return list<string> what there is to say about it
-     */
+    /** @return list<string> */
     public function finish(string $path): array
     {
         $name = basename($path);
@@ -93,9 +83,6 @@ final class UpgradeBackups
         return $said;
     }
 
-    /**
-     * After a restore by hand nobody can tell which upgrades still count: the next one may well bring back what this one took.
-     */
     public function forget(): void
     {
         if (file_exists($this->record)) {
@@ -103,9 +90,6 @@ final class UpgradeBackups
         }
     }
 
-    /**
-     * What has happened since this backup is undone, so upgrades from there on do not count any more.
-     */
     public function goBackTo(string $path): void
     {
         $before = $this->lines();
@@ -119,9 +103,7 @@ final class UpgradeBackups
         }
     }
 
-    /**
-     * @param list<string> $succeeded
-     */
+    /** @param list<string> $succeeded */
     private function isInDoubt(array $succeeded): bool
     {
         $made = array_map(self::madeAt(...), $succeeded);
@@ -129,7 +111,6 @@ final class UpgradeBackups
         sort($in_order);
 
         return $made !== $in_order
-            // The clock is or was wrong.
             || max([0, ...array_map(self::madeAt(...), $this->names())]) > (new DateTimeImmutable())->getTimestamp()
             || $this->wayBack() !== '' && ! $this->isBackup($this->wayBack());
     }
@@ -145,9 +126,6 @@ final class UpgradeBackups
         return self::madeAt($name) !== null && is_file($this->directory . $name) && ! is_link($this->directory . $name);
     }
 
-    /**
-     * @return int|null null if this is not the name of a backup
-     */
     private static function madeAt(string $name): ?int
     {
         $kinds = implode('|', [Backup::BY_HAND, Backup::UPGRADE, Backup::FAILED]);
@@ -162,9 +140,7 @@ final class UpgradeBackups
         return $made === false || $made->format('Ymd-His') !== $match[1] ? null : $made->getTimestamp();
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function names(): array
     {
         return array_values(array_filter(array_map(basename(...), glob($this->directory . '*.zip') ?: []), $this->isBackup(...)));
@@ -177,9 +153,7 @@ final class UpgradeBackups
         return is_file($file) ? basename(explode(' ', trim((string) file_get_contents($file)))[1] ?? '?') : '';
     }
 
-    /**
-     * @return array<int, string>
-     */
+    /** @return array<int, string> */
     private function lines(): array
     {
         if (! file_exists($this->record)) {
@@ -192,9 +166,7 @@ final class UpgradeBackups
         return $lines === false ? [''] : $lines;
     }
 
-    /**
-     * @param array<int, string> $names
-     */
+    /** @param array<int, string> $names */
     private function write(array $names): bool
     {
         $text = $names === [] ? '' : implode(PHP_EOL, $names) . PHP_EOL;

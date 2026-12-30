@@ -21,17 +21,12 @@ use function strtr;
 use const PHP_EOL;
 use const PHP_QUERY_RFC3986;
 
-/**
- * The links of all nodes in one base64 text, for clients that take no other format
- */
 final class Links extends Base
 {
     // V2Ray gives the Hysteria 2 links too, unless it is turned off.
     private const FORMATS = [SIP002::class, V2Ray::class, Trojan::class, Hysteria2::class];
 
-    /**
-     * @param User $user
-     */
+    /** @param User $user */
     public function getContent($user): string
     {
         $nodes = $this->nodes($user);
@@ -57,7 +52,7 @@ final class Links extends Base
         $spec = NodeSpec::of($node);
         $password = $spec->ssClientPassword($user);
 
-        // 别的加密方式 SIP002 已经给了
+        // AEAD 的 SIP002 已经给了
         if ($spec->isAead() || $password === null || ! Config::obtain('enable_ss_sub')) {
             return '';
         }

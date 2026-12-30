@@ -2,19 +2,6 @@
 
 declare(strict_types=1);
 
-/*
- * Loopback stand-in for the mail providers: php mail-server.php <port file> <event log> <script as JSON>
- *
- * type http:  an HTTPS proxy that terminates TLS for every host itself. With "status" it answers every request with
- *             that status and "body" ("echo": true answers with the request it got), without it it never answers.
- *             "bad" is the script for a mail to a recipient like bad1@example.com.
- * type smtp:  an SMTP server. "replies" overrides the reply to a step, null means silence from there on;
- *             a reply that is not UTF-8 is written as "base64:...". "delay" is the number of seconds before every
- *             reply, "stall" the step after which the server stops reading, "hangup" the one after which it closes the
- *             connection instead of answering. Recipients starting with "bad" are refused.
- * type stuck: a port with a full accept queue, so that connecting to it never completes.
- */
-
 [, $portFile, $eventLog, $json] = $argv;
 $script = json_decode($json, true);
 

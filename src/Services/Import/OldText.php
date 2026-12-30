@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
-/**
- * A notice or an article of the knowledge base.
- */
 final readonly class OldText
 {
     public function __construct(

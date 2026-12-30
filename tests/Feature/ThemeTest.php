@@ -79,9 +79,7 @@ function themeUser(string $theme): User
     return $user;
 }
 
-/**
- * @return array<string, int> table => id of the row the pages show
- */
+/** @return array<string, int> */
 function themeRows(int $user): array
 {
     $now = time();
@@ -147,9 +145,7 @@ function themeRows(int $user): array
     return $ids;
 }
 
-/**
- * @return array<string> what the parser takes for names of attributes after a quote ended the value too early
- */
+/** @return array<string> */
 function themeStrayAttributes(string $html): array
 {
     $stray = [];

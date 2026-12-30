@@ -9,7 +9,6 @@ it('renders the script of the node form without leaving Smarty tags in it', func
     expect(is_readable($templatePath))->toBeTrue("Template is not readable: {$templatePath}");
     $source = file_get_contents($templatePath);
     expect($source)->toBeString();
-    // Isolate the page body from shared layouts and their application/database dependencies.
     $source = preg_replace('/\{include file=\'admin\/(?:header|footer)\.tpl\'\}/', '', $source);
     $compileDir = sys_get_temp_dir() . '/sspanel-node-template-' . bin2hex(random_bytes(8));
     mkdir($compileDir, 0700);

@@ -38,11 +38,7 @@ afterEach(function () {
     Config::reload();
 });
 
-/**
- * What NodeService::recordTraffic() has to come to, one row after the other.
- *
- * @param list<TrafficDelta> $deltas
- */
+/** @param list<TrafficDelta> $deltas */
 function trafficOneByOne(Node $node, array $deltas): void
 {
     $rate = DynamicRate::now($node);
@@ -83,7 +79,6 @@ it('adds up to the same as one row after the other', function (int $seed) {
     ]);
     $reports = array_map(function () use ($ids, $gone): array {
         shuffle($ids);
-        // The last user is in no report, some are in one twice
         $reported = array_diff(array_slice($ids, 0, mt_rand(1, 128)), [max($ids)]);
 
         return [$this->nodes[mt_rand(0, 4)], array_map(static fn (int $id): TrafficDelta => new TrafficDelta(

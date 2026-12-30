@@ -22,9 +22,6 @@ const DATATABLE_ORDER_BAN_USER_ID = 990002;
 const DATATABLE_ORDER_USER_NAME = 'datatable-order';
 const DATATABLE_ORDER_PAYER_ID = 990003;
 
-/**
- * Endpoint => [path, JSON key of the paginator, column keys in display order, search value].
- */
 function dataTableOrderEndpoints(): array
 {
     return [

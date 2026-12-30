@@ -18,36 +18,23 @@ use function unlink;
 use const BASE_PATH;
 use const VERSION;
 
-/**
- * What the init service of the Docker image has to remember about an upgrade, for docker/rollback.php and for another try.
- */
 final class ImageUpgrade
 {
-    // As long as this is there, nothing has been added to the site since the backup: the init service of every image takes
-    // it out before the site opens, the older ones because xcat Tool importSetting does not know it.
+    // Never add it to settings.json: older images only take it out because importSetting does not know it.
     public const MARK = 'upgrade_backup';
 
     private const RECORD = BASE_PATH . '/storage/backups/last-update';
 
     public static function isDockerSite(): bool
     {
-        // Every Docker site has one of the two in its .env.
         return getenv('SSPANEL_BASE_URL') !== false || getenv('SSPANEL_BASE_URL_FILE') !== false;
     }
 
-    /**
-     * @return string for the host, in the directory of compose.yaml; a site without a pinned version stays without one
-     */
     public static function command(string $version): string
     {
         return "sed -i '/^[^#]*SSPANEL_VERSION *=[^#a-z]*[0-9<]/s/=.*/={$version}/' .env && docker compose pull && docker compose up -d";
     }
 
-    /**
-     * @param string $last what the init service has noted, which it does since 26.4
-     *
-     * @return string the version that the site was on, '' if that cannot be told
-     */
     public static function versionBefore(string $last): string
     {
         if (LegacyDatabase::version() === null) {
@@ -58,10 +45,7 @@ final class ImageUpgrade
         return (new Config())->where('item', 'mailkube_api_key')->exists() ? '26.3.2' : '26.3.1';
     }
 
-    /**
-     * @return array{version: string, backup: string|null}|null the version to go back to, and the backup to restore if
-     *     this version has begun to change the database
-     */
+    /** @return array{version: string, backup: string|null}|null */
     public static function wayBack(string $last): ?array
     {
         [$version, $backup, $target] = array_pad(is_file(self::RECORD) ? explode(' ', trim((string) file_get_contents(self::RECORD))) : [], 3, '');
@@ -84,9 +68,6 @@ final class ImageUpgrade
         }
     }
 
-    /**
-     * @return string|null path of the backup from before the upgrade
-     */
     public static function backup(): ?string
     {
         if (! DB::schema()->hasTable('config')) {

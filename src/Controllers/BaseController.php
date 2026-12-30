@@ -62,9 +62,6 @@ abstract class BaseController
         return $this->view;
     }
 
-    /**
-     * A field as text, empty when the request has none or a list in its place.
-     */
     protected static function input(ServerRequest $request, string $name): string
     {
         $value = $request->getParam($name);

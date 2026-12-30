@@ -19,32 +19,25 @@ use function preg_match;
 use function str_starts_with;
 use function strlen;
 
-/**
- * 每份部署一把节点密钥，管几个节点就有几行，面板只存 SHA-256；整把撤销的不再启用，关掉的全站 muKey 通道不再打开
- */
+// 整把撤销的不再启用，关掉的全站 muKey 通道不再打开
 final class NodeCredential
 {
     public const PURPOSE_NODE = 'node';
-    /** 只能拉用户列表报心跳，拿到的是空表 */
+    // 放它进来的接口只能回空用户表
     public const PURPOSE_TEST_HEARTBEAT = 'test_heartbeat';
     private const PURPOSES = [self::PURPOSE_NODE, self::PURPOSE_TEST_HEARTBEAT];
     private const DEPLOYMENT_PATTERN = '~\A[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._@-]*\z~';
     private const DEPLOYMENT_PREFIX_PATTERN = '~\A[A-Za-z0-9][A-Za-z0-9._-]*/\z~';
     private const DEPLOYMENT_MAX_LENGTH = 128;
 
-    /**
-     * @return Collection<int, stdClass> 这把密钥的每一行，撤销的也在
-     */
+    // 撤销的也在
+    /** @return Collection<int, stdClass> */
     public static function find(#[SensitiveParameter] string $key): Collection
     {
         return self::findByVerifier(hash('sha256', $key));
     }
 
-    /**
-     * 同一校验值对同一节点、部署、用途再签一次回 unchanged；同一部署在用的 node 密钥可以再签给别的节点，也可以签回撤过的；其余重用都拒绝
-     *
-     * @return array{result: string, credential: array<string, mixed>}
-     */
+    /** @return array{result: string, credential: array<string, mixed>} */
     public static function issue(
         int $node_id,
         string $deployment,
@@ -98,11 +91,7 @@ final class NodeCredential
         return ['result' => 'unchanged', 'credential' => self::present($row)];
     }
 
-    /**
-     * 把一份部署已经在用的密钥再签给一个节点
-     *
-     * @return array{result: string, credential: array<string, mixed>}
-     */
+    /** @return array{result: string, credential: array<string, mixed>} */
     public static function issueSameKey(int $node_id, string $deployment, int $now): array
     {
         $verifiers = self::query(null, $deployment, self::PURPOSE_NODE)->whereNull('revoked_at')->distinct()->pluck('verifier');
@@ -118,9 +107,7 @@ final class NodeCredential
         return self::issue($node_id, $deployment, self::PURPOSE_NODE, $verifiers[0], $now);
     }
 
-    /**
-     * @return array{result: string, matched: int, revoked: array<int, int>, already_revoked: array<int, int>}
-     */
+    /** @return array{result: string, matched: int, revoked: array<int, int>, already_revoked: array<int, int>} */
     public static function revokeById(int $credential_id, ?string $deployment, int $now): array
     {
         $query = self::query(null, $deployment, null)->where('id', $credential_id);
@@ -136,17 +123,13 @@ final class NodeCredential
         return self::revoke($query, $now);
     }
 
-    /**
-     * @return array{result: string, matched: int, revoked: array<int, int>, already_revoked: array<int, int>}
-     */
+    /** @return array{result: string, matched: int, revoked: array<int, int>, already_revoked: array<int, int>} */
     public static function revokeByDeployment(string $deployment, ?int $node_id, ?string $purpose, int $now): array
     {
         return self::revoke(self::query($node_id, $deployment, $purpose), $now);
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return array<int, array<string, mixed>> */
     public static function list(
         ?int $node_id,
         ?string $deployment,
@@ -185,9 +168,7 @@ final class NodeCredential
         return $node->where('legacy_mu_allowed', '<>', 0)->update(['legacy_mu_allowed' => 0]) > 0 ? 'closed' : 'unchanged';
     }
 
-    /**
-     * @return array<int, array{node_id: int, legacy_mu_last_used_at: ?int}>
-     */
+    /** @return array<int, array{node_id: int, legacy_mu_last_used_at: ?int}> */
     public static function legacyList(): array
     {
         return (new Node())->where('legacy_mu_allowed', '<>', 0)->orderBy('id')->get()
@@ -198,17 +179,13 @@ final class NodeCredential
             ->all();
     }
 
-    /**
-     * @return Collection<int, stdClass>
-     */
+    /** @return Collection<int, stdClass> */
     private static function findByVerifier(#[SensitiveParameter] string $verifier): Collection
     {
         return DB::table('node_credential')->where('verifier', $verifier)->orderBy('id')->get();
     }
 
-    /**
-     * @param Collection<int, stdClass> $rows
-     */
+    /** @param Collection<int, stdClass> $rows */
     private static function checkShared(Collection $rows, string $deployment, string $purpose): void
     {
         if ($rows->whereNull('revoked_at')->isEmpty()) {
@@ -247,9 +224,7 @@ final class NodeCredential
         return $query;
     }
 
-    /**
-     * @return array{result: string, matched: int, revoked: array<int, int>, already_revoked: array<int, int>}
-     */
+    /** @return array{result: string, matched: int, revoked: array<int, int>, already_revoked: array<int, int>} */
     private static function revoke(Builder $query, int $now): array
     {
         return DB::connection()->transaction(static function () use ($query, $now): array {
@@ -271,9 +246,7 @@ final class NodeCredential
         });
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function present(object $row): array
     {
         return [

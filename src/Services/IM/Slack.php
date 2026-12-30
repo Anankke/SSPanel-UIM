@@ -32,9 +32,7 @@ final class Slack extends Base
         $this->client = $client ?? new Client();
     }
 
-    /**
-     * @throws GuzzleException
-     */
+    /** @throws GuzzleException */
     protected function deliver(string $to, array $spans): void
     {
         $url = 'https://slack.com/api/chat.postMessage';
@@ -73,9 +71,7 @@ final class Slack extends Base
         return ! self::isLong($spans) || self::utf16Length(implode('', array_map(self::markup(...), $spans))) <= self::MAX_LENGTH;
     }
 
-    /**
-     * @param list<Span> $spans
-     */
+    /** @param list<Span> $spans */
     private static function isLong(array $spans): bool
     {
         return mb_strlen(implode('', [...array_column($spans, 'text'), ...array_column($spans, 'url')])) > self::BLOCKS_LENGTH;

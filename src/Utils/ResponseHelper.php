@@ -54,9 +54,7 @@ final class ResponseHelper
         ]);
     }
 
-    /**
-     * 整个响应体就是 $data。反向代理压缩时会把 ETag 改成弱的，所以比较时不看 W/
-     */
+    // 反向代理压缩时会把 ETag 改成弱的，所以比较时不看 W/
     public static function jsonWithEtag(RequestInterface $request, Response $response, array $data): ResponseInterface
     {
         $etag = '"' . hash('xxh64', (string) json_encode($data)) . '"';

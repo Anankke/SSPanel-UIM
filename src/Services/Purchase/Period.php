@@ -11,21 +11,14 @@ use function is_numeric;
 use function preg_match;
 use function trim;
 
-/**
- * A length that a product is sold for, at a price of its own.
- */
 final readonly class Period
 {
-    /**
-     * @param numeric-string $price
-     */
+    /** @param numeric-string $price */
     public function __construct(public int $days, public string $price)
     {
     }
 
     /**
-     * @param string $text one period on a line: its days, a space and its price
-     *
      * @return list<self>
      *
      * @throws Refused

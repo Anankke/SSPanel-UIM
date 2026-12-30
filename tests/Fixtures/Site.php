@@ -10,9 +10,6 @@ use Illuminate\Database\Connection;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 
-/**
- * A panel of its own in a temporary directory, with an empty database, a web server and the files of tests/Fixtures/site
- */
 final class Site
 {
     public readonly string $path;
@@ -22,9 +19,7 @@ final class Site
     private readonly int $port;
     private $server;
 
-    /**
-     * @param list<string> $local files and directories of tests/Fixtures/site to add
-     */
+    /** @param list<string> $local */
     public function __construct(array $local = [])
     {
         $this->database = 'sspanel_site_' . bin2hex(random_bytes(6));
@@ -71,9 +66,7 @@ final class Site
         exec('rm -rf ' . escapeshellarg($this->path));
     }
 
-    /**
-     * @return array{int, string} exit code and output
-     */
+    /** @return array{int, string} */
     public function xcat(string ...$arguments): array
     {
         $command = array_map('escapeshellarg', [PHP_BINARY, 'xcat', ...$arguments]);
@@ -82,9 +75,7 @@ final class Site
         return [$code, implode(PHP_EOL, $output)];
     }
 
-    /**
-     * @return array{int, string} exit code and output
-     */
+    /** @return array{int, string} */
     public function xcatAnswering(string $answer, string ...$arguments): array
     {
         $command = array_map('escapeshellarg', [PHP_BINARY, 'xcat', ...$arguments]);
@@ -109,9 +100,7 @@ final class Site
         return $this->requestAsync($method, $path, $options)->wait();
     }
 
-    /**
-     * For requests at the same time, which need PHP_CLI_SERVER_WORKERS in the environment when the panel is made
-     */
+    // Needs PHP_CLI_SERVER_WORKERS in the environment before the panel is made.
     public function requestAsync(string $method, string $path, array $options = []): PromiseInterface
     {
         return $this->client->requestAsync($method, 'http://127.0.0.1:' . $this->port . $path, [
@@ -127,7 +116,7 @@ final class Site
         $log = $this->path . '/server.log';
 
         for ($attempt = 0; $attempt < 10; $attempt++) {
-            // Below the ephemeral ports: a connection to one of those that nobody listens on can end up at itself.
+            // Below the ephemeral ports: connecting to one of those that nobody listens on can end up at itself.
             $port = random_int(20000, 32767);
             $server = proc_open(
                 [PHP_BINARY, '-S', '127.0.0.1:' . $port, 'public/index.php'],

@@ -12,21 +12,13 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
-/**
- * Stands in for api.openai.com: once installed, the OpenAI client sends its requests here and gets $answer.
- */
 final class OpenAiDouble implements ClientInterface, DiscoveryStrategy
 {
-    /**
-     * @var list<array<string, mixed>>
-     */
+    /** @var list<array<string, mixed>> */
     public static array $sent = [];
 
     public static string $answer = 'answer';
 
-    /**
-     * What happens while the answer is being written.
-     */
     public static ?Closure $meanwhile = null;
 
     public static function install(): void

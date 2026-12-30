@@ -233,7 +233,6 @@ final class Epay extends Base
 
     private static function isPaid(array $order, string $trade_no): bool
     {
-        // 有的网关把数字写成字符串
         return in_array($order['code'] ?? null, [1, '1'], true)
             && ($order['out_trade_no'] ?? null) === $trade_no
             && in_array($order['status'] ?? null, [1, '1'], true)

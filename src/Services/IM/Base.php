@@ -33,7 +33,7 @@ abstract class Base
         $this->deliver($to, $this->fit([new Span(mb_scrub($msg, 'UTF-8'))], [], self::CUT));
     }
 
-    // $end is never cut. With {count} in $cut only whole lines go, and that is how many.
+    // $end is never cut. With {count} in $cut only whole lines are left out; it counts those that are not blank.
     public function sendHtml(string $to, string $html, string $end = '', string $cut = self::CUT): void
     {
         $spans = HtmlReader::read($html);
@@ -41,14 +41,10 @@ abstract class Base
         $this->deliver($to, $this->fit($spans, $spans === [] || $end === [] ? $end : [new Span("\n\n"), ...$end], $cut));
     }
 
-    /**
-     * @param list<Span> $spans
-     */
+    /** @param list<Span> $spans */
     abstract protected function deliver(string $to, array $spans): void;
 
-    /**
-     * @param list<Span> $spans
-     */
+    /** @param list<Span> $spans */
     abstract protected function fits(array $spans): bool;
 
     protected static function utf16Length(string $text): int

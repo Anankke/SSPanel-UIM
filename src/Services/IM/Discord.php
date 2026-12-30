@@ -93,9 +93,7 @@ final class Discord extends Base
             && self::utf16Length(self::markdown($spans)) <= self::MAX_LENGTH;
     }
 
-    /**
-     * @param list<Span> $spans
-     */
+    /** @param list<Span> $spans */
     private static function markdown(array $spans): string
     {
         $content = '';

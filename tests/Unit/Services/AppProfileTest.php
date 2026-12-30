@@ -51,7 +51,6 @@ beforeEach(function () {
     $this->own = fn (?string $source = null): string|int|false => $source === null
         ? file_get_contents($this->root . '/config/appprofile.php')
         : file_put_contents($this->root . '/config/appprofile.php', $source);
-    // What the panel gets to see
     $this->templates = function (): array {
         $before = $_ENV;
         require $this->root . '/config/appprofile.php';

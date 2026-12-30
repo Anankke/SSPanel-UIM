@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-// Runs what argv names for a user who gets notices in Telegram, while api.telegram.org cannot be reached.
-
 use App\Models\Config;
 use App\Models\LoginIp;
 use App\Models\SubscribeLog;

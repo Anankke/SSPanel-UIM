@@ -25,7 +25,6 @@ use function strtotime;
 
 final class AccountController extends Base
 {
-    // V2Board has other kinds of gift cards, ours add to the balance.
     private const GIFT_CARD_BALANCE = 1;
 
     public function checkLogin(ServerRequest $request, Response $response): ResponseInterface
@@ -76,7 +75,6 @@ final class AccountController extends Base
                 continue;
             }
 
-            // Themes send a number, its digits or a boolean.
             if (! in_array($on, [0, 1, '0', '1', true, false], true)) {
                 throw new RequestRefused('提醒只能是开或者关');
             }
@@ -153,7 +151,6 @@ final class AccountController extends Base
 
         foreach ($days as $day) {
             $log[] = [
-                // Upload and download are not kept apart, and the rate is already in.
                 'u' => 0,
                 'd' => (int) array_sum((array) json_decode($day->usage, true)),
                 'record_at' => (int) strtotime($day->date),

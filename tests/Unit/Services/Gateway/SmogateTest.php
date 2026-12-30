@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 namespace App\Services\Gateway {
-    // Smogate 直接调用 curl_*，在它的命名空间里顶替，测试不出网
+    // 顶替 Smogate 直接调用的 curl_*，测试不出网
     function curl_setopt(\CurlHandle $handle, int $option, mixed $value): bool
     {
         if ($option === CURLOPT_POSTFIELDS) {

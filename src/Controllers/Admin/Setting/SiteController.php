@@ -27,11 +27,7 @@ use function trim;
 use const BASE_PATH;
 use const FILTER_VALIDATE_INT;
 
-/**
- * Every setting of the classes below gets its field from what settings.json says about it.
- *
- * @phpstan-import-type Setting from Config
- */
+/** @phpstan-import-type Setting from Config */
 final class SiteController extends BaseController
 {
     private const TABS = [
@@ -67,9 +63,7 @@ final class SiteController extends BaseController
         return $response->write((string) $view->fetch('admin/setting/site.tpl'));
     }
 
-    /**
-     * @param array<string, string> $args
-     */
+    /** @param array<string, string> $args */
     public function save(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $values = [];
@@ -108,17 +102,13 @@ final class SiteController extends BaseController
         ]);
     }
 
-    /**
-     * @param bool|int|array<mixed>|string $value
-     */
+    /** @param bool|int|array<mixed>|string $value */
     private static function toField(bool|int|array|string $value): string
     {
         return is_array($value) ? implode("\n", $value) : (string) (is_bool($value) ? (int) $value : $value);
     }
 
-    /**
-     * @return array<string, Setting>
-     */
+    /** @return array<string, Setting> */
     private static function settings(): array
     {
         return array_filter(
@@ -130,7 +120,7 @@ final class SiteController extends BaseController
     /**
      * @param Setting $setting
      *
-     * @return array<int|string, string> labels by value, empty if any value will do
+     * @return array<int|string, string>
      */
     private static function options(array $setting): array
     {
@@ -146,9 +136,7 @@ final class SiteController extends BaseController
         };
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function names(string ...$patterns): array
     {
         $names = [];
@@ -162,9 +150,7 @@ final class SiteController extends BaseController
         return self::same(...$names);
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function same(string ...$values): array
     {
         return array_combine($values, $values);

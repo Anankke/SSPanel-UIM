@@ -20,7 +20,7 @@ final class Rows
 
     /**
      * @param class-string<Model> $model
-     * @param array<array<string, mixed>> $rows all with the same columns
+     * @param array<array<string, mixed>> $rows
      */
     public static function add(string $model, array $rows): void
     {
@@ -38,9 +38,8 @@ final class Rows
         isset($first['id']) ? self::numbered($model, $insert) : $insert();
     }
 
+    // SQL Server takes ids that come along only when told, and for one table at a time.
     /**
-     * For rows that keep the id of the old site, which SQL Server takes only when told, and for one table at a time.
-     *
      * @template T
      *
      * @param class-string<Model> $model

@@ -39,18 +39,11 @@ use const CURLOPT_SSL_VERIFYPEER;
 use const PHP_MINOR_VERSION;
 use const PHP_VERSION;
 
-/**
- * A check returns its status (ok, warning or error) and what to tell the admin.
- *
- * @phpstan-type Check array{status: string, text: string}
- */
+/** @phpstan-type Check array{status: string, text: string} */
 final class Health
 {
-    /** Not a job: a row that says when the site was installed or upgraded, the first round after that deletes it. */
     private const FIRST_ROUND = 'first_round';
-    /** Not a job either: the last run that found another one at work, which deletes it when it is done. */
     private const SKIPPED_ROUND = 'skipped_round';
-    /** Jobs without which the site works, they are not among its failures. */
     private const DOWNLOADS = [ClientFiles::JOB, GeoIP2::JOB];
     private const DOWNLOAD_TIME = 10800;
     private const CRON_STOPPED_AFTER = 900;
@@ -63,9 +56,7 @@ final class Health
     private const GEOIP_OLD_AFTER = 86400 * 180;
     private const CERTIFICATE_DUE_WITHIN = 86400 * 7;
 
-    /**
-     * @return array<string, Check>
-     */
+    /** @return array<string, Check> */
     public static function checks(): array
     {
         return [
@@ -82,9 +73,7 @@ final class Health
         ];
     }
 
-    /**
-     * @return array<string> what keeps the site from doing its work right now
-     */
+    /** @return array<string> */
     public static function failures(): array
     {
         return array_keys(array_filter(
@@ -93,9 +82,7 @@ final class Health
         ));
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function cron(): array
     {
         $last = self::lastCronRun();
@@ -126,9 +113,7 @@ final class Health
         return self::result('ok', '上次运行于 ' . Tools::toDateTime($last));
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function dailyJob(): array
     {
         $job = (new ScheduledJob())->find('today_bandwidth_reset');
@@ -142,9 +127,7 @@ final class Health
         return self::result('ok', '上次运行于 ' . Tools::toDateTime($last));
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function mail(): array
     {
         $queued = (new EmailQueue())->count();
@@ -162,9 +145,7 @@ final class Health
         return self::result('ok', $text);
     }
 
-    /**
-     * @return array<string, Check> empty while nothing was dropped
-     */
+    /** @return array<string, Check> */
     public static function droppedMail(): array
     {
         $since = time() - DroppedEmail::KEPT_DAYS * 86400;
@@ -188,9 +169,7 @@ final class Health
         return ['丢弃的邮件' => self::result('warning', $text)];
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function storage(): array
     {
         $directories = array_filter(
@@ -203,13 +182,10 @@ final class Health
             : self::result('error', '网站用户写不了 ' . implode('、', $directories));
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function php(): array
     {
-        // PHP 8.4 came out in 2024, one minor version follows every year, and each gets fixes until the end of its fourth
-        // year after that: https://www.php.net/supported-versions.php
+        // 8.4 came out in 2024, one minor version follows every year, and each gets fixes until the end of its fourth year after that.
         $until = (2024 + PHP_MINOR_VERSION) . '-12-31';
 
         return date('Y-m-d') > $until
@@ -217,9 +193,7 @@ final class Health
             : self::result('ok', PHP_VERSION . "，安全更新到 {$until}");
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function geoip(): array
     {
         if (! GeoIP2::isConfigured()) {
@@ -246,9 +220,7 @@ final class Health
             : self::result('ok', $text);
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function telegram(): array
     {
         if (Config::obtain('telegram_token') === '') {
@@ -262,9 +234,7 @@ final class Health
             : self::result(Webhook::isUnknown() ? 'ok' : 'warning', $problem);
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function clientFiles(): array
     {
         $problem = self::downloadProblem(ClientFiles::JOB);
@@ -274,9 +244,7 @@ final class Health
             : self::result('warning', $problem . '。已有的文件照常提供，每六小时再试一次，也可以运行 php xcat ClientDownload');
     }
 
-    /**
-     * @return array<string, Check> empty where the push process was never started, or was stopped on purpose
-     */
+    /** @return array<string, Check> */
     public static function nodePush(): array
     {
         $status = PushStatus::last();
@@ -288,9 +256,7 @@ final class Health
         ];
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     public static function certificate(): array
     {
         $statuses = [];
@@ -330,9 +296,6 @@ final class Health
         ScheduledJob::query()->whereIn('name', self::DOWNLOADS)->update(['slot' => '']);
     }
 
-    /**
-     * A round that takes long is not a cron that has stopped.
-     */
     public static function cronStillOn(): void
     {
         ScheduledJob::query()->updateOrCreate(
@@ -341,9 +304,6 @@ final class Health
         );
     }
 
-    /**
-     * Tells the admins about the rounds before, while nothing in this one can fail the same way yet.
-     */
     public static function cronStarted(): void
     {
         $last = self::lastCronRun();
@@ -406,9 +366,7 @@ final class Health
         return (int) ScheduledJob::query()->max('started_at_s');
     }
 
-    /**
-     * @return list<ScheduledJob>
-     */
+    /** @return list<ScheduledJob> */
     private static function brokenJobs(): array
     {
         $broken = [];
@@ -478,9 +436,7 @@ final class Health
         return $expires === false ? null : $expires;
     }
 
-    /**
-     * @return Check
-     */
+    /** @return Check */
     private static function result(string $status, string $text): array
     {
         return ['status' => $status, 'text' => $text];

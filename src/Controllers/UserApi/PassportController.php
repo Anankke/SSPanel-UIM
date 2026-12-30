@@ -91,11 +91,7 @@ final class PassportController extends Base
         return strtolower(trim((string) (new AntiXSS())->xss_clean(self::input($request, 'email'))));
     }
 
-    /**
-     * There is no captcha here, so an address may not try many accounts, nor many addresses one account.
-     *
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     private static function limitLogins(string ...$keys): void
     {
         foreach ($keys as $key) {
@@ -105,9 +101,7 @@ final class PassportController extends Base
         }
     }
 
-    /**
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     private static function refuseBanned(User $user): void
     {
         if ($user->isBanned()) {

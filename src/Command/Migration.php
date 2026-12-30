@@ -45,7 +45,6 @@ final class Migration extends Command
     public const EXIT_USAGE = 2;
     public const EXIT_LOCKED = 3;
 
-    // Of 26.4.0 and 26.4.1, nothing uses it any more.
     private const OLD_LOCK_TABLE = 'migration_locks';
 
     public string $description = <<< END
@@ -87,7 +86,6 @@ END;
         }
 
         if (is_int($target) && LegacyDatabase::version() !== null) {
-            // People type the number of the release they come from.
             $target = 'latest';
         }
 
@@ -100,7 +98,7 @@ END;
         }
 
         $this->lock();
-        // Again, for what another migration did in between.
+        // Again: another migration may have run in between.
         $this->check($target);
 
         if (LegacyDatabase::version() !== null || $this->files($target) !== []) {
@@ -224,9 +222,7 @@ END;
             : 'The database has a db_version but the server is not MariaDB, the only one that releases with a db_version ran on.';
     }
 
-    /**
-     * Only for a database that is still empty: another key logs everybody out, another muKey locks the nodes out.
-     */
+    // Only for an empty database: another key logs everybody out, another muKey locks the nodes out.
     private function setKeys(): void
     {
         $names = array_filter(['key', 'muKey'], static fn (string $name): bool => ($_ENV[$name] ?? '') === 'ChangeMe');
@@ -293,9 +289,7 @@ END;
         LegacyDatabase::forgetVersion();
     }
 
-    /**
-     * @return array<string, string> name => path of what is still to run
-     */
+    /** @return array<string, string> */
     private function files(int|string $target): array
     {
         $files = $this->migrations->files();

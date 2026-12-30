@@ -50,21 +50,17 @@ it('validates data correctly', function () {
 
     expect(DynamicRate::validateData($max_rate, $max_rate_time, $min_rate, $min_rate_time))->toBeTrue();
 
-    // Test with invalid max rate
     $max_rate = -1;
     expect(DynamicRate::validateData($max_rate, $max_rate_time, $min_rate, $min_rate_time))->toBeFalse();
 
-    // Test with invalid max rate time
     $max_rate = 3;
     $max_rate_time = 25;
     expect(DynamicRate::validateData($max_rate, $max_rate_time, $min_rate, $min_rate_time))->toBeFalse();
 
-    // Test with invalid min rate
     $max_rate_time = 22;
     $min_rate = -1;
     expect(DynamicRate::validateData($max_rate, $max_rate_time, $min_rate, $min_rate_time))->toBeFalse();
 
-    // Test with invalid min rate time
     $min_rate = 0.5;
     $min_rate_time = -1;
     expect(DynamicRate::validateData($max_rate, $max_rate_time, $min_rate, $min_rate_time))->toBeFalse();

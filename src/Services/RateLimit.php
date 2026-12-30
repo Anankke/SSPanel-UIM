@@ -52,9 +52,6 @@ final class RateLimit
         return true;
     }
 
-    /**
-     * Counts one more update of a subscription and says how many seconds it has to wait, 0 when it need not.
-     */
     public function secondsToNextUpdate(string $ip, string $token): int
     {
         foreach ([[$this->getSubIpLimiter(), $ip], [$this->getSubTokenLimiter(), $token]] as [$limiter, $value]) {
@@ -73,9 +70,6 @@ final class RateLimit
         $this->redis->del(self::LOGIN_PREFIX . $value . ':' . self::LOGIN_INTERVAL);
     }
 
-    /**
-     * 这一分钟是不是已经错满了，只看不计数
-     */
     public function isNodeIpRefused(string $ip): bool
     {
         return (int) $this->redis->get(self::NODE_IP_PREFIX . $ip . ':60') >= Config::obtain('rate_limit_webapi_ip');

@@ -6,9 +6,7 @@ namespace App\Services;
 
 use RuntimeException;
 
-/**
- * The message is shown to the user.
- */
+// The message is shown to the user.
 abstract class Refused extends RuntimeException
 {
 }

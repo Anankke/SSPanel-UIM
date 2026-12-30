@@ -1,7 +1,6 @@
 {include file='user/header.tpl'}
 
 <style>
-/* Animation classes for collapsible sections */
 .collapsible-section {
     transition: all 0.35s ease;
     overflow: hidden;
@@ -17,13 +16,11 @@
     transform: scale(1);
 }
 
-/* Client item hover effects */
 .client-item:hover {
     border-color: var(--tblr-primary) !important;
     box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
 }
 
-/* Copy button feedback */
 .copy.copied {
     background-color: var(--tblr-success) !important;
     border-color: var(--tblr-success) !important;
@@ -65,11 +62,10 @@
         white-space: nowrap;
     }
     
-    /* Enhanced mobile button styles */
     .btn-group-vertical .btn {
         padding: 0.75rem 1rem;
         font-size: 0.9rem;
-        min-height: 44px; /* iOS recommended touch target */
+        min-height: 44px;
     }
     
     .btn-group-vertical {
@@ -80,7 +76,6 @@
         padding: 1rem !important;
     }
     
-    /* Recommended client cards on mobile */
     .recommended-section .card-body {
         padding: 1rem;
     }
@@ -102,7 +97,6 @@
     }
 }
 
-/* 手风琴样式 */
 .accordion-button:not(.collapsed) {
     background: var(--tblr-primary-lt);
     color: var(--tblr-primary);
@@ -122,7 +116,6 @@
     }
 }
 
-/* 敏感信息模糊效果 */
 .spoiler {
     filter: blur(5px);
     transition: filter 0.3s;
@@ -592,13 +585,13 @@
         if (userAgent.indexOf("Android") !== -1) return "Android";
         if (userAgent.match(/iPhone|iPad|iPod/i)) return "iOS";
         if (userAgent.indexOf("Linux") !== -1) return "Linux";
-        return "Windows"; // default
+        return "Windows";
     }
     
 
     const CONFIG = {
-        ANIMATION_DURATION: 350,        // 动画持续时间（毫秒）
-        FEEDBACK_TIMEOUT: 2000,         // 反馈提示持续时间（毫秒）
+        ANIMATION_DURATION: 350,
+        FEEDBACK_TIMEOUT: 2000,
         CLIPBOARD_SUCCESS_TEXT: '已复制',
         CLIPBOARD_ERROR_TEXT: '复制失败，请手动选择并复制',
         CLASSES: {

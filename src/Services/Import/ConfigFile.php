@@ -26,9 +26,6 @@ use const ARRAY_FILTER_USE_BOTH;
 use const BASE_PATH;
 use const PHP_EOL;
 
-/**
- * Has this site answer the back ends and subscription links of the old one: the settings for that are in .config.php.
- */
 final readonly class ConfigFile
 {
     private const KEY = 'muKey';
@@ -40,9 +37,9 @@ final readonly class ConfigFile
     }
 
     /**
-     * @param array<string, string> $addresses webAPIUrl and subUrl
+     * @param array<string, string> $addresses
      *
-     * @return list<string> what the administrator has to know
+     * @return list<string>
      */
     public function adopt(string $server_token, array $addresses): array
     {
@@ -71,9 +68,7 @@ final readonly class ConfigFile
         return $settings === [] ? $notes : [...$notes, $this->write($settings)];
     }
 
-    /**
-     * @param array<string, string> $settings
-     */
+    /** @param array<string, string> $settings */
     private function write(array $settings): string
     {
         $path = (string) realpath($this->root . '/config/.config.php');
@@ -111,9 +106,6 @@ final readonly class ConfigFile
         return "\$_ENV['{$key}'] = " . var_export($value, true) . ';';
     }
 
-    /**
-     * In place of the last assignment of it, which is the one that counts, or at the end.
-     */
     private static function assign(string $source, string $key, string $value): string
     {
         $code = '';

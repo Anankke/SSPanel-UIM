@@ -26,14 +26,9 @@ final class StartCommand extends Command
      */
     protected string $description = '[群组/私聊] Bot 初始命令';
 
-    /**
-     * @var string Command Argument Pattern
-     */
     protected string $pattern = '{code}';
 
-    /**
-     * @throws RedisException
-     */
+    /** @throws RedisException */
     public function handle(): void
     {
         $update = $this->update;

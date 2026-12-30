@@ -27,27 +27,17 @@ use function iterator_count;
 use function iterator_to_array;
 use function max;
 
-/**
- * Fills an empty site from another one, all of it or nothing.
- */
 final class Importer
 {
     private const EMPTY_TABLES = [User::class, Product::class, Order::class, Node::class, Docs::class];
     private const NUMBERED_TABLES = ['user', 'product', 'order', 'invoice', 'node', 'docs'];
 
-    /**
-     * Whether this site has data already, wherever it came from.
-     */
     public static function isFilled(): bool
     {
         return array_any(self::EMPTY_TABLES, static fn (string $model): bool => $model::query()->exists());
     }
 
-    /**
-     * Reads all of the old site and changes nothing: what cannot be brought over has to show before this site is emptied.
-     *
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function check(OldSite $site): void
     {
         $obstacles = $site->obstacles();
@@ -70,9 +60,7 @@ final class Importer
         }
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function run(OldSite $site, int $now): Report
     {
         if (self::isFilled()) {
@@ -156,9 +144,7 @@ final class Importer
         return $report;
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function startWith(OldPlan $plan, OldTrial $trial, Access $access): array
     {
         ['class' => $class, 'group' => $group] = $access->ofGroup($plan->group_id);
@@ -187,9 +173,7 @@ final class Importer
         )));
     }
 
-    /**
-     * PostgreSQL does not notice numbers that a row brings along.
-     */
+    // PostgreSQL does not notice numbers that a row brings along.
     private static function continueNumbers(): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {

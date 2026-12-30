@@ -1,9 +1,5 @@
 <?php
 
-/**
- * ClassHelper Utils tests using Pest
- */
-
 use App\Utils\ClassHelper;
 
 beforeEach(function () {

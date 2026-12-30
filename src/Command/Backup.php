@@ -17,7 +17,6 @@ final class Backup extends Command
 
     public function boot(): void
     {
-        // Those that update.sh uses: for the backup before an upgrade, once the upgrade has succeeded, and to go back.
         $upgrade = $this->argv[2] ?? null;
 
         if ($upgrade === 'finish' || $upgrade === 'undone') {

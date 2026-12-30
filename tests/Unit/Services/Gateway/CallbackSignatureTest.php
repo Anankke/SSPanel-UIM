@@ -130,10 +130,7 @@ function callbackStripe(string $tradeNo, string $secret, int $amount = 1406, str
     ])->getStatusCode();
 }
 
-/**
- * A PayPal that knows one webhook and says SUCCESS to a notification that is posted back as its documentation asks:
- * https://developer.paypal.com/api/webhooks/v1/verify-webhook-signature-post
- */
+// Answers as in https://developer.paypal.com/api/webhooks/v1/verify-webhook-signature-post
 function callbackPaypal(string $tradeNo, array $headers, string $webhook): int
 {
     $event = '{"id": "WH-1", "event_type": "PAYMENT.CAPTURE.COMPLETED", "summary": "a\/b \u00e9", "resource": '

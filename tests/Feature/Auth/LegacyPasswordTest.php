@@ -19,7 +19,6 @@ beforeEach(function () {
         (string) $this->post('/auth/login', ['email' => $this->account->email, 'password' => $password])->getBody(),
         true
     );
-    // Signing in sets cookies, for which it is too late once the test run has printed something.
     set_error_handler(static fn (int $level, string $message): bool => str_contains($message, 'headers already sent'));
 });
 

@@ -41,7 +41,6 @@ it('saves the Mailkube settings from the email settings page', function () {
         'mailkube_api_key' => 'mk_test_key',
         'mailkube_from' => 'Panel <panel@example.com>',
     ];
-    // The page posts every email setting as the string its input holds.
     $form = array_map(
         static fn (bool|int|string $value): string => is_bool($value) === true ? (string) (int) $value : (string) $value,
         Config::getClass('email')

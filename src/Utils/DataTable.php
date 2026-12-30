@@ -19,13 +19,6 @@ use const FILTER_VALIDATE_INT;
 final class DataTable
 {
     /**
-     * Apply the ordering of a DataTables server-side request to the query.
-     *
-     * The column index sent by the client is resolved against $columns (the table's column keys in display order).
-     * Only keys listed in $sortable are used as SQL columns; any other index, including computed display fields,
-     * falls back to ordering by $default. A column other than $default is followed by $default desc as tie-breaker, and
-     * a $default that is not unique by id desc.
-     *
      * @param array<int, string> $columns
      * @param array<int, string> $sortable
      */
@@ -55,9 +48,6 @@ final class DataTable
     }
 
     /**
-     * Apply the search box of a DataTables server-side request to the query: a number is looked for in the $ids, which are
-     * integer columns, and any text in the $texts and in what the table shows for the values of the columns in $labels.
-     *
      * @param array<int, string> $ids
      * @param array<int, string> $texts
      * @param array<string, array<int|string, string>> $labels

@@ -2,11 +2,6 @@
 
 declare(strict_types=1);
 
-// Brings the database to the schema and settings of this image. Runs as the one-shot
-// `init` service before web and cron start; exits non-zero when that cannot be done.
-// VERSION_FILE holds the version that last did so; another image backs up the site first, once until it has done so.
-// Images before 26.4 leave the file as it is, so it does not tell that the site went back to one by hand.
-
 use App\Command\Migration;
 use App\Services\Backup;
 use App\Services\Boot;
@@ -24,6 +19,7 @@ require '/app/config/.config.php';
 Boot::setTime();
 
 const DB_WAIT_SECONDS = 60;
+// Images before 26.4 do not write it, so after going back to one by hand it still names the later version.
 const VERSION_FILE = '/data/sspanel/.version';
 const NO_BACKUP = 'no-backup';
 
@@ -52,7 +48,7 @@ while (true) {
     }
 }
 
-// The database may be empty now, which is not to be taken for a new site.
+// The database may be empty now, which does not make it a new site.
 if (Maintenance::state() === Maintenance::RESTORING || Maintenance::state() === Maintenance::IMPORTING && Maintenance::backup() !== '') {
     fwrite(STDERR, '[sspanel] the site is closed until its backup has been restored. ' . (Maintenance::state() === Maintenance::RESTORING
         ? Maintenance::advice()
@@ -65,7 +61,6 @@ Maintenance::takeOver();
 $last = is_file(VERSION_FILE) ? file_get_contents(VERSION_FILE) : '';
 $migrations = new Migrations();
 
-// `Migration new` only accepts a database without tables, `Migration latest` only one with them.
 $commands = ['Migration latest', 'Tool importSetting'];
 
 try {
@@ -84,7 +79,7 @@ if ($is_empty) {
     if ($backup !== null) {
         echo "[sspanel] going on with an upgrade, {$backup} is from before it" . PHP_EOL;
     } else {
-        // Otherwise the backup waits for ever for a table that another connection has.
+        // Otherwise the backup waits forever for a table that another connection has.
         passthru('php /app/xcat Migration wait', $code);
 
         if ($code !== 0) {

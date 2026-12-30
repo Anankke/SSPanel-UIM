@@ -73,9 +73,6 @@ final class Subscribe
         return $_ENV['subUrl'] . '/sub/' . self::token($user);
     }
 
-    /**
-     * The link that gives every client the format it reads.
-     */
     public static function getClientLink(User $user): string
     {
         return Config::obtain('enable_v2board_api')
@@ -107,17 +104,12 @@ final class Subscribe
         return self::getClient($type)->getContent($user);
     }
 
-    /**
-     * @param Collection<int, Node>|null $nodes
-     */
+    /** @param Collection<int, Node>|null $nodes */
     public static function getClient(string $type, ?Collection $nodes = null, ?Only $only = null): Base
     {
         return new (self::formats()[$type] ?? Json::class)($nodes, $only);
     }
 
-    /**
-     * The client is known by what it adds to the link as flag, or by its User-Agent.
-     */
     public static function formatFor(ServerRequest $request): string
     {
         $flag = $request->getParam('flag');
@@ -136,8 +128,6 @@ final class Subscribe
     }
 
     /**
-     * Answers a subscription link: who the token belongs to, rate limits, the content, its headers and the log.
-     *
      * @throws ClientExceptionInterface
      * @throws GuzzleException
      * @throws RedisException
@@ -161,7 +151,7 @@ final class Subscribe
             : 0;
 
         if ($wait > 0) {
-            // sing-box shows its user this text as it is.
+            // sing-box shows its user the body as it is, so no \u escapes.
             return $response->withStatus(429)
                 ->withHeader('Retry-After', (string) $wait)
                 ->withHeader('Cache-Control', self::CACHE_CONTROL)
@@ -229,9 +219,7 @@ final class Subscribe
         );
     }
 
-    /**
-     * @return array<string, class-string<Base>>
-     */
+    /** @return array<string, class-string<Base>> */
     private static function formats(): array
     {
         return self::FORMATS + (AppProfile::has('Stash_Config') ? ['stash' => Stash::class] : []) + Extension::get()->subscribeFormats();

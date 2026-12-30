@@ -23,9 +23,7 @@ use function round;
 use function sort;
 use function str_contains;
 
-/**
- * @phpstan-type Choice array{value: string, text: string, count: int, is_chosen: bool}
- */
+/** @phpstan-type Choice array{value: string, text: string, count: int, is_chosen: bool} */
 final readonly class NodeChoice
 {
     private const MANY = 20;
@@ -49,9 +47,7 @@ final readonly class NodeChoice
     ) {
     }
 
-    /**
-     * @param Collection<int, Node> $nodes
-     */
+    /** @param Collection<int, Node> $nodes */
     public static function of(Collection $nodes, mixed $value): self
     {
         $only = Only::of($value);
@@ -161,9 +157,7 @@ final readonly class NodeChoice
         return Only::number($rate) . ' 倍以内';
     }
 
-    /**
-     * @return Choice
-     */
+    /** @return Choice */
     private static function choice(string $value, string $text, int $count, bool $is_chosen): array
     {
         return ['value' => $value, 'text' => $text, 'count' => $count, 'is_chosen' => $is_chosen];

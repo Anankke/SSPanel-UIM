@@ -44,11 +44,7 @@ final class PendingLogin
         return $login === false ? null : json_decode($login, true);
     }
 
-    /**
-     * Call before checking the second factor, or parallel requests get extra attempts.
-     *
-     * @return int|null attempts left after this one, null when there is none to take
-     */
+    // Call before checking the second factor, or parallel requests get extra attempts.
     public static function takeAttempt(string $token): ?int
     {
         $attempt = (new Cache())->initRedis()->eval(self::COUNT_ATTEMPT, [self::getKey($token)], 1);
@@ -56,9 +52,7 @@ final class PendingLogin
         return is_int($attempt) && $attempt > 0 && $attempt <= self::MAX_ATTEMPTS ? self::MAX_ATTEMPTS - $attempt : null;
     }
 
-    /**
-     * @return bool true for only one of several parallel requests
-     */
+    // True for only one of several parallel requests.
     public static function end(string $token): bool
     {
         $redis = (new Cache())->initRedis();

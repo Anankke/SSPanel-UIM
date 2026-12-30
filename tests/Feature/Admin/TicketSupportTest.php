@@ -294,7 +294,7 @@ it('opens no ticket for a user who is banned', function (string $standing) {
 it('opens a ticket that the user sees and answers', function () {
     Config::set('ticket_limit', 1);
     Config::set('enable_v2board_api', 1);
-    // On SQLite the users of all tests have the same ID, and so the same count of opened tickets.
+    // SQLite gives the users of all tests the same ID, by which opened tickets are counted.
     $redis = (new Cache())->initRedis();
     $redis->del($redis->keys('sspanel_ticket:*'));
     $admin = $GLOBALS['user'];

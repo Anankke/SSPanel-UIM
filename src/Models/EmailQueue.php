@@ -27,7 +27,6 @@ use const PHP_INT_MAX;
  */
 final class EmailQueue extends Model
 {
-    // MySQL 5.7 takes 4 MB in one statement by default.
     private const int INSERT_BYTES = 3 * 1024 * 1024;
 
     protected $connection = 'default';
@@ -92,17 +91,11 @@ final class EmailQueue extends Model
         return json_decode($this->array)->_retry->due ?? 0;
     }
 
-    /**
-     * 到了时间，或者上次失败以后改过发信设置
-     */
     public function isReady(int $now, int $settings_changed): bool
     {
         return $this->due() <= $now || (json_decode($this->array)->_retry->failed ?? PHP_INT_MAX) <= $settings_changed;
     }
 
-    /**
-     * 占住这封信到 $until 为止，别的进程先占住时返回 false
-     */
     public function hold(int $until): bool
     {
         return $this->getConnection()->transaction(function () use ($until): bool {

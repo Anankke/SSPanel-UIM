@@ -23,10 +23,7 @@ use function max;
 use function strtotime;
 use function time;
 
-/**
- * What a user may use: class and its end, traffic, group, speed and devices. Nothing else writes these.
- * Methods that take a User work on a row that the caller has locked or not saved yet.
- */
+// Class, traffic quota, group and limits of an existing user only change here; lock the user before read-modify-write.
 final class Entitlement
 {
     private const array COLUMNS = [
@@ -40,9 +37,7 @@ final class Entitlement
         'node_iplimit',
     ];
 
-    /**
-     * What a new account starts with. The caller saves it.
-     */
+    // The caller saves the user.
     public static function register(User $user): void
     {
         $settings = Config::getClass('reg');
@@ -63,11 +58,8 @@ final class Entitlement
         ]);
     }
 
-    /**
-     * Sets what an administrator typed and leaves out what is not in $values. The caller saves it.
-     *
-     * @param array<string, mixed> $values
-     */
+    // The caller saves the user.
+    /** @param array<string, mixed> $values */
     public static function set(User $user, array $values): void
     {
         foreach (array_intersect_key($values, array_flip(self::COLUMNS)) as $column => $value) {
@@ -75,10 +67,6 @@ final class Entitlement
         }
     }
 
-    /**
-     * @param bool $anew whether the traffic starts over at that of the plan, or the plan adds to it
-     * @param bool $adds_days whether the days of the same class that are left stay with the user
-     */
     public static function applyPlan(User $user, Content $content, bool $anew, bool $adds_days = true): void
     {
         if ($anew) {
@@ -97,9 +85,6 @@ final class Entitlement
         $user->save();
     }
 
-    /**
-     * The traffic that has been used counts for nothing, all else stays.
-     */
     public static function clearUsed(User $user): bool
     {
         $user->u = 0;
@@ -108,9 +93,6 @@ final class Entitlement
         return $user->save();
     }
 
-    /**
-     * Returns false for a user who is on another paid class: time only extends the same class.
-     */
     public static function addTime(User $user, Content $content): bool
     {
         if ($user->class !== $content->class && $user->class > 0) {
@@ -123,11 +105,7 @@ final class Entitlement
         return true;
     }
 
-    /**
-     * Takes back days of the class that an order gave. The caller saves the user, also after the next three.
-     *
-     * @return bool whether the class goes on
-     */
+    // The caller saves the user, also after the next three.
     public static function takeDays(User $user, int $days): bool
     {
         $end = (new DateTime($user->class_expire))->modify('-' . $days . ' days');
@@ -137,19 +115,12 @@ final class Entitlement
         return $goes_on;
     }
 
-    /**
-     * @param int $more bytes that the user keeps in place of them
-     */
     public static function takeTraffic(User $user, int $bytes, int $more = 0): void
     {
         $user->transfer_enable = max(0, $user->transfer_enable - $bytes + $more);
     }
 
-    /**
-     * Has the group and the limits be those of an order again.
-     *
-     * @param list<Content> $contents of that order and of the ones before it, for what it does not name
-     */
+    /** @param list<Content> $contents */
     public static function giveLimitsBack(User $user, array $contents): void
     {
         foreach (array_reverse($contents) as $content) {
@@ -157,9 +128,6 @@ final class Entitlement
         }
     }
 
-    /**
-     * @param int|float|null $traffic as for end()
-     */
     public static function endClass(User $user, int|float|null $traffic): void
     {
         if ($traffic !== null) {
@@ -169,9 +137,6 @@ final class Entitlement
         $user->class = 0;
     }
 
-    /**
-     * The GB that a user starts over with when his class ends, null when his traffic stays.
-     */
     public static function trafficWithoutClass(): ?int
     {
         $traffic = (int) Config::obtain('class_expire_reset_traffic');
@@ -193,9 +158,6 @@ final class Entitlement
         PushNotice::due();
     }
 
-    /**
-     * Returns false when the user has checked in today or may not.
-     */
     public static function checkIn(int $user_id, int $bytes): bool
     {
         PushNotice::due();
@@ -209,9 +171,7 @@ final class Entitlement
             ->increment('transfer_enable', $bytes, ['last_check_in_time' => time()]) > 0;
     }
 
-    /**
-     * @return array<int> ids of the users whose class has ended
-     */
+    /** @return array<int> */
     public static function ended(): array
     {
         return User::query()->where('class', '>', 0)
@@ -221,11 +181,6 @@ final class Entitlement
             ->all();
     }
 
-    /**
-     * Takes away a class that has ended.
-     *
-     * @param int|float|null $traffic the GB to start over with, null to leave the traffic alone
-     */
     public static function end(int $user_id, int|float|null $traffic): bool
     {
         return DB::connection()->transaction(static function () use ($user_id, $traffic): bool {
@@ -242,17 +197,12 @@ final class Entitlement
         }, 3);
     }
 
-    /**
-     * @return array<int> ids of the free users whose traffic starts over on this day of the month
-     */
+    /** @return array<int> */
     public static function freeResets(int $day): array
     {
         return User::query()->where('class', 0)->where('auto_reset_day', $day)->orderBy('id')->pluck('id')->all();
     }
 
-    /**
-     * Returns the GB that the user starts over with, null when he is on a paid class by now.
-     */
     public static function resetFreeTraffic(int $user_id): ?float
     {
         return DB::connection()->transaction(static function () use ($user_id): ?float {

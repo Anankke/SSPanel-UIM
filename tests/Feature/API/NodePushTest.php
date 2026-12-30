@@ -63,7 +63,6 @@ beforeEach(function () {
             }
         );
     };
-    // What is said from one round to the next, as [event, data] without the number of the node
     $this->hear = function (): array {
         $this->told = [];
         $this->push->compare();
@@ -355,7 +354,6 @@ describe('the addresses that a node reports', function () {
             return $counts;
         };
         $this->pass = fn (int $seconds) => OnlineLog::query()->decrement('last_time', $seconds);
-        // What the site is given, by the minutes that $do ends
         $this->given = function (Closure $do): array {
             $site = new class() extends Extension {
                 public array $given = [];

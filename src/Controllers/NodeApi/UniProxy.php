@@ -20,29 +20,18 @@ use function is_int;
 use function strlen;
 use function substr;
 
-/**
- * V2Board 一系的节点接口：V2bX 用 v1，v2node 用 v2 的 config 和 v1 的其余，Xboard-Node 用 handshake、v1 的 config 与 user、report，
- * 按机器连的 Xboard-Node 用 machine/nodes、v2 的 config 与 user，都带 machine_id
- */
 final class UniProxy extends BaseController
 {
-    /**
-     * POST /api/v2/server/handshake
-     */
     public function handshake(ServerRequest $request, Response $response): ResponseInterface
     {
         return $response->withJson([
             'websocket' => PushStatus::isAlive()
-                // replaces_pull：config 和 user 变了都会推，到期和流量用完也算，连着时不用再定时拉
                 ? ['enabled' => true, 'ws_url' => self::pushUrl($request), 'replaces_pull' => true]
                 : ['enabled' => false],
             'settings' => UniProxyFormat::INTERVALS,
         ]);
     }
 
-    /**
-     * POST /api/v2/server/machine/nodes
-     */
     public function machineNodes(ServerRequest $request, Response $response): ResponseInterface
     {
         return $response->withJson([
@@ -51,9 +40,6 @@ final class UniProxy extends BaseController
         ]);
     }
 
-    /**
-     * GET /api/v1/server/UniProxy/config
-     */
     public function config(ServerRequest $request, Response $response): ResponseInterface
     {
         return ResponseHelper::jsonWithEtag(
@@ -63,9 +49,6 @@ final class UniProxy extends BaseController
         );
     }
 
-    /**
-     * GET /api/v2/server/config
-     */
     public function v2nodeConfig(ServerRequest $request, Response $response): ResponseInterface
     {
         if ($request->getQueryParam('machine_id') !== null) {
@@ -103,9 +86,6 @@ final class UniProxy extends BaseController
         ]);
     }
 
-    /**
-     * GET /api/v1/server/UniProxy/user、/api/v2/server/user
-     */
     public function user(ServerRequest $request, Response $response): ResponseInterface
     {
         $auth = $request->getAttribute('nodeAuth');
@@ -120,17 +100,11 @@ final class UniProxy extends BaseController
         return ResponseHelper::jsonWithEtag($request, $response, ['users' => UniProxyFormat::users($node, NodeService::servedUsers($node))]);
     }
 
-    /**
-     * GET /api/v1/server/UniProxy/alivelist
-     */
     public function aliveList(ServerRequest $request, Response $response): ResponseInterface
     {
         return $response->withJson(['alive' => (object) NodeService::aliveCounts()]);
     }
 
-    /**
-     * POST /api/v1/server/UniProxy/push
-     */
     public function push(ServerRequest $request, Response $response): ResponseInterface
     {
         $deltas = self::deltas($request->getParsedBody());
@@ -144,9 +118,6 @@ final class UniProxy extends BaseController
         return $response->withJson(['data' => true]);
     }
 
-    /**
-     * POST /api/v1/server/UniProxy/alive
-     */
     public function alive(ServerRequest $request, Response $response): ResponseInterface
     {
         $ips = UniProxyFormat::aliveIps($request->getParsedBody());
@@ -160,19 +131,12 @@ final class UniProxy extends BaseController
         return $response->withJson(['data' => true]);
     }
 
-    /**
-     * POST /api/v1/server/UniProxy/status、/api/v2/server/machine/status
-     */
     public function status(ServerRequest $request, Response $response): ResponseInterface
     {
         return $response->withJson(['data' => true]);
     }
 
-    /**
-     * POST /api/v2/server/report
-     *
-     * 回错误时 Xboard-Node 会整份重发，所以流量最后记
-     */
+    // 回错误时 Xboard-Node 会整份重发，所以流量最后记
     public function report(ServerRequest $request, Response $response): ResponseInterface
     {
         $data = (array) $request->getParsedBody();
@@ -186,7 +150,7 @@ final class UniProxy extends BaseController
         $node = $request->getAttribute('nodeAuth')->node;
         $snapshots = new OnlineSnapshots();
 
-        // Xboard-Node 的在线地址没变就不带 alive，只带 online；都走了两样都没有
+        // 在线地址没变时，Xboard-Node 只带 online，不带 alive
         if ($ips === [] && ($data['online'] ?? []) !== []) {
             $snapshots->renew([$node->id => $node]);
         } else {
@@ -199,9 +163,7 @@ final class UniProxy extends BaseController
         return $response->withJson(['data' => true]);
     }
 
-    /**
-     * 节点号照 uniproxy_node_ids 换过的写明是哪一个：它连上来时只报自己配置里的号，不报协议
-     */
+    // Xboard-Node 连上来只报自己配置里的号，uniproxy_node_ids 换过号的要写在地址里
     private static function pushUrl(ServerRequest $request): string
     {
         $url = 'wss' . substr($_ENV['webAPIUrl'], strlen('https')) . '/ws/node';
@@ -216,9 +178,7 @@ final class UniProxy extends BaseController
         return $response->withStatus(400)->withJson(['message' => 'Invalid data.']);
     }
 
-    /**
-     * @return list<TrafficDelta>|null 格式不对时为 null
-     */
+    /** @return list<TrafficDelta>|null */
     private static function deltas(mixed $data): ?array
     {
         $data = UniProxyFormat::byUser($data);

@@ -22,9 +22,6 @@ use function strtolower;
 use function strtotime;
 use function trim;
 
-/**
- * A site that runs V2Board 1.7.4 or the wyx2685 fork of it.
- */
 final class V2board extends V2boardFamily
 {
     private const PRICES = [
@@ -40,12 +37,9 @@ final class V2board extends V2boardFamily
     private const SUBSCRIBE_PATH = '/api/v1/client/subscribe';
     private const SING_BOX = 'sing-box.json';
     private const OTHER_TEMPLATES = [self::SING_BOX => 'sing-box', 'sing-box.old.json' => '旧版 sing-box'];
-    // The show_subscribe_method that put something else than the token of the user in the link.
     private const PASSING_LINKS = [1, 2];
 
-    /**
-     * @var array<int, int> plan id => how its traffic starts over
-     */
+    /** @var array<int, int> */
     private array $reset_methods;
 
     public function subscribePath(): string
@@ -121,9 +115,6 @@ final class V2board extends V2boardFamily
         return $prices;
     }
 
-    /**
-     * It looks every midnight whether it is the day.
-     */
     protected function nextReset(stdClass $user, int $expires_at): ?int
     {
         $this->reset_methods ??= $this->db->table('v2_plan')->get()->keyBy('id')->map($this->resetMethod(...))->all();
@@ -149,9 +140,7 @@ final class V2board extends V2boardFamily
         return $this->giftCardRows()->reject(fn (stdClass $row): bool => $this->isPlainGiftCard($row))->count();
     }
 
-    /**
-     * @return Collection<int, stdClass>
-     */
+    /** @return Collection<int, stdClass> */
     private function giftCardRows(): Collection
     {
         return $this->db->getSchemaBuilder()->hasTable('v2_giftcard')
@@ -169,9 +158,6 @@ final class V2board extends V2boardFamily
             && (int) $row->started_at <= $this->now;
     }
 
-    /**
-     * The last day of a month that is too short stands in for the day.
-     */
     private static function nextOfDay(int $wanted, int $year, int $month, int $day): int
     {
         $in = static fn (int $month): int => min($wanted, (int) date('t', (int) mktime(0, 0, 0, $month, 1, $year)));

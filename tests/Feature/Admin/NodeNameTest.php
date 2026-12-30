@@ -44,7 +44,7 @@ afterEach(function () {
 });
 
 it('refuses the name of another shown node', function () {
-    // The database takes the two flags for the same text.
+    // The database may take the two flags for the same text.
     [$first, $other] = [$this->name . '🇯🇵', $this->name . '🇭🇰'];
 
     expect(($this->send)('post', '/admin/node', $first))->toBe(1)

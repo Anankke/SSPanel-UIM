@@ -25,9 +25,7 @@ final class Cookie extends Base
         self::give((new User())->find($uid), $time + time());
     }
 
-    /**
-     * @param User $user as getUser() has checked it: one read again could have a password changed since, which ends this login
-     */
+    // The user has to be the one that getUser() has checked: one read again could have a new password, which ends this login.
     public function renew(User $user): void
     {
         $expire_in = (int) CookieUtils::get('expire_in');
@@ -134,9 +132,7 @@ final class Cookie extends Base
         ], $expire_in);
     }
 
-    /**
-     * 清掉 26.3 及更早的版本发的登录 cookie，留着会挡住现在的；到 26.6 可以连同 setWithDomain 一起删
-     */
+    // 26.3 及更早的版本发的登录 cookie 留着会挡住现在的
     private static function forgetDomainCookies(): void
     {
         CookieUtils::setWithDomain(self::NOTHING, 0, preg_replace('/:\d+$/D', '', $_SERVER['HTTP_HOST']));

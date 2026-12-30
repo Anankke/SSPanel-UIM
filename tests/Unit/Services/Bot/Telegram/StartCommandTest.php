@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// A separate process, because ImControllerTest replaces Telegram\Bot\Api with a spy in this one.
+// In a process of its own, because ImControllerTest replaces Telegram\Bot\Api in this one.
 function telegramStart(string $chat, array $messages, array $settings = [], string $failing = ''): array
 {
     $process = proc_open(

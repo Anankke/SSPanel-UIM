@@ -33,9 +33,6 @@ function mailFailureUser(): string
     return $user->email;
 }
 
-/**
- * Breaks sending: nothing listens on the SMTP port, or the driver raises an Error over a setting of the wrong type.
- */
 function mailFailureBreak(string $how): void
 {
     $driver = $how === 'exception' ? 'smtp' : 'resend';

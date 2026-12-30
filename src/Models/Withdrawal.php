@@ -7,15 +7,15 @@ namespace App\Models;
 use Illuminate\Database\Query\Builder;
 
 /**
- * @property int    $id 申请ID
- * @property int    $user_id 用户ID
- * @property numeric-string $amount 金额
- * @property string $method 提现方式
- * @property string $account 收款账号
- * @property string $status 状态
- * @property string $note 退回的原因
- * @property int    $create_time 申请时间
- * @property int    $update_time 处理时间
+ * @property int $id
+ * @property int $user_id
+ * @property numeric-string $amount
+ * @property string $method
+ * @property string $account
+ * @property string $status
+ * @property string $note
+ * @property int $create_time
+ * @property int $update_time
  *
  * @mixin Builder
  */

@@ -2,34 +2,23 @@
 
 declare(strict_types=1);
 
-/**
- * Pest PHP configuration file
- *
- * This file is loaded before each test run
- */
-
 use Tests\SlimTestCase;
 use Tests\TestCase;
 
-// Base test case for all tests
 uses(TestCase::class)->in('Unit');
 uses(SlimTestCase::class)->in('Feature');
 
-// Helper functions
 function resetEnv(): void
 {
-    // Store original ENV values
     static $originalEnv = null;
 
     if ($originalEnv === null) {
         $originalEnv = $_ENV;
     }
 
-    // Reset to original
     $_ENV = $originalEnv;
 }
 
-// Expectations
 expect()->extend('toBeValidEmail', function () {
     return $this->toMatch('/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/');
 });
@@ -44,7 +33,6 @@ expect()->extend('toBeValidPort', function () {
         ->toBeLessThanOrEqual(65535);
 });
 
-// Architecture tests
 arch('controllers extend base controller')
     ->expect('App\Controllers')
     ->toExtend('App\Controllers\BaseController')
@@ -62,7 +50,6 @@ arch('strict types declaration')
     ->expect('App')
     ->toUseStrictTypes();
 
-// Test datasets
 dataset('invalid_emails', [
     'no-at-sign',
     '@no-local-part.com',

@@ -10,9 +10,6 @@ use function is_file;
 use function preg_match;
 use const BASE_PATH;
 
-/**
- * A page missing from the theme is rendered as a whole by the fallback theme, header and footer included.
- */
 final class ThemedSmarty extends Smarty
 {
     private const string FALLBACK = 'tabler';
@@ -28,9 +25,7 @@ final class ThemedSmarty extends Smarty
             (is_dir(BASE_PATH . '/resources/views/' . $theme) || is_dir(BASE_PATH . '/local/views/' . $theme));
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     public static function getTemplateDirs(string $theme, string $page): array
     {
         $dirs = self::getThemeDirs($theme);
@@ -51,9 +46,7 @@ final class ThemedSmarty extends Smarty
         return parent::fetch($template, $cache_id, $compile_id);
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     private static function getThemeDirs(string $theme): array
     {
         return [

@@ -8,16 +8,10 @@ use App\Services\DB;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 
-/**
- * Databases of their own next to the one of the test run, on whatever server that is.
- */
 final class LabDatabase
 {
     private static ?Connection $server = null;
 
-    /**
-     * What db_database has to be to use the database
-     */
     public static function name(string $name): string
     {
         return self::onSqlite() ? sys_get_temp_dir() . '/' . $name . '.sqlite' : $name;
@@ -31,9 +25,7 @@ final class LabDatabase
             : self::insist(static fn () => self::server()->getSchemaBuilder()->createDatabase($name));
     }
 
-    /**
-     * Connections to it have to be closed; that of a process that was just stopped may take a moment.
-     */
+    // Connections to it have to be closed.
     public static function drop(string $name): void
     {
         self::onSqlite()

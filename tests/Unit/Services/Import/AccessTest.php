@@ -6,9 +6,7 @@ use App\Services\Import\Access;
 use App\Services\Import\ImportRefused;
 use App\Services\Import\OldNode;
 
-/**
- * @param array<int, list<int>> $groups_of node id => groups
- */
+/** @param array<int, list<int>> $groups_of */
 function accessNodes(array $groups_of): array
 {
     $nodes = [];
@@ -20,9 +18,6 @@ function accessNodes(array $groups_of): array
     return $nodes;
 }
 
-/**
- * Who may use what by class and group, as group id => node ids.
- */
 function accessGiven(array $group_ids, array $groups_of): array
 {
     $nodes = accessNodes($groups_of);

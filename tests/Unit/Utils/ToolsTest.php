@@ -122,7 +122,7 @@ describe('Tools::gbToB', function () {
 
 describe('Tools::bToGB', function () {
     it('converts bytes to gigabytes', function () {
-        $traffic = 1048576 * 1024; // 1 GB in bytes
+        $traffic = 1048576 * 1024;
         $gb = 1048576 * 1024;
         $result = Tools::bToGB($traffic);
         
@@ -138,7 +138,7 @@ describe('Tools::bToGB', function () {
 
 describe('Tools::bToMB', function () {
     it('converts bytes to megabytes', function () {
-        $traffic = 1048576; // 1 MB in bytes
+        $traffic = 1048576;
         $mb = 1048576;
         $result = Tools::bToMB($traffic);
         
@@ -231,13 +231,13 @@ describe('Tools::toDateTime', function () {
     it('converts timestamp to datetime string', function () {
         expect(date_default_timezone_set('Etc/GMT-8'))->toBeTrue();
         
-        $time = 612907200; // 1989-06-04 04:00:00 UTC+8
+        $time = 612907200;
         $result = Tools::toDateTime($time);
         expect($result)
             ->toBeString()
             ->toBe('1989-06-04 04:00:00');
         
-        $time = -1830412800; // 1912-01-01 00:00:00 UTC+8
+        $time = -1830412800;
         $result = Tools::toDateTime($time);
         expect($result)
             ->toBeString()
@@ -255,7 +255,6 @@ describe('Tools::getDir', function () {
         
         $result1 = Tools::getDir($dir1);
         
-        // Just check that it returns an array (directory structure may vary)
         expect($result1)->toBeArray();
     });
 

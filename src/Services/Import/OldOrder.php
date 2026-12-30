@@ -4,23 +4,18 @@ declare(strict_types=1);
 
 namespace App\Services\Import;
 
-/**
- * A paid order.
- */
 final readonly class OldOrder
 {
     public const LASTING = 0;
 
     /**
-     * @param string $kind plan, reset or topup
-     * @param int $days of the plan, LASTING for one without end
-     * @param numeric-string $price all that it cost
-     * @param numeric-string $by_gateway the part of it that came through a gateway
-     * @param numeric-string $by_old_plan the part of it that was left of the plan before
-     * @param OldOpening|null $opening null when the user has got what he paid for
+     * @param numeric-string $price
+     * @param numeric-string $by_gateway
+     * @param numeric-string $by_old_plan
      */
     public function __construct(
         public int $id,
+        // plan, reset or topup
         public string $kind,
         public int $user_id,
         public int $plan_id,

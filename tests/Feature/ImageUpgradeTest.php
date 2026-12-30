@@ -47,7 +47,6 @@ it('restores the backup of an upgrade that is finished or has begun', function (
 });
 
 it('leaves the database alone if this upgrade has not begun to change it', function () {
-    // The record is that of an earlier try, after which the site was open on the old version again.
     ImageUpgrade::begin($this->path, '26.4.0');
     ImageUpgrade::finish();
 

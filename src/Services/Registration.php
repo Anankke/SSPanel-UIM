@@ -8,13 +8,8 @@ use App\Models\User;
 
 interface Registration
 {
-    /**
-     * Before the row is saved: may ban the user with AccountStanding::banNew(), set a remark, grant a trial.
-     */
+    // Before the row is saved: a ban goes through AccountStanding::banNew().
     public function apply(User $user): void;
 
-    /**
-     * After the row is saved.
-     */
     public function saved(User $user): void;
 }

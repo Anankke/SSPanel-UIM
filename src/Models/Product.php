@@ -9,18 +9,18 @@ use App\Services\Purchase\Period;
 use Illuminate\Database\Query\Builder;
 
 /**
- * @property int    $id          商品ID
- * @property string $type        类型
- * @property string $name        名称
- * @property numeric-string $price       售价
- * @property string $content     内容
- * @property string $limit       购买限制
- * @property int    $status      销售状态
- * @property int    $create_time 创建时间
- * @property int    $update_time 更新时间
- * @property int    $sale_count  累计销量
- * @property int    $stock       库存
- * @property int    $display_order 显示次序，小的在前
+ * @property int $id
+ * @property string $type
+ * @property string $name
+ * @property numeric-string $price
+ * @property string $content
+ * @property string $limit
+ * @property int $status
+ * @property int $create_time
+ * @property int $update_time
+ * @property int $sale_count
+ * @property int $stock
+ * @property int $display_order
  *
  * @mixin Builder
  */
@@ -54,9 +54,7 @@ final class Product extends Model
         return $this->type === 'tabp' && $this->content()->auto_renew;
     }
 
-    /**
-     * @return non-empty-list<Period> its own time first
-     */
+    /** @return non-empty-list<Period> */
     public function periods(): array
     {
         $content = $this->content();
@@ -64,9 +62,6 @@ final class Product extends Model
         return [new Period($content->time, $this->price), ...$content->periods];
     }
 
-    /**
-     * @param int|null $days null for its own time
-     */
     public function period(?int $days): ?Period
     {
         foreach ($this->periods() as $period) {

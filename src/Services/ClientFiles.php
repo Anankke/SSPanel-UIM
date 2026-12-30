@@ -43,9 +43,6 @@ use const LOCK_NB;
 use const PHP_EOL;
 
 /**
- * The client programs that users download from this site, or from R2: those of config/clients.json, taken from GitHub.
- * With each file goes the URL it came from, in LocalClientVersion.json or in the metadata of the R2 object.
- *
  * @phpstan-type Download array{sourceName: string, saveName: string}
  * @phpstan-type Program array{name: string, tagMethod: string, gitRepo: string, savePath: string, downloads: list<Download>}
  */
@@ -75,17 +72,11 @@ final class ClientFiles
         return Config::obtain('enable_r2_client_download') || is_file(BASE_PATH . self::SOURCES);
     }
 
-    /**
-     * Gets what is missing or what clients.json takes from another place now, but no newer releases.
-     */
     public static function complete(): void
     {
         (new self())->get(false);
     }
 
-    /**
-     * @param bool $latest whether to replace files of earlier releases too
-     */
     public function get(bool $latest): void
     {
         $manifest = fopen($this->root . '/config/clients.json', 'r');
@@ -152,11 +143,7 @@ final class ClientFiles
             && $source === self::url($program, $download, explode('/', substr($source, strlen($releases)))[0]);
     }
 
-    /**
-     * @param Program $program
-     *
-     * @return string '' if the file is not there
-     */
+    /** @param Program $program */
     private function source(array $program, string $file): string
     {
         return $this->r2
@@ -164,9 +151,7 @@ final class ClientFiles
             : (is_file($this->root . '/' . $program['savePath'] . $file) ? $this->sources[$file] ?? '' : '');
     }
 
-    /**
-     * @param Program $program
-     */
+    /** @param Program $program */
     private function latestTag(array $program): string
     {
         $latest = $program['tagMethod'] !== 'github_pre_release';
@@ -183,11 +168,7 @@ final class ClientFiles
         return $latest ? $releases['tag_name'] : $releases[0]['tag_name'];
     }
 
-    /**
-     * @param Program $program
-     *
-     * @return bool false if it was there already
-     */
+    /** @param Program $program */
     private function save(array $program, string $file, string $url): bool
     {
         if ($this->source($program, $file) === $url) {
@@ -252,9 +233,7 @@ final class ClientFiles
         ]);
     }
 
-    /**
-     * @param Program $program
-     */
+    /** @param Program $program */
     private static function releases(array $program): string
     {
         return 'https://github.com/' . $program['gitRepo'] . '/releases/download/';
@@ -269,9 +248,7 @@ final class ClientFiles
         return self::releases($program) . $tag . '/' . rawurlencode(self::fill($download['sourceName'], $program, $tag));
     }
 
-    /**
-     * @param Program $program
-     */
+    /** @param Program $program */
     private static function fill(string $name, array $program, string $tag): string
     {
         return str_replace(['%taskName%', '%tagName%', '%tagName1%'], [$program['name'], $tag, substr($tag, 1)], $name);

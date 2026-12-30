@@ -26,18 +26,15 @@ use function strlen;
 use function time;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * 推送进程里不管网络的那一半：谁连着、告诉过它什么、现在该告诉它什么
- */
 final class NodePush
 {
-    // 节点一连上自己也拉一次用户表，这一份可能比推过的旧，却晚到；Xboard-Node 等它最多 30 秒，过后整份再发一次才盖得掉
+    // 节点自己拉的那份可能更旧却晚到，Xboard-Node 最多等 30 秒，过后整份再发一次才盖得掉
     public const REPEAT_AFTER = 35;
     // 短于两次 ping 的间隔，只回 pong 的才赶得上每次都写
     private const BEAT_EVERY = 50;
-    // Two pings without an answer
+    // 要长过 App\Command\NodePush::PING_EVERY 的两倍
     private const LOST_AFTER = 120;
-    // 几百个节点同时连回来时，一轮最多排这么多字节，剩下的等下一轮，不然内存装不下
+    // 重连时分批发整表，避免内存耗尽
     private const FULL_TABLES_AT_ONCE = 64 * 1024 * 1024;
 
     /** @var array<int, PushPeer> */
@@ -46,23 +43,20 @@ final class NodePush
     /** @var array<int, Node> */
     private array $nodes = [];
 
-    /** @var array<string, UserTable> 键见 UniProxyFormat::usersKey() */
+    /** @var array<string, UserTable> */
     private array $tables = [];
 
     private OnlineSnapshots $online;
     private ?string $access = null;
     private int $budget = 0;
 
-    /**
-     * @param Closure(string): void $log
-     */
+    /** @param Closure(string): void $log */
     public function __construct(private readonly Closure $log)
     {
         $this->online = new OnlineSnapshots();
     }
 
     /**
-     * @param int $id 这条连接的编号
      * @param Closure(string): bool $send
      * @param Closure(?string): void $close
      */
@@ -93,11 +87,7 @@ final class NodePush
         }
     }
 
-    /**
-     * 连着推送时节点不再来拉，在线时间靠它说的话记；按机器连的 Xboard-Node 不发 node.status，只回 ping，所以说什么都算
-     *
-     * @return bool 要不要马上比一遍
-     */
+    // 按机器连的 Xboard-Node 不发 node.status，只回 ping，所以说什么都算在线
     public function heard(int $id, string $message): bool
     {
         $peer = $this->peers[$id] ?? null;
@@ -121,9 +111,6 @@ final class NodePush
         return is_array($said) && ($said['event'] ?? null) === 'report.devices' && $this->recordDevices($peer, $said['data'] ?? null);
     }
 
-    /**
-     * 没有新的在线地址，就是上一份还算数
-     */
     public function renewDevices(): void
     {
         $nodes = [];
@@ -146,19 +133,11 @@ final class NodePush
         }
     }
 
-    /**
-     * 连着几个节点
-     */
     public function nodeCount(): int
     {
         return count(array_unique(array_merge(...array_column($this->peers, 'node_ids'))));
     }
 
-    /**
-     * 和上次告诉节点的比一遍，变了的发出去
-     *
-     * @return bool 是不是都说到了，不是的话还要再来一遍
-     */
     public function compare(): bool
     {
         Config::reload();
@@ -197,9 +176,6 @@ final class NodePush
         return $this->budget > 0;
     }
 
-    /**
-     * @param mixed $data 按机器连的写成 {node_id, devices}，别的也可以只有 devices 那一层
-     */
     private function recordDevices(PushPeer $peer, mixed $data): bool
     {
         $wrapped = is_array($data) && isset($data['devices']);
@@ -210,11 +186,8 @@ final class NodePush
         return $node !== null && $ips !== null && $this->online->replace($node, $ips);
     }
 
-    /**
-     * 钥匙、节点或相关设置变了，就让每个连着的重新过一遍鉴权
-     *
-     * @throws Throwable 数据库出错时，下一轮再来
-     */
+    // NodeAuth 多看一样东西，这里也要加上
+    /** @throws Throwable */
     private function checkAccess(): void
     {
         $access = json_encode([
@@ -239,9 +212,7 @@ final class NodePush
         $this->access = $access;
     }
 
-    /**
-     * @throws NodeRefused
-     */
+    /** @throws NodeRefused */
     private function admit(PushPeer $peer): void
     {
         $query = $peer->request->getQueryParams();
@@ -251,7 +222,6 @@ final class NodePush
             $nodes = NodeAuth::machineNodes($peer->request, $key);
             $peer->nodes ??= UniProxyFormat::nodes($nodes);
         } else {
-            // node 是握手时写进地址的，见 UniProxy::pushUrl()
             $nodes = array_filter([NodeAuth::authenticate($peer->request, $key, $query['node'] ?? $query['node_id'] ?? null)->node]);
 
             if (UniProxyFormat::nodes($nodes) === []) {
@@ -264,9 +234,7 @@ final class NodePush
         $this->nodes += array_column($nodes, null, 'id');
     }
 
-    /**
-     * @return array<int, Node>
-     */
+    /** @return array<int, Node> */
     private function nodesOf(PushPeer $peer): array
     {
         return array_filter(
@@ -275,9 +243,7 @@ final class NodePush
         );
     }
 
-    /**
-     * @param array<int, Node> $nodes
-     */
+    /** @param array<int, Node> $nodes */
     private function tellNodes(int $id, PushPeer $peer, array $nodes): void
     {
         $peer->told = array_intersect_key($peer->told, $nodes);
@@ -347,9 +313,7 @@ final class NodePush
         ($peer->close)($message);
     }
 
-    /**
-     * @param list<\stdClass> $served
-     */
+    /** @param list<\stdClass> $served */
     private static function table(Node $node, array $served, ?UserTable $last): UserTable
     {
         $users = array_column(UniProxyFormat::users($node, $served), null, 'id');
@@ -357,17 +321,12 @@ final class NodePush
         return $last !== null && $last->users === $users ? $last : new UserTable($users);
     }
 
-    /**
-     * @param string $fields 编好的 JSON，不带外面的花括号
-     */
     private static function about(Node $node, string $event, string $fields): string
     {
         return '{"event":"' . $event . '","data":{"node_id":' . $node->id . ',' . $fields . '},"timestamp":' . time() . '}';
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
+    /** @param array<string, mixed> $data */
     private static function message(string $event, array $data = []): string
     {
         return json_encode(['event' => $event, 'data' => (object) $data, 'timestamp' => time()], JSON_THROW_ON_ERROR);

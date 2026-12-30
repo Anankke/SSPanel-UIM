@@ -66,7 +66,6 @@ final class PasswordController extends BaseController
             }
         }
 
-        // Must not tell whether the address has an account.
         return ResponseHelper::success(
             $response,
             '如果你的账户存在于我们的数据库中，那么重置密码的链接将会发送到你账户所对应的邮箱，如果长时间没有收到，请联系网站管理员'
@@ -133,9 +132,7 @@ final class PasswordController extends BaseController
         return ResponseHelper::success($response->withHeader('HX-Redirect', '/auth/login'), '重置成功');
     }
 
-    /**
-     * @throws Exception
-     */
+    /** @throws Exception */
     private function resetPage(Response $response, string $notice): ResponseInterface
     {
         $captcha = [];

@@ -21,9 +21,7 @@ final class Release
     {
     }
 
-    /**
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public function getLatestVersion(): string
     {
         try {

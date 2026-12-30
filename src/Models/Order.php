@@ -8,21 +8,21 @@ use App\Services\Purchase\Content;
 use Illuminate\Database\Query\Builder;
 
 /**
- * @property int    $id              订单ID
- * @property int    $user_id         提交用户ID
- * @property int    $product_id      商品ID
- * @property string $product_type    商品类型
- * @property string $product_name    商品名称
- * @property string $product_content 商品内容
- * @property string $coupon          订单优惠码
- * @property numeric-string $price           订单金额
- * @property string $status          订单状态
- * @property int    $create_time     创建时间
- * @property int    $update_time     更新时间，激活过的订单是激活时间
- * @property string $activate_mode   何时激活，after_current 或 now
- * @property int    $auto_renew      是否自动续费
- * @property int    $renew_notified  是否已通知续费余额不足
- * @property int    $next_reset_at   下次重置流量的时间，0 为不重置
+ * @property int $id
+ * @property int $user_id
+ * @property int $product_id
+ * @property string $product_type
+ * @property string $product_name
+ * @property string $product_content
+ * @property string $coupon
+ * @property numeric-string $price
+ * @property string $status
+ * @property int $create_time
+ * @property int $update_time 激活过的订单是激活时间
+ * @property string $activate_mode after_current 或 now
+ * @property int $auto_renew
+ * @property int $renew_notified
+ * @property int $next_reset_at 0 为不重置
  * @property numeric-string|null $plan_credit 激活时退回余额的旧套餐剩余，没有顶掉旧套餐的为空
  *
  * @mixin Builder
@@ -64,9 +64,6 @@ final class Order extends Model
         return self::STATUSES[$this->status] ?? '未知';
     }
 
-    /**
-     * 下单时的商品内容
-     */
     public function content(): Content
     {
         return Content::read($this->product_content);

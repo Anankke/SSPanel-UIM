@@ -12,7 +12,6 @@
         window.showResult(false, reasons[status] ?? '发生错误：' + status);
     }
 
-    // The server redirects to a page, such as the login page, when the session cannot make the request.
     function followRedirect(requestUrl, responseUrl) {
         const redirected = responseUrl !== '' &&
             new URL(responseUrl).pathname !== new URL(requestUrl, window.location.href).pathname;
@@ -119,7 +118,7 @@
         }
     };
 
-    // Values that were not touched may have been changed by a payment, a traffic report or a ban since the page was opened.
+    // Untouched fields may have been changed by a payment, a traffic report or a ban since the page was opened.
     window.changedFields = function (names) {
         const data = {};
 
@@ -297,7 +296,7 @@
         }
     };
 
-    // A code lasts ten minutes, and the page may have been open for longer when it is looked at again.
+    // A code lasts ten minutes.
     window.renewTelegramCode = function () {
         const url = '/user/edit/telegram_code';
         let asked = Date.now();
@@ -326,7 +325,6 @@
                 byId('telegram-link').search = '?start=' + code;
                 byId('telegram-code').textContent = '/start ' + code;
             } catch (error) {
-                // The code on the page may still do.
             }
         }
 
@@ -359,7 +357,6 @@
         window.watchInvoice(invoiceId);
     };
 
-    // Asks only while the page is looked at, and less often the longer it takes.
     window.watchInvoice = function (id) {
         const url = '/user/invoice/' + id + '/status';
         let wait;
@@ -378,7 +375,6 @@
                     return;
                 }
             } catch (error) {
-                // The next one may get through.
             }
 
             askLater();
@@ -454,7 +450,7 @@
         }
     });
 
-    // Buttons in the articles of V2Board and Xboard call these two.
+    // Buttons in articles of V2Board and Xboard call these two.
     window.copy = async function (text) {
         try {
             await navigator.clipboard.writeText(text);

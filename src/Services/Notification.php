@@ -37,11 +37,6 @@ final class Notification
         self::tryEach($admins, static fn (User $admin) => self::notifyUser($admin, $title, $msg, $template, $link, $cut));
     }
 
-    /**
-     * For news that mail cannot carry. The admins' choice of contact method does not matter here.
-     *
-     * @return bool whether it reached anyone
-     */
     public static function notifyAdminIm(string $msg, ?NoticeLink $link = null): bool
     {
         $admins = (new User())->where('is_admin', 1)->where('im_type', '!=', ImType::None->value)->get();
@@ -128,9 +123,7 @@ final class Notification
         }
     }
 
-    /**
-     * @return list<array{ImType, string}>
-     */
+    /** @return list<array{ImType, string}> */
     private static function groups(): array
     {
         return array_values(array_filter([

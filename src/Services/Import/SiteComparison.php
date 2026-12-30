@@ -26,9 +26,6 @@ use function str_contains;
 use function strtotime;
 use function usort;
 
-/**
- * Asks the old site and the new one the same, as back ends and as clients, and compares the accounts.
- */
 final class SiteComparison
 {
     private const USERS_AT_ONCE = 8;
@@ -38,31 +35,21 @@ final class SiteComparison
         SiteAnswers::SURFBOARD => ' Surfboard 订阅',
         SiteAnswers::QUANTUMULT_X => ' Quantumult X 订阅',
     ];
-    // It asks for the subscription of every user, more often than one address may, and nobody has to hear of it.
     private const OFF_MEANWHILE = ['enable_rate_limit', 'subscribe_log'];
-    // Of these only Clash has all.
     private const TRANSPORTS_IN_LINES = ['', 'tcp', 'ws'];
 
     private readonly Comparison $result;
 
-    /**
-     * @var list<OldNode>
-     */
+    /** @var list<OldNode> */
     private readonly array $nodes;
 
-    /**
-     * @var array<string, OldNode>
-     */
+    /** @var array<string, OldNode> */
     private readonly array $nodes_by_name;
 
-    /**
-     * @var array<string, string> name of a node that was not brought over => why
-     */
+    /** @var array<string, string> */
     private readonly array $lost;
 
-    /**
-     * @var array<int, OldUser> by id
-     */
+    /** @var array<int, OldUser> */
     private readonly array $users;
 
     private function __construct(
@@ -90,9 +77,7 @@ final class SiteComparison
         $this->users = $users;
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function run(OldSite $site, SiteAnswers $old, SiteAnswers $new, int $now): Comparison
     {
         $before = [];
@@ -114,12 +99,9 @@ final class SiteComparison
         }
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     private static function compare(OldSite $site, SiteAnswers $old, SiteAnswers $new, int $now): Comparison
     {
-        // Both may be behind one web server that goes by the Host, and that is the same for both here.
         if (! $new->isNew()) {
             throw new ImportRefused('新站地址上回答节点后端的不是新站。请换一个能直接连到新站的地址，比如 http://127.0.0.1:端口');
         }
@@ -135,7 +117,7 @@ final class SiteComparison
             $comparison->askAsBackEnds();
             $comparison->askAsClients();
         } finally {
-            // It was not their back end that asked: the administrator watches here which ones have come over.
+            // It was not their back end that asked.
             Node::query()->whereIn('id', $silent)->update(['node_heartbeat' => 0]);
         }
 
@@ -144,13 +126,10 @@ final class SiteComparison
         return $comparison->result;
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     private function askAsBackEnds(): void
     {
         foreach ($this->nodes as $node) {
-            // A relay has no back end.
             if ($node->parent_id !== null) {
                 continue;
             }
@@ -205,7 +184,6 @@ final class SiteComparison
 
     private function askAsClients(): void
     {
-        // Those whom the old site gives a subscription.
         $users = array_filter($this->users, fn (OldUser $user): bool => ! $user->is_banned && $user->traffic > 0
             && ($user->expires_at === null || $user->expires_at > $this->now));
 
@@ -216,9 +194,7 @@ final class SiteComparison
         }
     }
 
-    /**
-     * @param list<OldUser> $users
-     */
+    /** @param list<OldUser> $users */
     private function askForSome(array $users, string $flag): void
     {
         $path = $this->site->subscribePath();
@@ -266,7 +242,6 @@ final class SiteComparison
                 continue;
             }
 
-            // What show_info_to_server_enable puts in front of the nodes
             if ($node === null && preg_match('/^(剩余流量|套餐到期|距离下次重置剩余)：/u', $name) === 1) {
                 continue;
             }
@@ -371,19 +346,13 @@ final class SiteComparison
         $this->result->compare('合计', '全站', $old, $new_site);
     }
 
-    /**
-     * V2Board 1.7.4 gives Quantumult X the UUID of the user instead.
-     *
-     * @param array<string, mixed> $proxy
-     */
+    // V2Board 1.7.4 gives Quantumult X the UUID of the user instead.
+    /** @param array<string, mixed> $proxy */
     private static function lacksServerKey(array $proxy): bool
     {
         return ProxyFacts::isSs2022($proxy) && ! str_contains((string) $proxy['password'], ':');
     }
 
-    /**
-     * Whether clients that take the nodes in lines cannot connect to it.
-     */
     private static function isBeyondLines(OldNode $node): bool
     {
         return ! in_array($node->custom_config['network'] ?? '', self::TRANSPORTS_IN_LINES, true)
@@ -416,7 +385,7 @@ final class SiteComparison
         $users = [];
 
         foreach ($rows as $row) {
-            // The new site gives a user 0 when there is none, as back ends take an empty list for no change.
+            // The new site gives a user 0 when there is none.
             if ((int) $row['id'] !== 0) {
                 $users[(int) $row['id']] = [
                     '凭据' => (string) $row['uuid'],

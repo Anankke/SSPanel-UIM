@@ -27,7 +27,6 @@ use const YAML_UTF8_ENCODING;
 
 final class Clash extends Base
 {
-    /** Defaults of earlier templates, a copy of one follows the default of today. */
     private const EARLIER_CONTROLLERS = ['0.0.0.0:9090' => '127.0.0.1:9090', '0.0.0.0:9091' => '127.0.0.1:9091'];
     private const NO_NODE = ['direct', 'dns', 'reject'];
     private const OTHER_MEMBERS = ['use', 'use-url', 'include-all', 'include-all-proxies', 'include-all-providers'];
@@ -37,9 +36,6 @@ final class Clash extends Base
         return $this->fill('Clash', $user);
     }
 
-    /**
-     * @param string $template what the names of its variables in the profile begin with
-     */
     public function fill(string $template, User $user): string
     {
         $clash_config = AppProfile::get($template . '_Config');
@@ -125,11 +121,7 @@ final class Clash extends Base
         );
     }
 
-    /**
-     * The nodes as the proxies of a Clash profile, which other formats are made from.
-     *
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return array<int, array<string, mixed>> */
     public function proxies(User $user): array
     {
         $nodes = [];
@@ -506,9 +498,7 @@ final class Clash extends Base
         return $config;
     }
 
-    /**
-     * @param array<string, mixed> $group
-     */
+    /** @param array<string, mixed> $group */
     private static function hasOtherMembers(array $group): bool
     {
         return array_filter(array_intersect_key($group, array_flip(self::OTHER_MEMBERS))) !== [];
@@ -535,13 +525,7 @@ final class Clash extends Base
         return $group;
     }
 
-    /**
-     * HTTPUpgrade 在 Clash.Meta 内核中属于 ws 类型
-     *
-     * @param string $host the Host header, unless the node says another one
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function wsOptions(NodeSpec $spec, string $network, string $host): array
     {
         $options = $spec->clashOptions('ws') + ['path' => $spec->path()];
@@ -558,9 +542,7 @@ final class Clash extends Base
         return $options;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function grpcOptions(NodeSpec $spec): array
     {
         return $spec->clashOptions('grpc') + ['grpc-service-name' => $spec->serviceName()];

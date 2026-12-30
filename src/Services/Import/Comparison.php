@@ -8,24 +8,15 @@ use function array_keys;
 use function count;
 use function is_bool;
 
-/**
- * What came out of asking both sites the same.
- */
 final class Comparison
 {
-    /**
-     * @var array<string, int> what was looked at => how many values of it
-     */
+    /** @var array<string, int> */
     public array $compared = [];
 
-    /**
-     * @var array<string, int> difference that is meant to be => how often
-     */
+    /** @var array<string, int> */
     public array $expected = [];
 
-    /**
-     * @var list<string>
-     */
+    /** @var list<string> */
     public array $differences = [];
 
     public function expect(string $what): void
@@ -34,8 +25,6 @@ final class Comparison
     }
 
     /**
-     * @param string $what for the count
-     * @param string $whose where a difference is, for the reader
      * @param array<string, bool|int|string> $old
      * @param array<string, bool|int|string> $new
      */

@@ -114,7 +114,6 @@ final class AnnController extends BaseController
         $ann->date = Tools::toDateTime(time());
         $ann->content = $content;
 
-        // The query log would keep the text of every mail.
         DB::connection()->disableQueryLog();
 
         if ($email_notify) {

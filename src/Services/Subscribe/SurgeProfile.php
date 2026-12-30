@@ -43,13 +43,7 @@ use const BASE_PATH;
 use const PHP_INT_MAX;
 use const PHP_URL_HOST;
 
-/**
- * A whole profile in the syntax of Surge: the template of the site, or else the default one, with the nodes put in.
- *
- * A policy is what stands after the name of a proxy there: first the type, the server and the port, then parameters by name.
- *
- * @phpstan-type Policy array<int|string, bool|int|string>
- */
+/** @phpstan-type Policy array<int|string, bool|int|string> */
 abstract class SurgeProfile extends Base
 {
     private const SS2022_METHODS = ['2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm'];
@@ -73,9 +67,7 @@ abstract class SurgeProfile extends Base
     private const SYSTEMS = ['IOS' => 'iOS', 'MACOS' => 'macOS', 'TVOS' => 'tvOS'];
     private const OTHER_MEMBERS = '/^(?:policy-path|include-all-proxies|include-other-group)\s*=/';
 
-    /**
-     * @param User $user
-     */
+    /** @param User $user */
     final public function getContent($user): string
     {
         $lines = $names = $since = [];
@@ -133,9 +125,7 @@ abstract class SurgeProfile extends Base
         ]);
     }
 
-    /**
-     * A name ends at a comma or an equals sign, and after a space each of the other three starts a comment.
-     */
+    // A comma or an equals sign ends a name, each of the others starts a comment after a space.
     final public static function name(string $name): string
     {
         return (string) preg_replace(
@@ -145,15 +135,12 @@ abstract class SurgeProfile extends Base
         );
     }
 
-    /**
-     * The name of the format, which its template has too.
-     */
     abstract protected function format(): string;
 
     /**
-     * @param array<string, mixed> $proxy as Clash has it
+     * @param array<string, mixed> $proxy
      *
-     * @return Policy|null null if the client cannot connect to it
+     * @return Policy|null
      */
     protected function policy(array $proxy): ?array
     {
@@ -173,11 +160,8 @@ abstract class SurgeProfile extends Base
         };
     }
 
-    /**
-     * The CORE_VERSION from which a client gets it, 0 for all. One that does not know it would refuse the whole profile.
-     *
-     * @param Policy $policy
-     */
+    // The CORE_VERSION that knows it, 0 for all: one that does not would refuse the whole profile.
+    /** @param Policy $policy */
     protected function since(array $policy): int
     {
         return 0;
@@ -191,7 +175,7 @@ abstract class SurgeProfile extends Base
     /**
      * @param array<string, mixed> $proxy
      *
-     * @return Policy|null null if the client does not have it
+     * @return Policy|null
      */
     protected function transport(array $proxy): ?array
     {
@@ -279,9 +263,7 @@ abstract class SurgeProfile extends Base
         ];
     }
 
-    /**
-     * @param Policy $policy
-     */
+    /** @param Policy $policy */
     private static function render(array $policy): string
     {
         $parts = [];
@@ -299,17 +281,13 @@ abstract class SurgeProfile extends Base
         return implode(', ', $parts);
     }
 
-    /**
-     * @param array<string> $names
-     */
+    /** @param array<string> $names */
     private static function members(array $names): string
     {
         return implode(', ', array_map(self::name(...), $names));
     }
 
-    /**
-     * @return array{string, array<string, array{string, list<string>}>}
-     */
+    /** @return array{string, array<string, array{string, list<string>}>} */
     private static function nodeLists(string $template): array
     {
         $lists = [];
@@ -340,9 +318,7 @@ abstract class SurgeProfile extends Base
         return [$template, $lists];
     }
 
-    /**
-     * @param array<string> $names
-     */
+    /** @param array<string> $names */
     private static function withoutLeftOut(string $template, array $names): string
     {
         preg_match_all('~^[ \t]*"?([^="\n]+?)"?[ \t]*=~m', $template, $own);
@@ -371,9 +347,7 @@ abstract class SurgeProfile extends Base
         return str_replace('$proxy_group', '$proxy_group' . $version, $text);
     }
 
-    /**
-     * @param list<string> $empty
-     */
+    /** @param list<string> $empty */
     private static function withoutEmpty(string $line, array $empty): string
     {
         $list = '(?:' . implode('|', array_map(static fn (string $name): string => preg_quote($name, '~'), $empty)) . ')';
@@ -390,9 +364,6 @@ abstract class SurgeProfile extends Base
             : (string) preg_replace("~,[ \t]*{$list}~", '', (string) preg_replace("~{$list}~", 'REJECT', $line, 1));
     }
 
-    /**
-     * What a line starts with that is for this CORE_VERSION and later. Clients that cannot tell it take the line for a comment.
-     */
     private static function from(int $version): string
     {
         return $version === 0 ? '' : '#!REQUIREMENT CORE_VERSION>=' . $version . ' ';
@@ -480,9 +451,7 @@ abstract class SurgeProfile extends Base
         return (string) preg_replace('~^([ \t]*[^\s#;/](?:[^" \t]++|"[^"]*+"|[ \t]++(?!#|;|//))*+)[ \t]+(?:#|;|//).*$~', '$1', $line);
     }
 
-    /**
-     * @param list<string> $not_nodes
-     */
+    /** @param list<string> $not_nodes */
     private static function smartGroup(string $line, bool $is_known, array $not_nodes): string
     {
         if (preg_match('~^([ \t]*[^\s#;/=][^=]*=[ \t]*)smart[ \t]*,(.*)$~', self::withoutComment($line), $match) !== 1) {

@@ -8,9 +8,6 @@ use App\Services\Import\OldSite;
 use App\Services\Import\OldTemplates;
 use App\Services\Import\OldTrial;
 
-/**
- * An old site that has what a test puts in it.
- */
 final class OldShop implements OldSite
 {
     public array $users = [];

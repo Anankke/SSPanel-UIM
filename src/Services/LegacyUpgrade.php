@@ -31,10 +31,7 @@ use const SIG_IGN;
 use const SIGINT;
 use const SIGTERM;
 
-/**
- * The update.sh of 26.3 and earlier neither closes the site nor makes a backup, and does not put the database back. When
- * it runs the new xcat Update and Migration, or somebody does by hand, these have the new update.sh do that.
- */
+// The update.sh of 26.3 neither closes the site nor makes a backup nor restores one, so this has the new one do it.
 final class LegacyUpgrade
 {
     private const int KILL = 9;
@@ -42,9 +39,7 @@ final class LegacyUpgrade
     private static bool $running = false;
     private static string $way_back = '';
 
-    /**
-     * Before the first change. If this process ends without leave() or finish(), everything goes back.
-     */
+    // If this process ends without leave() or finish(), everything goes back.
     public static function begin(): void
     {
         if (self::$running || ! self::applies()) {
@@ -69,9 +64,6 @@ final class LegacyUpgrade
         }
     }
 
-    /**
-     * Goes on with what another process has begun, if one has.
-     */
     public static function resume(): void
     {
         if (is_file(BASE_PATH . '/storage/maintenance')) {
@@ -79,9 +71,6 @@ final class LegacyUpgrade
         }
     }
 
-    /**
-     * The site stays closed for another process to go on.
-     */
     public static function leave(): void
     {
         if (! self::$running) {
@@ -105,9 +94,7 @@ final class LegacyUpgrade
         self::updateScript('done');
     }
 
-    /**
-     * The update.sh of 26.4.0 leaves what root has written to root. For the last command that it runs.
-     */
+    // The update.sh of 26.4.0 leaves what root has written to root.
     public static function giveBack(): void
     {
         if (posix_geteuid() === 0 && self::calledByUpdateScript()) {
@@ -127,9 +114,6 @@ final class LegacyUpgrade
             && LegacyDatabase::version() !== null;
     }
 
-    /**
-     * The code goes back as well if that is what the caller does next. By hand it stays.
-     */
     private static function wayBack(): string
     {
         return self::calledByUpdateScript() ? 'undo' : 'restore';
@@ -172,9 +156,7 @@ final class LegacyUpgrade
         return (int) explode(' ', (string) file_get_contents('/proc/self/stat'))[3];
     }
 
-    /**
-     * @param Closure(int): never|null $do
-     */
+    /** @param Closure(int): never|null $do */
     private static function onStop(?Closure $do, bool $ignore = false): void
     {
         if (self::hasSignals()) {

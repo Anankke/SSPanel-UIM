@@ -19,19 +19,11 @@ use function str_starts_with;
 use const FILTER_VALIDATE_URL;
 use const PHP_URL_HOST;
 
-/**
- * Makes Telegram send what the bot receives to this panel. What is wrong comes back as a sentence for the admin, '' if nothing is.
- */
 final class Webhook
 {
     private const PATH = '/callback/telegram';
     private const STATE = 'telegram_webhook';
 
-    /**
-     * For a new token, or because the admin asks for it
-     *
-     * @param bool $take_over even if the bot sends to another program
-     */
     public static function connect(bool $take_over = false, bool $new_secret = false): string
     {
         return self::attempt(static function (Api $bot, string $address) use ($take_over, $new_secret): string {
@@ -43,23 +35,17 @@ final class Webhook
         });
     }
 
-    /**
-     * Whether adopt() has yet to look at the bot of a site that comes from an earlier version
-     */
     public static function isUnknown(): bool
     {
         return self::setting('telegram_token') !== '' && Config::obtain(self::STATE) === [];
     }
 
-    /**
-     * Once after the upgrade: connects a bot that sends to nobody and leaves any other as it is, also one that an earlier
-     * release has connected, which that release needs after a rollback.
-     */
+    // Leaves a bot that an earlier release has connected as it is: after a rollback that release needs it.
     public static function adopt(): void
     {
         self::remember('', '还没有查清机器人接在哪里，请到「设置 → IM」点「Set Webhook」');
 
-        // Not in the table until importSetting has run, and each try interrupts a program that polls
+        // Not in the table until importSetting has run, and each try interrupts a program that polls.
         if (self::isUnknown()) {
             return;
         }
@@ -98,9 +84,7 @@ final class Webhook
         return "机器人现在接在 {$host} 上，不是本站的回调地址 " . self::url() . '；要接过来，请到「设置 → IM」点「Set Webhook」';
     }
 
-    /**
-     * @param callable(Api, string): string $connect gets the address the bot sends to and returns the one it sends to from now on
-     */
+    /** @param callable(Api, string): string $connect */
     private static function attempt(callable $connect): string
     {
         $address = '';
@@ -133,9 +117,7 @@ final class Webhook
         return self::describe($address, $error);
     }
 
-    /**
-     * @throws TelegramSDKException
-     */
+    /** @throws TelegramSDKException */
     private static function set(Api $bot, string $secret): string
     {
         $url = self::url();

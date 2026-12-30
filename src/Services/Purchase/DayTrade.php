@@ -14,26 +14,17 @@ use function round;
 use function strtotime;
 use function time;
 
-/**
- * Days of the class that a user gives up for more traffic before the next reset.
- */
 final readonly class DayTrade
 {
-    // Of the days already used, this part stays with the user.
     private const float DAYS_KEPT = 0.83;
     private const int LEAST_DAYS_USED = 2;
-    // Of the traffic that the days left in the period are worth, this part is given.
     private const float TRAFFIC_GIVEN = 0.7;
 
     private function __construct(public int $days, public float $gb)
     {
     }
 
-    /**
-     * What the user can trade now, null when the site has this off or no traffic period runs.
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function offer(User $user): ?self
     {
         $order = Config::obtain('enable_day_trade') ? PlanTime::periodOf($user) : null;
@@ -41,11 +32,7 @@ final readonly class DayTrade
         return $order === null ? null : self::within($order, $user);
     }
 
-    /**
-     * @param int $days those of the offer that the user has agreed to
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function accept(int $user_id, int $days): void
     {
         DB::connection()->transaction(static function () use ($user_id, $days): void {

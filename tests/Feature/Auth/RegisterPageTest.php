@@ -24,7 +24,6 @@ it('shows the register page within a second for an invite code of 4 KB', functio
     $seconds = static fn (array $usage): float => $usage['ru_utime.tv_sec'] + $usage['ru_utime.tv_usec'] / 1e6;
     $code = str_repeat('<x form=', 512);
 
-    // Processor time, a busy test host does not add to it.
     $start = $seconds(getrusage());
     $response = $this->get('/auth/register?code=' . rawurlencode($code));
     $spent = $seconds(getrusage()) - $start;

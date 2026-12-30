@@ -137,9 +137,7 @@ EOL;
         return $wrong === null ? [$action, $words, $options] : throw new InvalidArgumentException($wrong);
     }
 
-    /**
-     * @param array<int, string> $words
-     */
+    /** @param array<int, string> $words */
     private static function wrong(string $action, array $words): ?string
     {
         return match (true) {

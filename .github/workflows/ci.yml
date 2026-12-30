@@ -83,7 +83,7 @@ jobs:
       with:
         php-version: ${{ matrix.php-version }}
         extensions: mbstring, dom, fileinfo, mysql, redis, opcache, json, bcmath, curl, openssl, pdo, posix, yaml, zip
-        coverage: pcov  # Much faster than xdebug
+        coverage: pcov
         tools: composer:v2
     
     - name: Install the MariaDB client
@@ -113,24 +113,19 @@ jobs:
     
     - name: Setup test environment
       run: |
-        # Copy and configure test settings
         cp config/.config.example.php config/.config.php
         
-        # Database configuration
         sed -i "s|^\$_ENV\['db_host'\] = .*|\$_ENV['db_host'] = '127.0.0.1';|" config/.config.php
         sed -i "s|^\$_ENV\['db_database'\] = .*|\$_ENV['db_database'] = 'sspanel_test';|" config/.config.php
         sed -i "s|^\$_ENV\['db_username'\] = .*|\$_ENV['db_username'] = 'root';|" config/.config.php
         sed -i "s|^\$_ENV\['db_password'\] = .*|\$_ENV['db_password'] = 'password';|" config/.config.php
         
-        # Redis configuration
         sed -i "s|^\$_ENV\['redis_host'\] = .*|\$_ENV['redis_host'] = '127.0.0.1';|" config/.config.php
         sed -i "s|^\$_ENV\['redis_port'\] = .*|\$_ENV['redis_port'] = 6379;|" config/.config.php
         sed -i "s|^\$_ENV\['redis_db'\] = .*|\$_ENV['redis_db'] = 15;|" config/.config.php
         
-        # Set muKey for API testing
         sed -i "s|^\$_ENV\['muKey'\] = .*|\$_ENV['muKey'] = 'test-mukey-for-ci-environment';|" config/.config.php
         
-        # Set testing environment
         echo "APP_ENV=testing" >> $GITHUB_ENV
     
     - name: Run database migrations
@@ -142,7 +137,6 @@ jobs:
       run: vendor/bin/pest --coverage-clover coverage.xml
     
     - name: Upload coverage to Codecov
-      # Only upload coverage from one PHP version to avoid duplicates
       if: matrix.php-version == '8.5'
       uses: codecov/codecov-action@v7
       with:
@@ -196,7 +190,7 @@ jobs:
       with:
         php-version: '8.5'
         extensions: mbstring, dom, fileinfo, redis, bcmath, curl, openssl, posix, yaml, zip, pdo_mysql, pdo_pgsql, pdo_sqlite${{ matrix.driver == 'sqlsrv' && ', pdo_sqlsrv' || '' }}
-        # The image also loads pdo_odbc, whose pooling keeps closed connections to SQL Server open.
+        # The image loads pdo_odbc, whose pooling keeps closed connections to SQL Server open.
         ini-values: pdo_odbc.connection_pooling=off
         coverage: none
         tools: composer:v2
@@ -205,8 +199,7 @@ jobs:
       if: matrix.driver == 'mariadb'
       run: sudo apt-get update && sudo apt-get install -y mariadb-client
 
-    # The backup tests skip themselves when pg_dump is older than the server. The one in /usr/bin
-    # picks the version of the image's own cluster, so the new one goes on the path by itself.
+    # /usr/bin/pg_dump may pick the older cluster of the runner, and with that the backup tests skip themselves.
     - name: Install the PostgreSQL 19 client
       if: matrix.driver == 'pgsql'
       run: |
@@ -261,7 +254,6 @@ jobs:
 
   code-quality:
     needs: changes
-    # Run quality checks if PHP files changed
     if: ${{ needs.changes.outputs.php == 'true' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     
@@ -271,7 +263,7 @@ jobs:
     - name: Setup PHP
       uses: shivammathur/setup-php@v2
       with:
-        php-version: '8.5'  # Use latest stable for quality checks
+        php-version: '8.5'
         extensions: mbstring, dom, fileinfo
         tools: composer:v2
     
@@ -332,7 +324,6 @@ jobs:
         composer outdated --direct --strict || true
         echo "::notice::Review outdated dependencies above"
 
-  # Summary job to ensure all checks passed
   ci-status:
     needs: [test, databases, code-quality, security-check]
     if: always()

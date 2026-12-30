@@ -286,9 +286,6 @@ final class InfoController extends BaseController
         return ResponseHelper::success($response, '修改成功');
     }
 
-    /**
-     * A site that does not send one of the two does not show its switch.
-     */
     public function updateReminders(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $user = $this->user;

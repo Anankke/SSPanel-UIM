@@ -22,9 +22,6 @@ use function strtr;
 use function trim;
 use const ARRAY_FILTER_USE_BOTH;
 
-/**
- * A site that runs Xboard, which keeps its settings in the database and all nodes in one table.
- */
 final class Xboard extends V2boardFamily
 {
     private const NO_LIMIT = '不限制';
@@ -32,7 +29,7 @@ final class Xboard extends V2boardFamily
     private const DISABLED = 3;
     private const TO_THE_BALANCE = 1;
     private const OTHER_TEMPLATES = ['clash' => '旧内核的 Clash', 'singbox' => 'sing-box'];
-    // Its own ones are in the table too. The MD5 of all that it ever had, until d826a3b.
+    // The MD5 of all that it ever had, until d826a3b.
     private const SHIPPED_TEMPLATES = [
         '9e95c062c2ca7852a4e675b7a50beb18',
         '7478d3d766f50a6ac3f0b36889bc96e3',
@@ -48,9 +45,6 @@ final class Xboard extends V2boardFamily
         '728418c948b616f119dcd8984d889968',
     ];
 
-    /**
-     * Its other path, with the token in the query, is the one that every V2Board has.
-     */
     public function subscribePath(): string
     {
         return '/' . trim((string) $this->config['subscribe_path'], '/') . '/{token}';
@@ -84,7 +78,6 @@ final class Xboard extends V2boardFamily
             $clash,
             $own['surge'] ?? null,
             $own['surfboard'] ?? null,
-            // Here Stash gets the one for Clash anyway.
             ($own['stash'] ?? null) === $clash ? null : $own['stash'] ?? null,
             $sing_box,
             array_values(array_intersect_key(self::OTHER_TEMPLATES, $others))
@@ -136,9 +129,7 @@ final class Xboard extends V2boardFamily
         return XboardNodes::of($this->db, $this->now);
     }
 
-    /**
-     * In yuan, while its orders are in cents. The page of the plan does not show a price of nothing.
-     */
+    // In yuan, while its orders are in cents.
     protected function prices(stdClass $plan): array
     {
         return array_map(
@@ -183,9 +174,7 @@ final class Xboard extends V2boardFamily
         return isset($group['fallback']) ? null : SingBoxTemplate::matching((string) ($group['include'] ?? ''), (string) ($group['exclude'] ?? ''));
     }
 
-    /**
-     * @return Collection<int, stdClass> codes that somebody can still use, with what is on their template
-     */
+    /** @return Collection<int, stdClass> */
     private function giftCardRows(): Collection
     {
         return $this->db->table('v2_gift_card_code')
@@ -202,7 +191,7 @@ final class Xboard extends V2boardFamily
     {
         $rewards = array_filter(self::decode($row->rewards));
         $conditions = self::decode($row->conditions);
-        // It is the number of days for new_user_only, and does nothing alone.
+        // The number of days for new_user_only, it does nothing alone.
         unset($conditions['new_user_max_days']);
 
         return (int) $row->type === self::TO_THE_BALANCE

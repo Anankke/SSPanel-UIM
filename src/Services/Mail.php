@@ -99,12 +99,7 @@ final class Mail
         return $html;
     }
 
-    /**
-     * Failures go to the system log under $channel, or nowhere with null. What was sent with settings that
-     * are not saved is not $counted, as it says nothing about the mail of the site.
-     *
-     * @throws MailException
-     */
+    /** @throws MailException */
     public static function send($to, $subject, $template, $array = [], ?string $channel = 'user', bool $counted = true): void
     {
         try {

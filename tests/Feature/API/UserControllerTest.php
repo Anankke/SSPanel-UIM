@@ -18,15 +18,14 @@ beforeEach(function () {
     Node::where('name', 'Test Node')->delete();
     User::where('email', 'LIKE', 'test%@example.com')->delete();
     
-    // Create test node
     $this->node = new Node();
     $this->node->name = 'Test Node';
     $this->node->server = 'test.example.com';
     $this->node->password = bin2hex(random_bytes(32));
     $this->node->type = 1;
     $this->node->sort = 14;
-    $this->node->node_class = 0; // Allow class 0 users
-    $this->node->node_group = 0; // No group restriction
+    $this->node->node_class = 0;
+    $this->node->node_group = 0;
     $this->node->save();
 });
 
@@ -36,13 +35,10 @@ afterEach(function () {
 
 describe('UserController API - Trojan Node', function () {
     it('returns user list for trojan node', function () {
-        // Create test users
         $users = createUsers(3);
         
-        // Send request
         $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
         
-        // Verify response
         assertResponseStatus(200, $response);
         assertJsonResponse($response);
         
@@ -94,26 +90,21 @@ it('gives the uuid and not the passwd', function (int $sort) {
 
 describe('UserController API - Shadowsocks 2022 Node', function () {
     it('returns user list for shadowsocks 2022 node', function () {
-        // Update node type
         $this->node->sort = 1;
         $this->node->save();
         
-        // Create test users
         $sourceUser = createUsers(1)[0];
         $sourceUser->passwd = 'password';
         $sourceUser->save();
         
-        // Send request
         $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
         
-        // Verify response
         assertResponseStatus(200, $response);
         assertJsonResponse($response);
         
         $data = getJsonData($response);
         expect($data['ret'])->toBe(1);
         
-        // Verify Shadowsocks 2022 returns a derived user password
         $userData = findUserData($data['data'], $sourceUser->id);
         expect($userData)
             ->toHaveKey('passwd')
@@ -173,27 +164,23 @@ it('serves class 0 users whose class expired only when the site allows it', func
 
 describe('UserController API Authentication', function () {
     it('rejects invalid node key', function () {
-        // Use wrong key
         $response = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=invalid_key');
         
-        // Verify returns 401
         assertResponseStatus(401, $response);
     });
 });
 
 describe('UserController API Traffic Reporting', function () {
     it('updates user traffic', function () {
-        // Create test user
         $user = createUsers(1)[0];
         $initialU = $user->u;
         $initialD = $user->d;
         
-        // Report traffic
         $trafficData = [
             [
                 'user_id' => $user->id,
-                'u' => 1024 * 1024, // 1MB
-                'd' => 2048 * 1024, // 2MB
+                'u' => 1024 * 1024,
+                'd' => 2048 * 1024,
             ],
         ];
         
@@ -201,7 +188,6 @@ describe('UserController API Traffic Reporting', function () {
             'data' => $trafficData,
         ]);
         
-        // Verify response
         assertResponseStatus(200, $response);
         assertJsonResponse($response);
         
@@ -209,7 +195,6 @@ describe('UserController API Traffic Reporting', function () {
         expect($data['ret'])->toBe(1)
             ->and($data['msg'])->toBe('ok');
         
-        // Verify traffic update
         $user->refresh();
         expect($user->u)->toBe($initialU + 1024 * 1024)
             ->and($user->d)->toBe($initialD + 2048 * 1024);
@@ -231,7 +216,6 @@ describe('UserController API Traffic Reporting', function () {
             $this->usageUserIds = [$idA, $idB, $idC];
             HourlyUsage::whereIn('user_id', $this->usageUserIds)->delete();
 
-            // C is deleted but still present in the node's report
             $userC->delete();
 
             $userA->refresh();
@@ -342,28 +326,20 @@ describe('UserController API Caching', function () {
     it('supports etag caching', function () {
         createUsers(1);
 
-        // First request
         $response1 = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey']);
         
         assertResponseStatus(200, $response1);
         $etag = $response1->getHeaderLine('ETag');
         expect($etag)->not->toBeEmpty();
         
-        // Second request with ETag
         $response2 = $this->get('/mod_mu/users?node_id=' . $this->node->id . '&key=' . $_ENV['muKey'], [
             'If-None-Match' => $etag,
         ]);
         
-        // Should return 304
         assertResponseStatus(304, $response2);
     });
 });
 
-// Helper functions specific to this test file
-
-/**
- * Assert response status code
- */
 if (!function_exists('assertResponseStatus')) {
     function assertResponseStatus(int $expected, $response): void
     {
@@ -371,9 +347,6 @@ if (!function_exists('assertResponseStatus')) {
     }
 }
 
-/**
- * Get JSON data from response
- */
 if (!function_exists('getJsonData')) {
     function getJsonData($response): array
     {
@@ -381,9 +354,6 @@ if (!function_exists('getJsonData')) {
     }
 }
 
-/**
- * Create test users for API tests
- */
 function createUsers(int $count): array
 {
     $users = [];
@@ -392,12 +362,12 @@ function createUsers(int $count): array
         $user->email = "test{$i}@example.com";
         $user->user_name = "testuser{$i}";
         $user->pass = quickPasswordHash('password');
-        $user->api_token = bin2hex(random_bytes(32)); // Add unique API token
+        $user->api_token = bin2hex(random_bytes(32));
         $user->port = 10000 + $i;
         $user->passwd = bin2hex(random_bytes(16));
         $user->uuid = \Ramsey\Uuid\Uuid::uuid4()->toString();
         $user->method = 'aes-256-gcm';
-        $user->transfer_enable = 1099511627776; // 1TB
+        $user->transfer_enable = 1099511627776;
         $user->u = rand(0, 1000000);
         $user->d = rand(0, 1000000);
         $user->node_iplimit = 0;

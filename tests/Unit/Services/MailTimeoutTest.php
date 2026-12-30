@@ -12,9 +12,6 @@ const MAIL_TIMEOUT_TOTAL = 8;
 const MAIL_TIMEOUT_SLACK = 2;
 const MAIL_TIMEOUT_ROUND_LOST = 6;
 
-/**
- * Runs every job once, side by side: the limits are waited out for real, one job after the other would take minutes.
- */
 function mailTimeoutOutcome(string $situation, string $driver): ?array
 {
     static $outcomes = null;

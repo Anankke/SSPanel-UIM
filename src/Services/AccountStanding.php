@@ -14,28 +14,17 @@ use function in_array;
 use function strtotime;
 use function time;
 
-/**
- * The only writer of the bans of users. account_standing is active, banned_manual or banned_detect: a ban by an
- * administrator or the site, or one by the audit, which ends at detect_ban_until. is_shadow_banned goes with any of them.
- *
- * is_banned, and DetectBan as the banned_reason, say the same to 26.3 and earlier, for a site that has to go back to one
- * of those. The next release drops both.
- */
+// The only writer of the bans of users.
 final class AccountStanding
 {
     private const DETECT_REASON = 'DetectBan';
 
-    /**
-     * @return array<int> ids of the users with detections that no audit has looked at
-     */
+    /** @return array<int> */
     public static function detected(): array
     {
         return DetectLog::query()->where('status', 0)->distinct()->orderBy('user_id')->pluck('user_id')->all();
     }
 
-    /**
-     * Counts the new detections of a user. Returns whether they were enough for a ban.
-     */
     public static function countDetections(int $user_id): bool
     {
         return DB::connection()->transaction(static function () use ($user_id): bool {
@@ -61,9 +50,7 @@ final class AccountStanding
         }, 3);
     }
 
-    /**
-     * @return array<int> ids of the users whose ban by the audit has run out
-     */
+    /** @return array<int> */
     public static function detectBansOver(): array
     {
         return User::query()->where('account_standing', 'banned_detect')
@@ -73,9 +60,6 @@ final class AccountStanding
             ->all();
     }
 
-    /**
-     * Returns whether the ban of the user by the audit has just ended.
-     */
     public static function endDetectBan(int $user_id): bool
     {
         return DB::connection()->transaction(static function () use ($user_id): bool {
@@ -92,11 +76,7 @@ final class AccountStanding
         }, 3);
     }
 
-    /**
-     * @param string|null $reason what the user is told; null keeps the present reason, and a ban by the audit as it is
-     *
-     * @throws AccountStandingRefused
-     */
+    /** @throws AccountStandingRefused */
     public static function ban(int $user_id, ?string $reason = null): void
     {
         self::change($user_id, static function (User $user) use ($reason): void {
@@ -104,11 +84,7 @@ final class AccountStanding
         });
     }
 
-    /**
-     * Bans a user who is not saved yet, for Registration::apply().
-     *
-     * @throws AccountStandingRefused
-     */
+    /** @throws AccountStandingRefused */
     public static function banNew(User $user, string $reason): void
     {
         self::decide($user, 'banned_manual', $reason);
@@ -121,11 +97,7 @@ final class AccountStanding
         });
     }
 
-    /**
-     * Changes the reason only. A ban by the audit that is given another one becomes one by the administrator.
-     *
-     * @throws AccountStandingRefused
-     */
+    /** @throws AccountStandingRefused */
     public static function setReason(int $user_id, string $reason): void
     {
         self::change($user_id, static function (User $user) use ($reason): void {
@@ -140,9 +112,7 @@ final class AccountStanding
         });
     }
 
-    /**
-     * @param Closure(User): void $change
-     */
+    /** @param Closure(User): void $change */
     private static function change(int $user_id, Closure $change): void
     {
         DB::connection()->transaction(static function () use ($user_id, $change): void {

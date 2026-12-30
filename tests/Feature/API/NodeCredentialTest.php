@@ -26,9 +26,7 @@ function credentialNode(): Node
     return $node->refresh();
 }
 
-/**
- * @return array{int, array}
- */
+/** @return array{int, array} */
 function credentialCommand(string $line, string $stdin = ''): array
 {
     [$in, $out, $err] = [fopen('php://memory', 'w+'), fopen('php://memory', 'w+'), fopen('php://memory', 'w+')];

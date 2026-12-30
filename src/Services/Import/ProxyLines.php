@@ -13,16 +13,11 @@ use function preg_split;
 use function str_contains;
 use function trim;
 
-/**
- * Where the proxies of a subscription in lines lead to and with which password, as Clash writes it.
- */
 final class ProxyLines
 {
     private const TYPES = ['shadowsocks' => 'ss'];
 
-    /**
-     * @return list<array<string, int|string>>|null null if it is no profile of Surge or Surfboard
-     */
+    /** @return list<array<string, int|string>>|null */
     public static function ofSurge(string $body): ?array
     {
         if (preg_match('/^\[Proxy\]\s*$(.*?)(?=^\[|\z)/msu', $body, $section) !== 1) {
@@ -40,9 +35,7 @@ final class ProxyLines
         return $proxies;
     }
 
-    /**
-     * @return list<array<string, int|string>>|null null if it is no list of servers for Quantumult X
-     */
+    /** @return list<array<string, int|string>>|null */
     public static function ofQuantumultX(string $body): ?array
     {
         $text = base64_decode(trim($body), true);
@@ -87,9 +80,7 @@ final class ProxyLines
         ] + ($type === 'ss' ? ['cipher' => $parameters['encrypt-method'] ?? $parameters['method'] ?? ''] : []);
     }
 
-    /**
-     * @return array<string, string> by name, '' for one that has none
-     */
+    /** @return array<string, string> */
     private static function parameters(string $text): array
     {
         $parameters = [];

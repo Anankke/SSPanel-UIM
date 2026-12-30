@@ -9,9 +9,6 @@ use function in_array;
 use function is_array;
 use function str_starts_with;
 
-/**
- * What a client learns about a node from a proxy of a Clash subscription, in one form for both sites.
- */
 final class ProxyFacts
 {
     private const ALWAYS_TLS = ['trojan', 'hysteria2', 'tuic', 'anytls'];
@@ -54,9 +51,7 @@ final class ProxyFacts
         ];
     }
 
-    /**
-     * @param array<string, mixed> $proxy
-     */
+    /** @param array<string, mixed> $proxy */
     public static function isSs2022(array $proxy): bool
     {
         return str_starts_with((string) ($proxy['cipher'] ?? ''), '2022-');
@@ -85,7 +80,6 @@ final class ProxyFacts
 
     /**
      * @param array<string, mixed> $proxy
-     * @param string $host what mihomo takes for the name of a VMess or VLESS server that has none
      *
      * @return array<string, bool|string>
      */
@@ -104,7 +98,6 @@ final class ProxyFacts
         return [
             'TLS' => true,
             'TLS 名字' => $name === '' ? $fallback : $name,
-            // REALITY has no certificate to check.
             '不校验证书' => $reality === [] && ($proxy['skip-cert-verify'] ?? false),
             '证书指纹' => (string) ($proxy['fingerprint'] ?? ''),
             'TLS 指纹' => (string) ($proxy['client-fingerprint'] ?? ''),
@@ -114,9 +107,6 @@ final class ProxyFacts
         ];
     }
 
-    /**
-     * Some options may be a list of one.
-     */
     private static function first(mixed $value): string
     {
         return (string) (is_array($value) ? $value[0] ?? '' : $value);

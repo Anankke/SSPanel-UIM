@@ -32,7 +32,7 @@ EOL;
     public function boot(): void
     {
         ini_set('memory_limit', '-1');
-        // It would keep every query of the run in memory
+        // DB::init() turns it on, and it keeps every query of the run in memory.
         DB::connection()->disableQueryLog();
 
         $jobs = [...self::jobs(), ...Extension::get()->jobs()];
@@ -64,9 +64,7 @@ EOL;
         }
     }
 
-    /**
-     * @return list<Job>
-     */
+    /** @return list<Job> */
     private static function jobs(): array
     {
         $daily = static fn (string $name, callable $run): Job => Job::daily(
@@ -80,7 +78,7 @@ EOL;
         return array_values(array_filter([
             Job::everyRun('pending_order', CronService::processPendingOrder(...)),
             Job::everyRun('plan_renewal', CronService::renewPlans(...)),
-            // A plan ends before the next one starts, both in one run.
+            // A plan has to end before the next one starts, both in one run.
             Job::everyRun('plan_expiry', CronService::expirePlans(...)),
             Job::everyRun('plan_traffic_reset', CronService::resetPlanTraffic(...)),
             Job::everyRun('order_activation', CronService::processOrderActivation(...)),

@@ -13,13 +13,11 @@ final class Cache
         $config = self::getRedisConfig();
         $redis = new Redis();
         $redis->connect($config['host'], $config['port'], $config['connectTimeout']);
-        // 认证
         if (($config['auth']['user'] ?? '') !== '' && ($config['auth']['pass'] ?? '') !== '') {
             $redis->auth([$config['auth']['user'], $config['auth']['pass']]);
         } elseif (($config['auth']['pass'] ?? '') !== '') {
             $redis->auth($config['auth']['pass']);
         }
-        // 选择数据库
         if (isset($config['database'])) {
             $redis->select($config['database']);
         }

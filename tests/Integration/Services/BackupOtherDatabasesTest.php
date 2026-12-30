@@ -42,7 +42,7 @@ beforeEach(function () {
     }
 
     if (DB::connection()->getDriverName() === 'sqlsrv') {
-        // See SqlServerBackupTest for what it says without snapshot isolation.
+        // Without snapshot isolation the backup prints a warning.
         $this->expectOutputRegex('/^/');
     }
 

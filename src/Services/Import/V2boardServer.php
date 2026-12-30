@@ -19,10 +19,6 @@ use function preg_split;
 use function strtolower;
 use function substr;
 
-/**
- * A row of a node table of V2Board, whose tables call the same things by different names, as custom_config. What only
- * Xboard has is in columns that XboardNodes adds.
- */
 final readonly class V2boardServer
 {
     private const LABELS = [
@@ -61,7 +57,6 @@ final readonly class V2boardServer
         'trojan' => ['tcp', 'ws', 'grpc', 'httpupgrade'],
     ];
     private const WITH_HOST = ['ws', 'httpupgrade', 'xhttp'];
-    // Those that custom_config has names of its own for.
     private const NAMED_SETTINGS = ['path', 'headers', 'host', 'header', 'serviceName', 'security'];
 
     private const TLS = 1;
@@ -70,19 +65,12 @@ final readonly class V2boardServer
     private string $protocol;
     private string $network;
 
-    /**
-     * @var array<mixed>
-     */
+    /** @var array<mixed> */
     private array $settings;
 
-    /**
-     * @var array<mixed>
-     */
+    /** @var array<mixed> */
     private array $tls;
 
-    /**
-     * @param string $table_protocol v2node for the table that has a column for it
-     */
     public function __construct(private string $table_protocol, private stdClass $row, private ?stdClass $parent)
     {
         $this->protocol = $row->protocol ?? $table_protocol;
@@ -91,9 +79,6 @@ final readonly class V2boardServer
         $this->tls = self::decode($row->tlsSettings ?? $row->tls_settings ?? null);
     }
 
-    /**
-     * Why there is no equal of it here, null when there is.
-     */
     public function lack(): ?string
     {
         $label = (self::LABELS[$this->protocol] ?? $this->protocol) . ' 节点';
@@ -120,9 +105,7 @@ final readonly class V2boardServer
         return self::SORTS[$this->protocol];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function config(): array
     {
         $config = match ($this->protocol) {
@@ -162,9 +145,7 @@ final readonly class V2boardServer
         ], static fn (mixed $value): bool => ! in_array($value, ['', [], null, false], true));
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function shadowsocks(): array
     {
         $length = self::CIPHERS[$this->row->cipher];
@@ -179,9 +160,7 @@ final readonly class V2boardServer
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function transport(): array
     {
         $host = $this->isTls() && $this->serverName() !== '' ? $this->serverName() : $this->transportHost();
@@ -197,9 +176,7 @@ final readonly class V2boardServer
         ];
     }
 
-    /**
-     * @return array<mixed>
-     */
+    /** @return array<mixed> */
     private function otherSettings(bool $with_host): array
     {
         $others = array_diff_key($this->settings, array_flip(self::NAMED_SETTINGS));
@@ -216,9 +193,7 @@ final readonly class V2boardServer
         return $others;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function vless(): array
     {
         $settings = self::decode($this->row->encryption_settings ?? null);
@@ -251,9 +226,7 @@ final readonly class V2boardServer
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function reality(): array
     {
         if ((int) ($this->row->tls ?? self::TLS) !== self::REALITY) {
@@ -277,11 +250,8 @@ final readonly class V2boardServer
         ];
     }
 
-    /**
-     * The formats of a subscription do not all look at the same keys for it.
-     *
-     * @return array<string, mixed>
-     */
+    // The formats of a subscription do not all look at the same keys.
+    /** @return array<string, mixed> */
     private function trojan(): array
     {
         $path = $this->settings['path'] ?? '';
@@ -312,9 +282,7 @@ final readonly class V2boardServer
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function hysteria2(): array
     {
         $port = (string) $this->row->port;
@@ -335,11 +303,7 @@ final readonly class V2boardServer
         ];
     }
 
-    /**
-     * What v2node is told by the panel, and other back ends find in their own configuration.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function v2node(): array
     {
         $listen_ip = (string) ($this->row->listen_ip ?? '');
@@ -372,9 +336,7 @@ final readonly class V2boardServer
         return (string) ($this->row->server_name ?? $this->tls['server_name'] ?? $this->tls['serverName'] ?? '');
     }
 
-    /**
-     * What the Clash subscription of the old site gives. V2Board always gives one, Xboard has a switch for it.
-     */
+    // Only Xboard can turn it off, its utls is '' then.
     private function fingerprint(): string
     {
         return $this->row->utls ?? ((string) ($this->tls['fingerprint'] ?? '') ?: 'chrome');
@@ -397,9 +359,7 @@ final readonly class V2boardServer
         return (preg_split('/[-,]/', (string) $this->row->port) ?: [''])[0];
     }
 
-    /**
-     * @return array<mixed>
-     */
+    /** @return array<mixed> */
     private static function decode(?string $json): array
     {
         $value = json_decode((string) $json, true);

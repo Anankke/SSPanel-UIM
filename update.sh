@@ -2,12 +2,12 @@
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-# The web server has to be able to read what is written here, whatever the umask of root is.
+# The web server has to read what root writes here.
 umask 022
 
-# As root Composer asks whether to go on every time it starts, and with the site closed that keeps it closed.
+# Or Composer may ask root whether to go on, with the site closed.
 export COMPOSER_ALLOW_SUPERUSER=1
-# Cron starts with a shorter one.
+# Cron's PATH is shorter.
 PATH=$PATH:/usr/local/bin
 
 usage(){
@@ -34,7 +34,7 @@ old_rev=''
 config_merged=0
 answered=0
 closed=0
-# no, code: only the code and the dependencies, yes: the database and the configuration as well
+# no, code (and the dependencies) or yes (the database and the configuration too)
 changed=no
 tmp_dir=''
 composer=()
@@ -43,7 +43,7 @@ backup_file=''
 code_goes_back=0
 run_again=./update.sh
 finished=0
-# The site was open after the upgrade had been cut off, so the backup is older than what users have done since.
+# The site was open after the upgrade was cut off, so the backup lacks what users have done since.
 reopened=0
 before=''
 after=''
@@ -62,7 +62,7 @@ on_exit(){
         status=0
         [[ $closed -eq 1 ]] && open_site
     else
-        # Bash runs this with a status of 0 when a signal without a trap ends it.
+        # Bash gives 0 when a signal without a trap ends it.
         [[ $status -ne 0 ]] || status=1
         if [[ $status -eq 129 ]]; then
             trap '' HUP
@@ -88,8 +88,6 @@ trap 'stop 129' HUP
 trap 'stop 130' INT
 trap 'stop 143' TERM
 
-# Before the checkout changes nothing needs undoing. After it the code, vendor and, once they may have changed, the
-# configuration and the database go back to what they were.
 failed(){
     local failed_at=$step
     # Git and PHP stop when nobody reads what they write.
@@ -98,7 +96,7 @@ failed(){
 
     if [[ $started -eq 0 ]]; then
         if [[ $code_goes_back -eq 1 && -n $old_rev ]]; then
-            # The other update.sh does it again and then finds nothing to write, so that no file is left to root.
+            # The other update.sh would do it too, but leave files owned by root.
             find_composer && put_code "$old_rev"
         fi
         [[ $closed -eq 1 ]] && open_site
@@ -172,8 +170,6 @@ undo(){
     open_site
 }
 
-# The code, the dependencies and, if they may have changed, the configuration and the database. With "failed" what is
-# saved of the present state is deleted some day, see src/Services/UpgradeBackups.php.
 go_back(){
     if [[ $changed != yes || -z $backup_file ]]; then
         put_code "$old_rev"
@@ -195,7 +191,7 @@ put_code(){
         trap '' HUP INT TERM
         git reset --hard "$1" || status=1
         if [[ -n $kept ]]; then
-            # Until open_site, so that the site stays closed and ./update.sh rollback can be run again.
+            # Those of $1 would open the site; open_site puts them back.
             cat "$kept/index.php" > public/index.php
             cat "$kept/xcat" > xcat
             cat "$kept/update.sh" > update.sh
@@ -207,7 +203,7 @@ put_code(){
         "${composer[@]}" install --no-dev --optimize-autoloader
 }
 
-# Releases up to 26.3 do not, and have neither Backup nor Restore.
+# Releases up to 26.3 do not, and have no Backup or Restore.
 looks_at_maintenance(){
     git cat-file -e "$1:src/Command/Restore.php" 2> /dev/null
 }
@@ -216,7 +212,6 @@ is_old(){
     ! looks_at_maintenance "$1"
 }
 
-# The revision that was here last and that this holds for
 last_rev(){
     local rev
     for rev in $(git reflog -n 50 --format=%H); do
@@ -234,9 +229,9 @@ can_back_up(){
         git cat-file -e "$1:src/Services/SqlServerBackup.php" 2> /dev/null
 }
 
-# What root has written goes to the owner of the directory that it is in. An upgrade does not write what is left out.
 give_back(){
     [[ $(id -u) -eq 0 ]] || return 0
+    # An upgrade makes none of $left_out: if root owns one, somebody wanted that.
     # shellcheck disable=SC2016
     php -r '
         $left_out = ["./config/.config.php", "./config/appprofile.php", "./config/surge.conf", "./config/surfboard.conf",
@@ -259,15 +254,12 @@ give_back(){
         $walk(".", fileowner("."), filegroup("."));
     '
     if [[ -d .git ]]; then
-        # Or git writes all of these files again, as root, the next time.
+        # Or git, as root, writes all of these files again the next time.
         git update-index -q --refresh > /dev/null
         chown --reference=.git .git/index
     fi
 }
 
-# Composer evaluates the target's own composer.json and composer.lock against the
-# running PHP, so a PHP or extension the target needs stops the update before the
-# checkout changes.
 check_platform(){
     step='checking PHP and extensions'
     if [[ -n ${1:-} ]]; then
@@ -332,7 +324,7 @@ preflight(){
     fi
 }
 
-# What the site says to a request with the key. Asked on this host, so that no CDN is in between.
+# Asked on this host, so that no CDN answers.
 ask(){
     local url host port=443 path=$1
     shift
@@ -351,7 +343,6 @@ answers(){
     [[ $(ask /healthz) == '{"status":'* ]]
 }
 
-# 000 if nothing can be asked here
 status_of(){
     ask "$1" -o /dev/null -w '%{http_code}' || true
 }
@@ -378,8 +369,7 @@ open_site(){
     rm -f "$maintenance"
 }
 
-# The file keeps what is needed to go on or to go back if update.sh is killed: the key that public/index.php and xcat
-# let through, whether anything has been changed yet, the revision and the backup from before the upgrade.
+# The update.sh, xcat and public/index.php of other versions read this too.
 note(){
     local state=$changed again=./update.sh
     local then='it goes on if it can, otherwise it goes back to what was there before, then upgrade again. Or go back with: ./update.sh rollback'
@@ -402,7 +392,7 @@ note(){
 
 read_note(){
     { read -r SSPANEL_MAINTENANCE; read -r changed; read -r old_rev; read -r backup_file; } < "$maintenance"
-    # php xcat V2board import or Restore has closed the site.
+    # Written by xcat V2board import and xcat Restore.
     if [[ $changed == import || $changed == restore ]] || ! flock -n "$maintenance" true; then
         tail -n +5 "$maintenance"
         exit 1
@@ -429,7 +419,7 @@ lock_site(){
     fi
 }
 
-# With opcache.validate_timestamps=0 PHP-FPM goes on with the index.php of before, which does not look at $maintenance.
+# With opcache.validate_timestamps=0 PHP-FPM keeps the old index.php, which does not look at $maintenance.
 wait_until_closed(){
     local status try
     for try in 1 2 3 4 5 6 7 8; do
@@ -630,7 +620,6 @@ wait_for_tables(){
     fi
 }
 
-# Before anything is changed: the code that can make the backup only comes with the new version.
 check_backup_tool(){
     step='looking for mariadb-dump'
     if [[ $skip_backup -eq 0 ]] && is_old HEAD && ! command -v mariadb-dump mysqldump > /dev/null; then
@@ -782,7 +771,7 @@ rollback(){
         exit 0
     fi
     preflight "$old_rev"
-    # The update.sh of before, which may have to go on with this, does not know it.
+    # The older update.sh may have to go on from the note, and does not know "reopened".
     reopened=0
     started=$cut_off
     lock_site "$newer"
@@ -795,7 +784,7 @@ rollback(){
         # What was cut off may have left other code or half of the dependencies.
         put_code "$newer"
     fi
-    # Here, because the code of before may not know how.
+    # The code of before may not know how.
     if [[ -n $backup_file && -f src/Services/UpgradeBackups.php ]]; then
         php xcat Backup undone "$backup_file" || true
     fi
@@ -806,7 +795,7 @@ rollback(){
     echo "Rollback completed."
 }
 
-# What xcat Update and xcat Migration need when the update.sh of a release up to 26.3 runs them, or somebody by hand.
+# For xcat Update and xcat Migration run by hand or by an update.sh up to 26.3.
 from_xcat(){
     # The update.sh that runs xcat puts the old files back, itself included.
     run_again="git checkout $(git describe --tags --always HEAD) -- update.sh && ./update.sh"
@@ -886,8 +875,7 @@ if [[ ! $command =~ ^(latest|master|release|rollback|release-nogit|from-xcat)$ ]
 fi
 
 if [[ $command == from-xcat && ${2:-} == give-back ]]; then
-    # The update.sh of 26.4.0 has the lock. It writes this file after that, which leaves the owner as it is.
-    # Not one that is there already: its time says which upgrade it is of.
+    # The update.sh of 26.4.0 writes it later. The time of one that is there says which upgrade it is of.
     [[ ! -d storage/backups || ! -d .git || -e $last_update ]] || touch "$last_update"
     finished=1
     exit

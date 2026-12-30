@@ -22,7 +22,7 @@ describe('TOTP::generateGaToken', function () {
         expect($token)
             ->toBeString()
             ->and(strlen($token))->toBeGreaterThan(0)
-            ->and(strlen($token))->toBe(32); // TOTP now uses 32 chars
+            ->and(strlen($token))->toBe(32);
     });
 });
 
@@ -42,6 +42,3 @@ describe('TOTP::getGaUrl', function () {
             ->toContain('secret=' . $token);
     });
 });
-
-// Note: verifyGa is now part of the RegisterVerify flow
-// which requires Redis and database setup - needs integration test

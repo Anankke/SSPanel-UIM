@@ -25,21 +25,15 @@ use function is_string;
 use function strtr;
 use const ARRAY_FILTER_USE_KEY;
 
-/**
- * V2Board 一系后端认的写法：节点配置、用户表、机器名下的节点。REST 接口和推送给的是同一份
- */
 final class UniProxyFormat
 {
     public const INTERVALS = ['push_interval' => 60, 'pull_interval' => 60];
     private const SECURITY = ['none' => 0, 'tls' => 1, 'reality' => 2];
-    // custom_config 里照 Xboard-Node 的写法填、原样给它的
     private const PASSED_ON = ['multiplex' => 0, 'custom_outbounds' => 0, 'custom_routes' => 0, 'cert_config' => 0];
 
+    // V2bX 用 tlsSettings，dest 只要主机名；Xboard-Node 用 tls_settings，dest 要带端口；V2bX 两个都解码，short_id 只能是字符串
     /**
-     * V2bX 用 tlsSettings，Xboard-Node 用 tls_settings：REALITY 的 dest 前者只要主机名，后者要带端口。
-     * V2bX 两个都解码，short_id 只能是字符串
-     *
-     * @param list<array<string, mixed>> $routes 见 routes()
+     * @param list<array<string, mixed>> $routes
      *
      * @return array<string, mixed>
      */
@@ -89,10 +83,9 @@ final class UniProxyFormat
         ];
     }
 
+    // 同一个字段的两种写法不能一起给，把它们当别名解码的后端会报重复的键，整份拒收
     /**
-     * 三家都认的部分。同一个字段的两种写法不能一起给，把它们当别名解码的后端会报重复的键，整份拒收
-     *
-     * @param list<array<string, mixed>> $routes 见 routes()
+     * @param list<array<string, mixed>> $routes
      *
      * @return array<string, mixed>
      */
@@ -121,11 +114,8 @@ final class UniProxyFormat
         ];
     }
 
-    /**
-     * Xboard-Node 把带 / 的都当网段，内核会因此起不来，所以写成 \x2f
-     *
-     * @return list<array<string, mixed>>
-     */
+    // Xboard-Node 把带 / 的都当网段，内核会因此起不来，所以写成 \x2f
+    /** @return list<array<string, mixed>> */
     public static function routes(): array
     {
         return array_values(NodeService::textAuditRules()->map(static fn (DetectRule $rule): array => [
@@ -136,7 +126,7 @@ final class UniProxyFormat
     }
 
     /**
-     * @param list<stdClass> $served 见 NodeService::currentUsers()
+     * @param list<stdClass> $served
      *
      * @return non-empty-list<array{id: int, uuid: string, speed_limit: int, device_limit: int}>
      */
@@ -152,17 +142,14 @@ final class UniProxyFormat
         ], $served);
     }
 
-    /**
-     * 这个值一样的节点，服务的用户相同时 users() 给的也相同；users() 多看节点的一样东西，这里也要加上
-     */
+    // users() 多看节点的一样东西，这里也要加上
     public static function usersKey(Node $node): string
     {
         return implode(':', [NodeService::audience($node), $node->node_speedlimit, (int) NodeSpec::of($node)->hashesPassword()]);
     }
 
+    // Xboard-Node 起不来的节点不会再试，列了说不了的协议，以后改对配置也不起
     /**
-     * 说不了的协议不列：Xboard-Node 起不来的节点不会再试，列了以后改对配置也不起
-     *
      * @param array<Node> $nodes
      *
      * @return list<array{id: int, type: string, name: string}>
@@ -182,9 +169,7 @@ final class UniProxyFormat
         return $list;
     }
 
-    /**
-     * @return list<AliveIp>|null 格式不对时为 null
-     */
+    /** @return list<AliveIp>|null */
     public static function aliveIps(mixed $data): ?array
     {
         $data = self::byUser($data);
@@ -212,11 +197,7 @@ final class UniProxyFormat
         return $ips;
     }
 
-    /**
-     * 键是用户 ID；和数据放在一起的鉴权参数去掉
-     *
-     * @return array<int, mixed>|null
-     */
+    /** @return array<int, mixed>|null */
     public static function byUser(mixed $data): ?array
     {
         if (! is_array($data) || ($data !== [] && array_is_list($data))) {
@@ -226,11 +207,8 @@ final class UniProxyFormat
         return array_filter($data, is_int(...), ARRAY_FILTER_USE_KEY);
     }
 
-    /**
-     * v2node 和 V2bX 把空表当作没有变化，启动时拿到空表会退出：用一个外人算不出凭据的用户顶替，旧用户才会断开
-     *
-     * @return array{id: int, uuid: string, speed_limit: int, device_limit: int}
-     */
+    // v2node 和 V2bX 把空表当作没有变化，启动时拿到空表会退出：用一个外人算不出凭据的用户顶替
+    /** @return array{id: int, uuid: string, speed_limit: int, device_limit: int} */
     private static function nobody(Node $node, NodeSpec $spec): array
     {
         $secret = hash_hmac('sha256', 'nobody ' . $node->id, $_ENV['muKey'] !== '' ? $_ENV['muKey'] : $node->password);
@@ -246,11 +224,8 @@ final class UniProxyFormat
         ];
     }
 
-    /**
-     * Xboard-Node 要原来那串，v2node 要拆开的
-     *
-     * @return array<string, mixed>
-     */
+    // Xboard-Node 要原来那串，v2node 要拆开的
+    /** @return array<string, mixed> */
     private static function vlessEncryption(NodeSpec $spec): array
     {
         $decryption = $spec->vlessDecryption();
@@ -267,9 +242,7 @@ final class UniProxyFormat
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function hysteria2(Node $node): array
     {
         $config = Hysteria2::config($node);
@@ -285,11 +258,8 @@ final class UniProxyFormat
         ];
     }
 
-    /**
-     * Xboard-Node 收到就不再用节点上的证书配置，所以站长在面板上配了才给
-     *
-     * @return array<string, mixed>|null
-     */
+    // Xboard-Node 收到就不再用节点上的证书配置，所以站长在面板上配了才给
+    /** @return array<string, mixed>|null */
     private static function certConfig(NodeSpec $spec, string $domain): ?array
     {
         $certificate = $spec->certificate();

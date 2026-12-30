@@ -206,9 +206,7 @@ final class PayPal extends Base
         return View::getSmarty()->fetch('gateway/paypal.tpl');
     }
 
-    /**
-     * @throws Throwable
-     */
+    /** @throws Throwable */
     private function connect(): PayPalClient
     {
         $pp = new PayPalClient($this->gateway_config);

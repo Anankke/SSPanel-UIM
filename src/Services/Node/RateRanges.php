@@ -14,24 +14,16 @@ use function is_string;
 use function preg_match;
 use function trim;
 
-/**
- * 一天里按时段变的倍率：按分钟比，两头都含，先写的先算
- */
 final readonly class RateRanges
 {
     private const TIME = '(?:[01]\d|2[0-3]):[0-5]\d';
     private const MAX_RATE = 999;
 
-    /**
-     * @param list<array{start: string, end: string, rate: float}> $ranges
-     */
+    /** @param list<array{start: string, end: string, rate: float}> $ranges */
     private function __construct(public array $ranges)
     {
     }
 
-    /**
-     * @param mixed $ranges 存着的，或者旧站的；看不懂的、起点晚于终点的不算
-     */
     public static function of(mixed $ranges): self
     {
         $valid = [];
@@ -47,11 +39,7 @@ final readonly class RateRanges
         return new self($valid);
     }
 
-    /**
-     * @param string $text 一行一段：起点-终点，空格，倍率
-     *
-     * @throws InvalidArgumentException
-     */
+    /** @throws InvalidArgumentException */
     public static function parse(string $text): self
     {
         $text = trim($text);
@@ -59,11 +47,6 @@ final readonly class RateRanges
         return new self($text === '' ? [] : array_map(self::line(...), explode("\n", $text)));
     }
 
-    /**
-     * @param string $time 时:分
-     *
-     * @return float|null 不在任何一段里时为 null
-     */
     public function at(string $time): ?float
     {
         foreach ($this->ranges as $range) {
@@ -83,9 +66,7 @@ final readonly class RateRanges
         ));
     }
 
-    /**
-     * @return array{start: string, end: string, rate: float}
-     */
+    /** @return array{start: string, end: string, rate: float} */
     private static function line(string $line): array
     {
         $line = trim($line);
@@ -102,9 +83,7 @@ final readonly class RateRanges
         return ['start' => $match[1], 'end' => $match[2], 'rate' => (float) $match[3]];
     }
 
-    /**
-     * @phpstan-assert-if-true string $time
-     */
+    /** @phpstan-assert-if-true string $time */
     private static function isTime(mixed $time): bool
     {
         return is_string($time) && preg_match('/^' . self::TIME . '$/D', $time) === 1;

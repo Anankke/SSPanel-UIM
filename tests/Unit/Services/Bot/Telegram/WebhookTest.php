@@ -71,7 +71,6 @@ it('sets the bot up when its token is saved', function () {
         ->and(Health::telegram())->toBe(['status' => 'ok', 'text' => '已接到本站']);
 
     TelegramApiSpy::$calls = [];
-    // From a page that was opened before
     $again = webhookSave(['telegram_webhook_token' => '', 'telegram_bot' => '_bot']);
 
     expect($again)->toBe(['ret' => 1, 'msg' => '保存成功', 'data' => $result['data']])

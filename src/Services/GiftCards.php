@@ -12,17 +12,13 @@ use function strtolower;
 use function time;
 use function trim;
 
-/**
- * The only writer of the status of gift cards. A card locks before its user, and both before anything else is read.
- */
+// The only writer of the status of gift cards. A card locks before its user, and both before anything else is read.
 final class GiftCards
 {
     private const UNUSED = 0;
     private const USED = 1;
 
-    /**
-     * @return list<string> the codes of the new cards
-     */
+    /** @return list<string> */
     public static function issue(int $count, int $balance, int $length): array
     {
         return DB::connection()->transaction(static function () use ($count, $balance, $length): array {
@@ -45,9 +41,7 @@ final class GiftCards
         }, 3);
     }
 
-    /**
-     * @throws GiftCardRefused
-     */
+    /** @throws GiftCardRefused */
     public static function redeem(string $code, int $user_id): GiftCard
     {
         // The column has no index: a locking read by code would lock every card.

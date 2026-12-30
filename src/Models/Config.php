@@ -20,14 +20,13 @@ use function json_encode;
 use const BASE_PATH;
 use const JSON_THROW_ON_ERROR;
 
+// Write one setting with set(); after any other write to the table call reload().
 /**
- * Read once per process. Every write goes through set(); whoever adds or removes rows calls reload() afterwards.
- *
  * @phpstan-type Setting array{
  *     item: string, value: string, class: string, is_public: int, type: string, default: string, mark: string
  * }
  *
- * @property int    $id
+ * @property int $id
  * @property string $item
  * @property string $value
  * @property string $class
@@ -48,14 +47,10 @@ final class Config extends Model
      */
     private static ?array $settings = null;
 
-    /**
-     * @var array<string, Setting>|null
-     */
+    /** @var array<string, Setting>|null */
     private static ?array $shipped = null;
 
-    /**
-     * @return bool|int|array<mixed>|string '' if there is no such setting
-     */
+    /** @return bool|int|array<mixed>|string */
     public static function obtain(string $item): bool|int|array|string
     {
         $setting = self::settings()[$item] ?? null;
@@ -64,16 +59,14 @@ final class Config extends Model
             return $setting['value'];
         }
 
-        // Not in the table until xcat Tool importSetting has run
+        // Not in the table until xcat Tool importSetting has run.
         $shipped = self::shipped()[$item] ?? null;
 
         return $shipped === null ? '' : self::convert($shipped['value'], $shipped['type']);
     }
 
     /**
-     * The settings of config/settings.json and local/settings.json, with what the .config.php of an older site says
-     *
-     * @return array<string, Setting> by item
+     * @return array<string, Setting>
      *
      * @throws JsonException
      */
@@ -95,25 +88,19 @@ final class Config extends Model
         return self::$shipped;
     }
 
-    /**
-     * @return array<string, bool|int|array<mixed>|string>
-     */
+    /** @return array<string, bool|int|array<mixed>|string> */
     public static function getClass(string $class): array
     {
         return self::values(static fn (array $setting): bool => $setting['class'] === $class);
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     public static function getItemListByClass(string $class): array
     {
         return array_keys(self::getClass($class));
     }
 
-    /**
-     * @return array<string, bool|int|array<mixed>|string>
-     */
+    /** @return array<string, bool|int|array<mixed>|string> */
     public static function getPublicConfig(): array
     {
         return self::values(static fn (array $setting): bool => $setting['is_public']);
@@ -136,8 +123,6 @@ final class Config extends Model
     }
 
     /**
-     * Runs $do as if these had been saved, in this process only.
-     *
      * @template T
      *
      * @param array<string, string> $values
@@ -164,9 +149,6 @@ final class Config extends Model
         }
     }
 
-    /**
-     * Also for what other processes write while a long one runs.
-     */
     public static function reload(): void
     {
         self::$settings = null;
@@ -193,7 +175,7 @@ final class Config extends Model
         if (self::$settings === null) {
             self::$settings = [];
 
-            // Without a model for each row, which takes ten times as long, and every request reads them
+            // Every request reads these, and a model for each row takes ten times as long.
             foreach (self::query()->toBase()->orderBy('id')->get(['item', 'value', 'class', 'is_public', 'type']) as $row) {
                 self::$settings[$row->item] = [
                     'value' => self::convert((string) $row->value, $row->type),
@@ -207,9 +189,7 @@ final class Config extends Model
         return self::$settings;
     }
 
-    /**
-     * @return bool|int|array<mixed>|string
-     */
+    /** @return bool|int|array<mixed>|string */
     private static function convert(string $value, string $type): bool|int|array|string
     {
         return match ($type) {

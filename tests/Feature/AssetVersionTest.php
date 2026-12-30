@@ -23,9 +23,7 @@ afterEach(function () {
     $GLOBALS['user'] = $this->previousUser;
 });
 
-/**
- * @return list<string> the stylesheets, scripts and images of the panel that are named without their version
- */
+/** @return list<string> */
 function unversionedAssets(string $html): array
 {
     preg_match_all('~/[\w./-]+\.(?:css|m?js|png|jpe?g|gif|svg|webp|avif|ico)\b(?!\?v=)~', $html, $matches);
@@ -33,9 +31,7 @@ function unversionedAssets(string $html): array
     return array_values(array_filter($matches[0], static fn (string $path): bool => is_file(BASE_PATH . '/public' . $path)));
 }
 
-/**
- * @return Generator<string>
- */
+/** @return Generator<string> */
 function filesWithExtension(string $extension, string ...$directories): Generator
 {
     foreach ($directories as $directory) {

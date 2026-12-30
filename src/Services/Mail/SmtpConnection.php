@@ -13,9 +13,7 @@ use function microtime;
 use function min;
 use function stream_set_timeout;
 
-/**
- * Limits the whole conversation; PHPMailer's own timeouts start over at every command.
- */
+// PHPMailer's own timeouts start over at every command.
 final class SmtpConnection extends SMTP
 {
     private float $deadline;
@@ -26,9 +24,7 @@ final class SmtpConnection extends SMTP
         $this->deadline = microtime(true) + $seconds;
     }
 
-    /**
-     * Only the first address decides whether the mail counts as sent, the BCC after it does not.
-     */
+    // Only the first address decides whether the mail counts as sent, the BCC after it does not.
     public function recipient($address, $dsn = '')
     {
         if ($this->accepted === null) {

@@ -16,35 +16,23 @@ use function json_encode;
 use function max;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * Plans become products of the same number. What a plan costs without end is a product of its own when it is also sold
- * by period.
- */
 final class Shop
 {
     public const LASTING_DAYS = 3650;
     private const NO_LIMIT = -1;
 
-    /**
-     * @var array<int, Product> plan id => the product sold by period, or the only one
-     */
+    /** @var array<int, Product> */
     private array $products = [];
 
-    /**
-     * @var array<int, Product> plan id => the product without end
-     */
+    /** @var array<int, Product> */
     private array $lasting = [];
 
-    /**
-     * @var array<int, bool> by plan id
-     */
+    /** @var array<int, bool> */
     private array $renewable = [];
 
     private int $place = 0;
 
-    /**
-     * @param list<OldPlan> $plans in the order the old site lists them
-     */
+    /** @param list<OldPlan> $plans */
     public function __construct(array $plans, private readonly Access $access)
     {
         $next_id = max([0, ...array_map(static fn (OldPlan $plan): int => $plan->id, $plans)]) + 1;
@@ -76,11 +64,6 @@ final class Shop
         return $this->renewable[$plan_id] ?? false;
     }
 
-    /**
-     * Null for a plan that the old site no longer has.
-     *
-     * @param int|null $days LASTING for the plan without end, else it does not matter
-     */
     public function product(int $plan_id, ?int $days): ?Product
     {
         return $days === OldOrder::LASTING
@@ -91,7 +74,7 @@ final class Shop
     /**
      * @param list<OldCoupon> $coupons
      *
-     * @return array<int, string> id of the coupon => its code here
+     * @return array<int, string>
      */
     public function addCoupons(array $coupons): array
     {
@@ -146,13 +129,11 @@ final class Shop
             }
         }
 
-        // Only for plans that are gone: for no product, not for all.
+        // [0] is for no product, [] for all.
         return $plan_ids !== [] && $ids === [] ? [0] : $ids;
     }
 
-    /**
-     * @param list<Period> $periods
-     */
+    /** @param list<Period> $periods */
     private function sell(OldPlan $plan, int $id, string $name, array $periods, int $reset_days): Product
     {
         $access = $this->access->ofGroup($plan->group_id);

@@ -18,14 +18,11 @@ use function in_array;
 use function is_scalar;
 use function json_encode;
 
-/**
- * V2Board 一系的鉴权，放行后 nodeAuth 的 $node 一定存在，并且是请求说的那种协议；只有不带节点号的握手可以没有
- */
 final class UniProxyToken implements MiddlewareInterface
 {
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        // Xboard-Node 的 POST 把这几个参数和数据放在同一个 JSON 对象里，其余都在 query
+        // Xboard-Node 的 POST 把这几个参数写在正文里，其余都在 query
         $params = (array) $request->getParsedBody() + $request->getQueryParams();
         $type = $params['node_type'] ?? null;
         $node_id = $params['node_id'] ?? null;
@@ -38,8 +35,7 @@ final class UniProxyToken implements MiddlewareInterface
             default => $type,
         };
 
-        // Of a site that came from V2Board or Xboard, by the protocol and the number there, or by the number alone.
-        // A machine asks for the numbers that it was told here
+        // A machine asks for the numbers that it was told here.
         if (! isset($params['machine_id']) && ($type === null || is_scalar($type)) && is_scalar($node_id)) {
             $node_id = ((array) Config::obtain('uniproxy_node_ids'))[$type . ':' . $node_id] ?? $node_id;
         }

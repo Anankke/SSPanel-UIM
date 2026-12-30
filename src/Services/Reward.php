@@ -15,13 +15,9 @@ use const PHP_INT_MAX;
 
 final class Reward
 {
-    // What user.commission_type says, besides 0 for what the site does.
     private const EVERY_ORDER = 1;
     private const FIRST_ORDER = 2;
 
-    /**
-     * The part of a payment that this user gets for having invited the one who pays.
-     */
     public static function rateOf(User $inviter): float
     {
         $own = (float) $inviter->commission_rate / 100;
@@ -100,9 +96,6 @@ final class Reward
         }
     }
 
-    /**
-     * What the inviter gets when the invited user pays through a gateway for the first time
-     */
     public static function issueFirstPaymentReward(int $ref_user_id): void
     {
         $traffic = (int) Config::obtain('invite_pay_traffic_reward');
