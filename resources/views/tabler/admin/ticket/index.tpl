@@ -12,6 +12,14 @@
                         <span class="home-subtitle">查看并回复用户工单</span>
                     </div>
                 </div>
+                <div class="col-auto">
+                    <div class="btn-list">
+                        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#open-ticket">
+                            <i class="icon ti ti-plus"></i>
+                            开工单
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -32,6 +40,61 @@
                             </table>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal modal-blur fade" id="open-ticket" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">开工单</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" for="ticket-user">用户</label>
+                        <input id="ticket-user" type="text" class="form-control" value="{$ticket_user}"
+                               placeholder="编号或邮箱" autocomplete="off">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="ticket-type">类型</label>
+                        <select id="ticket-type" class="form-select" autocomplete="off">
+                            {foreach $types as $type => $name}
+                                <option value="{$type}"{if $type === 'other'} selected{/if}>{$name}</option>
+                            {/foreach}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="ticket-title">主题</label>
+                        <input id="ticket-title" type="text" class="form-control" maxlength="255" autocomplete="off">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="ticket-comment">内容</label>
+                        <textarea id="ticket-comment" class="form-control" rows="10"></textarea>
+                    </div>
+                    <div>
+                        <label class="form-label" for="ticket-notice">通知</label>
+                        <select id="ticket-notice" class="form-select" autocomplete="off">
+                            <option value="link" selected>只通知，请他登录查看</option>
+                            <option value="content">通知里带上内容</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
+                    <button class="btn btn-primary" data-bs-dismiss="modal"
+                            hx-post="/admin/ticket/open" hx-swap="none"
+                            hx-vals='js:{
+                                user: document.getElementById("ticket-user").value,
+                                type: document.getElementById("ticket-type").value,
+                                title: document.getElementById("ticket-title").value,
+                                comment: document.getElementById("ticket-comment").value,
+                                notice: document.getElementById("ticket-notice").value,
+                            }'>
+                        开工单
+                    </button>
                 </div>
             </div>
         </div>
@@ -111,6 +174,10 @@
         }
 
         loadTable();
+        {if $ticket_user !== ''}
+
+        window.addEventListener('load', () => tabler.bootstrap.Modal.getOrCreateInstance('#open-ticket').show());
+        {/if}
     </script>
 
 {include file='admin/footer.tpl'}

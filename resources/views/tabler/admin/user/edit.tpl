@@ -14,6 +14,10 @@
                 </div>
                 <div class="col-auto">
                     <div class="btn-list">
+                        <a href="/admin/ticket?user={$edit_user->id}" class="btn">
+                            <i class="icon ti ti-message-plus"></i>
+                            开工单
+                        </a>
                         <a id="save_changes" href="#" class="btn btn-primary">
                             <i class="icon ti ti-device-floppy"></i>
                             保存

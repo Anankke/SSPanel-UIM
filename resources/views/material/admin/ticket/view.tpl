@@ -13,7 +13,7 @@
                     <div class="card-main">
                         <div class="card-inner">
                             <dl class="detail-list">
-                                <dt>提交用户</dt>
+                                <dt>用户</dt>
                                 <dd><a href="/admin/user/{$ticket_user->id}/edit">#{$ticket_user->id} {$ticket_user->email}</a></dd>
                                 <dt>等级</dt>
                                 <dd>{$ticket_user->class}（{$ticket_user->class_expire} 到期）</dd>
@@ -33,11 +33,19 @@
                             <label class="floating-label" for="reply-comment">回复内容</label>
                             <textarea class="form-control maxwidth-edit" id="reply-comment" rows="8"></textarea>
                         </div>
+                        <div class="form-group form-group-label">
+                            <label class="floating-label" for="reply-notice">通知</label>
+                            <select class="form-control maxwidth-edit" id="reply-notice" autocomplete="off">
+                                <option value="link" selected>只通知，请他登录查看</option>
+                                <option value="content">通知里带上内容</option>
+                            </select>
+                        </div>
                         <div class="button-row">
                             <button class="btn btn-brand" type="button"
                                     hx-post="/admin/ticket/{$ticket->id}" hx-swap="none" hx-disabled-elt="this"
                                     hx-vals='js:{
                                         comment: document.getElementById("reply-comment").value,
+                                        notice: document.getElementById("reply-notice").value,
                                     }'>回复</button>
                             <button class="btn btn-brand" type="button"
                                     hx-post="/admin/ticket/{$ticket->id}/llm_reply" hx-swap="none" hx-disabled-elt="this">LLM 回复</button>

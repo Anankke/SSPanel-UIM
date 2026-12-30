@@ -46,7 +46,7 @@
                             {if $ticket_user !== null}
                             <div class="datagrid">
                                 <div class="datagrid-item">
-                                    <div class="datagrid-title">提交用户</div>
+                                    <div class="datagrid-title">用户</div>
                                     <div class="datagrid-content">
                                         <a href="/admin/user/{$ticket_user->id}/edit">#{$ticket_user->id} {$ticket_user->email}</a>
                                     </div>
@@ -113,6 +113,13 @@
                         <textarea id="reply-comment" class="form-control" rows="12"
                                   placeholder="请输入回复内容"></textarea>
                     </div>
+                    <div>
+                        <label class="form-label" for="reply-notice">通知</label>
+                        <select id="reply-notice" class="form-select" autocomplete="off">
+                            <option value="link" selected>只通知，请他登录查看</option>
+                            <option value="content">通知里带上内容</option>
+                        </select>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
@@ -120,6 +127,7 @@
                         hx-post="/admin/ticket/{$ticket->id}" hx-swap="none"
                         hx-vals='js:{
                             comment: document.getElementById("reply-comment").value,
+                            notice: document.getElementById("reply-notice").value,
                         }'>
                         回复
                     </button>
