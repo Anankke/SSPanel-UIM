@@ -20,7 +20,7 @@ function hy2SubCreateUser(): User
     $user = new User();
     $user->email = "hy2sub{$suffix}@example.invalid";
     $user->user_name = "hy2sub{$suffix}";
-    $user->pass = password_hash('password', PASSWORD_DEFAULT);
+    $user->pass = quickPasswordHash('password');
     $user->api_token = bin2hex(random_bytes(32));
     $user->port = random_int(20000, 60000);
     $user->passwd = bin2hex(random_bytes(16));
@@ -177,6 +177,41 @@ describe('Hysteria2 subscription output', function () {
             ->and($outbound['tls']['server_name'])->toBe('hy.example.com')
             ->and($outbound['up_mbps'])->toEqual(60);
     });
+
+    it('gives each client the ports to hop between in its own way', function (
+        string $ports,
+        array $sing_box,
+        string $surge,
+        string $quantumultx,
+        string $loon
+    ) {
+        $name = 'hy2-hop-' . bin2hex(random_bytes(4));
+        $config = json_encode(['hysteria2' => ['version' => 2], 'portHopping' => ['enabled' => true, 'ports' => $ports]]);
+        $this->hy2Nodes[] = hy2SubCreateNode($name, 15, 'hy2.example.com', $config);
+        $get = fn (string $format): string => Subscribe::getContent($this->hy2User, $format);
+        $line = static fn (string $text): string => array_values(preg_grep("/{$name}/", preg_split('/\R/', $text)))[0];
+
+        expect(hy2SubFind(json_decode($get('singbox'), true)['outbounds'], 'tag', $name)['server_ports'])->toBe($sing_box)
+            ->and(hy2SubFind(yaml_parse($get('clash'))['proxies'], 'name', $name)['ports'])->toBe($ports)
+            ->and($line($get('surge')))->toEndWith(", port-hopping={$surge}")
+            ->and($line(base64_decode($get('quantumultx'))))->toContain(", port-hopping={$quantumultx}, ")
+            ->and($line($get('loon')))->toContain(",server-ports={$loon},");
+    })->with([
+        'a range and a port' => ['1000-2000,3000', ['1000:2000', '3000:3000'], '"1000-2000;3000"', '1000-2000,3000', '"1000-2000,3000"'],
+        'a port' => ['3000', ['3000:3000'], '3000', '3000', '3000'],
+        'with spaces' => ['1000 - 2000, 3000', ['1000:2000', '3000:3000'], '"1000-2000;3000"', '1000-2000,3000', '"1000-2000,3000"'],
+    ]);
+
+    it('takes any space out of the ports to hop between', function (string $space) {
+        $name = 'hy2-hop-' . bin2hex(random_bytes(4));
+        $config = json_encode(['hysteria2' => ['version' => 2], 'portHopping' => ['enabled' => true, 'ports' => "1000-2000,{$space}3000"]]);
+        $this->hy2Nodes[] = hy2SubCreateNode($name, 15, 'hy2.example.com', $config);
+        $get = fn (string $format): string => Subscribe::getContent($this->hy2User, $format);
+
+        expect(hy2SubFind(json_decode($get('singbox'), true)['outbounds'], 'tag', $name)['server_ports'])->toBe(['1000:2000', '3000:3000'])
+            ->and((string) base64_decode($get('quantumultx')))->toContain(', port-hopping=1000-2000,3000, ')
+            ->and($get('loon'))->toContain(',server-ports="1000-2000,3000",');
+    })->with(["\t", "\n", " \t "]);
 
     it('renders a hysteria2 share link in the V2Ray subscription', function () {
         $lines = array_filter(explode(PHP_EOL, Subscribe::getContent($this->hy2User, 'v2ray')));

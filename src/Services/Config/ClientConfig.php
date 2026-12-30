@@ -36,8 +36,13 @@ final class ClientConfig
                     'description' => $data['desc'] ?? $client['description'],
                     'format' => $client['format'],
                     'importUrl' => str_replace(
-                        ['{sub}', '{base64}', '{name}'],
-                        [$sub, rtrim(strtr(base64_encode($sub . '/' . $client['format']), '+/', '-_'), '='), rawurlencode($name)],
+                        ['{sub}', '{base64}', '{urlencoded}', '{name}'],
+                        [
+                            $sub,
+                            rtrim(strtr(base64_encode($sub . '/' . $client['format']), '+/', '-_'), '='),
+                            rawurlencode($sub . '/' . $client['format']),
+                            rawurlencode($name),
+                        ],
                         $data['importUrl'] ?? $client['importUrl']
                     ),
                     'downloadUrl' => $data['storeUrl'] ??

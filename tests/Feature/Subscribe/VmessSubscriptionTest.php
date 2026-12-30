@@ -315,6 +315,20 @@ describe('VMess subscription output', function () {
             ->toMatchArray(['net' => 'ws', 'host' => 'ws.example.com', 'path' => '/vmess', 'tls' => 'none']);
     });
 
+    it('opens TLS in the share link of a node that says xtls, as its backend does', function () {
+        $name = 'vmess-xtls-' . bin2hex(random_bytes(4));
+        $this->vmessNodes[] = vmessSubCreateNode($name, 'edge.example.com', [
+            'security' => 'xtls',
+            'network' => 'ws',
+            'host' => 'sni.example.com',
+            'ws-opts' => ['path' => '/ws', 'headers' => ['Host' => 'cdn.example.com']],
+        ]);
+        $expected = ['net' => 'ws', 'host' => 'cdn.example.com', 'path' => '/ws', 'tls' => 'tls', 'sni' => 'sni.example.com'];
+
+        expect(vmessSubLink(Subscribe::getContent($this->vmessUser, 'v2ray'), $name))->toMatchArray($expected)
+            ->and(vmessSubLink((string) base64_decode(Subscribe::getContent($this->vmessUser, 'links')), $name))->toMatchArray($expected);
+    });
+
     it('sets the V2RayJson TLS server name only for TLS nodes', function () {
         $outbounds = json_decode(Subscribe::getContent($this->vmessUser, 'v2rayjson'), true)['outbounds'];
 

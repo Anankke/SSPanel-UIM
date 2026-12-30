@@ -224,31 +224,34 @@
                                 <div class="mt-3 p-3 bg-secondary-lt rounded">
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
-                                    <div class="btn-group btn-group-sm flex-wrap">
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
                                             Surge
                                         </button>
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surfboard">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surfboard">
                                             Surfboard
                                         </button>
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/quantumultx">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/quantumultx">
                                             Quantumult X
                                         </button>
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/loon">
+                                            Loon
+                                        </button>
                                         {if $public_setting['enable_ss_sub']}
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/sip008">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/sip008">
                                             SIP008
                                         </button>
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/ss">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/ss">
                                             Shadowsocks
                                         </button>
                                         {/if}
                                         {if $public_setting['enable_v2_sub']}
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/v2ray">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/v2ray">
                                             V2Ray
                                         </button>
                                         {/if}
                                         {if $public_setting['enable_trojan_sub']}
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/trojan">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/trojan">
                                             Trojan
                                         </button>
                                         {/if}

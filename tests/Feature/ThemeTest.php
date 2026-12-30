@@ -610,7 +610,8 @@ it('shows the balance and the limits on the home page', function (string $theme)
 it('lists the formats people use', function (string $theme) {
     $GLOBALS['user'] = themeUser($theme);
 
-    expect((string) $this->get('/user')->getBody())->toContain('/surge"')->not->toContain('json"');
+    expect((string) $this->get('/user')->getBody())->toContain('/surge"')->not->toContain('json"')
+        ->toMatch('~/loon">(?:<i [^>]*>send</i>)?\s*Loon\s*</button>~');
 })->with('themes');
 
 it('renders a page the theme lacks with another theme as a whole', function () {

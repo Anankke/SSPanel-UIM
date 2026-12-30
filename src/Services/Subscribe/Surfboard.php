@@ -16,13 +16,13 @@ final class Surfboard extends SurgeProfile
 
     protected function policy(array $proxy): ?array
     {
-        return $proxy['type'] === 'anytls'
+        return $proxy['type'] === 'anytls' && ! isset($proxy['reality-opts'])
             ? ['anytls', ...self::address($proxy), $proxy['password'], ...self::tls($proxy)]
             : parent::policy($proxy);
     }
 
     protected function transport(array $proxy): ?array
     {
-        return isset($proxy['ws-opts']['v2ray-http-upgrade']) ? null : parent::transport($proxy);
+        return $proxy['ws-opts']['v2ray-http-upgrade'] ?? false ? null : parent::transport($proxy);
     }
 }

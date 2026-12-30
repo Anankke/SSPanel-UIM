@@ -21,7 +21,7 @@ afterEach(function () {
     $_ENV = $this->env;
 });
 
-it('gives a Mieru node to mihomo only', function () {
+it('gives a Mieru node over UDP to mihomo only', function () {
     $user = nodeApiUser();
     $node = nodeApiNode(17, [
         'offset_port_node' => '8443',

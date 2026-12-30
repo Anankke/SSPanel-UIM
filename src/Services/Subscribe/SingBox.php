@@ -10,10 +10,12 @@ use App\Services\Node\NodeSpec;
 use function array_column;
 use function array_filter;
 use function array_map;
+use function array_values;
 use function explode;
 use function json_encode;
+use function preg_replace;
+use function str_contains;
 use function str_replace;
-use function trim;
 
 final class SingBox extends Base
 {
@@ -29,6 +31,14 @@ final class SingBox extends Base
 
             switch ((int) $node_raw->sort) {
                 case 0:
+                    $plugin = $spec->ssPlugin()->singBox();
+
+                    if ($plugin === null) {
+                        $node = [];
+
+                        break;
+                    }
+
                     $node = [
                         'type' => 'shadowsocks',
                         'tag' => $node_raw->name,
@@ -36,7 +46,7 @@ final class SingBox extends Base
                         'server_port' => (int) $user->port,
                         'method' => $user->method,
                         'password' => $user->passwd,
-                    ];
+                    ] + ($plugin[0] === '' ? [] : ['plugin' => $plugin[0], 'plugin_opts' => $plugin[1]]);
 
                     break;
                 case 1:
@@ -125,7 +135,7 @@ final class SingBox extends Base
                     $encryption = $node_custom_config['encryption'] ?? 'auto';
 
                     // 有 TLS 时 sing-box 把 auto 换成 zero，Xray 26.9 起不认 zero
-                    if ($encryption === 'auto' && ($node_custom_config['security'] ?? 'none') === 'tls') {
+                    if ($encryption === 'auto' && $spec->security() === 'tls') {
                         $encryption = 'aes-128-gcm';
                     }
 
@@ -153,7 +163,7 @@ final class SingBox extends Base
                     ];
 
                     $node['tls'] = array_filter($node['tls']);
-                    if (($node_custom_config['security'] ?? 'none') !== 'tls') {
+                    if ($spec->security() !== 'tls') {
                         unset($node['tls']);
                     }
 
@@ -217,12 +227,11 @@ final class SingBox extends Base
                     if ($hy2['down_mbps'] !== null) {
                         $node['down_mbps'] = $hy2['down_mbps'];
                     }
-                    if ($hy2['hop_enabled'] && ! SingBoxTemplate::isBefore('1.11')) {
+                    $ranges = SingBoxTemplate::isBefore('1.11') ? [] : self::portRanges($hy2['ports']);
+
+                    if ($ranges !== []) {
                         unset($node['server_port']);
-                        $node['server_ports'] = array_map(
-                            static fn (string $range): string => str_replace('-', ':', trim($range)),
-                            explode(',', $hy2['ports'])
-                        );
+                        $node['server_ports'] = $ranges;
                     }
                     if ($hy2['hop_interval'] !== null && ! SingBoxTemplate::isBefore('1.11')) {
                         $node['hop_interval'] = $hy2['hop_interval'] . 's';
@@ -286,6 +295,19 @@ final class SingBox extends Base
         }
 
         return $outbounds;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function portRanges(string $ports): array
+    {
+        $ranges = array_filter(explode(',', str_replace('-', ':', (string) preg_replace('/\s+/', '', $ports))));
+
+        return array_values(array_map(
+            static fn (string $range): string => str_contains($range, ':') ? $range : $range . ':' . $range,
+            $ranges
+        ));
     }
 
     /**

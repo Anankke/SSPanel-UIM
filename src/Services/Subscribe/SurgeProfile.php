@@ -10,6 +10,8 @@ use App\Services\Subscribe;
 use App\Utils\Tools;
 use function array_filter;
 use function array_intersect_key;
+use function array_map;
+use function array_search;
 use function array_unique;
 use function array_values;
 use function file_get_contents;
@@ -18,16 +20,21 @@ use function in_array;
 use function is_file;
 use function is_int;
 use function is_string;
+use function min;
 use function parse_url;
 use function preg_match;
+use function preg_match_all;
 use function preg_replace;
 use function preg_replace_callback;
 use function rsort;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strtr;
+use function trim;
 use const BASE_PATH;
+use const PHP_INT_MAX;
 use const PHP_URL_HOST;
 
 /**
@@ -40,6 +47,18 @@ use const PHP_URL_HOST;
 abstract class SurgeProfile extends Base
 {
     private const SS2022_METHODS = ['2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm'];
+    private const BUILT_IN = '/^(?:DIRECT|REJECT(?:-[A-Z-]+)?|CELLULAR(?:-ONLY)?|(?:NO-)?HYBRID)$/';
+    private const GROUP_OR_ALIAS = <<<'REGEX'
+        ~^(?:\#!(?:REQUIREMENT[ \t]+(?:"[^"\n]*"|\S+)|[A-Z]+-ONLY))?[ \t]*"?([^\s#;/="][^="\n]*?)"?[ \t]*=[ \t]*
+        (?:select|url-test|fallback|load-balance|smart|subnet|ssid|direct|reject[a-z-]*)[ \t]*(?:,|$|(?<=[ \t])(?:\#|;|//))~mx
+        REGEX;
+    private const LINE = <<<'REGEX'
+        ~^([ \t]*\#!(?:REQUIREMENT[ \t]+(?:"[^"]*"|\S+)|[A-Z]+-ONLY)[ \t]+)?
+        (.*?)
+        ([ \t]+(?:\#|//)!(?:REQUIREMENT[ \t]+.+|[A-Z]+-ONLY[ \t]*))?$~x
+        REGEX;
+    private const SYSTEMS = ['IOS' => 'iOS', 'MACOS' => 'macOS', 'TVOS' => 'tvOS'];
+    private const OTHER_MEMBERS = '/^(?:policy-path|include-all-proxies|include-other-group)\s*=/';
 
     /**
      * @param User $user
@@ -60,19 +79,19 @@ abstract class SurgeProfile extends Base
             $lines[] = self::from($version) . $name . ' = ' . self::render($policy);
         }
 
-        $versions = array_values(array_unique(array_filter($since)));
+        $versions = array_unique([...$since, $this->smartSince() ?? 0, 0]);
         rsort($versions);
-        $members = ['$proxy_group' => self::members($names)];
+        $members = [];
 
-        foreach ($versions as $index => $version) {
-            $members['$proxy_group' . $index] = self::members(
-                array_values(array_intersect_key($names, array_filter($since, static fn (int $first): bool => $first < $version)))
+        foreach ($versions as $version) {
+            $members['$proxy_group' . $version] = self::members(
+                array_values(array_intersect_key($names, array_filter($since, static fn (int $first): bool => $first <= $version)))
             );
         }
 
         $link = Subscribe::getUniversalSubLink($user) . '/' . $this->format();
 
-        return strtr(self::groupForEachVersion($this->template(), $versions), [
+        return strtr($this->groupForEachVersion($this->template(), $versions, $since), [
             ...$members,
             '$subs_link' => $link,
             '$subs_interval' => (string) ((int) Config::obtain('subscribe_update_interval') * 3600),
@@ -115,7 +134,9 @@ abstract class SurgeProfile extends Base
                 ...$proxy['tls'] ? self::tls($proxy) : [],
             ]),
             'trojan' => $this->overTransport($proxy, ['password' => $proxy['password'], ...self::tls($proxy)]),
-            'anytls' => ['anytls', ...self::address($proxy), 'password' => $proxy['password'], ...self::tls($proxy)],
+            'anytls' => isset($proxy['reality-opts'])
+                ? null
+                : ['anytls', ...self::address($proxy), 'password' => $proxy['password'], ...self::tls($proxy)],
             default => null,
         };
     }
@@ -128,6 +149,11 @@ abstract class SurgeProfile extends Base
     protected function since(array $policy): int
     {
         return 0;
+    }
+
+    protected function smartSince(): ?int
+    {
+        return null;
     }
 
     /**
@@ -258,26 +284,111 @@ abstract class SurgeProfile extends Base
     }
 
     /**
-     * @param list<int> $versions the latest first
+     * @param list<int> $versions
+     * @param list<int> $since
      */
-    private static function groupForEachVersion(string $template, array $versions): string
+    private function groupForEachVersion(string $template, array $versions, array $since): string
     {
-        return $versions === [] ? $template : (string) preg_replace_callback(
-            '/^.*\$proxy_group.*$/m',
-            static function (array $line) use ($versions): string {
-                $lines = [self::from($versions[0]) . $line[0]];
+        preg_match_all(self::GROUP_OR_ALIAS, $template, $others);
 
-                foreach ($versions as $index => $version) {
-                    $group = str_replace('$proxy_group', '$proxy_group' . $index, $line[0]);
-                    $lines[] = isset($versions[$index + 1])
-                        ? "#!REQUIREMENT \"CORE_VERSION>={$versions[$index + 1]} AND CORE_VERSION<{$version}\" {$group}"
-                        : "{$group} //!REQUIREMENT CORE_VERSION<{$version}";
-                }
-
-                return implode("\n", $lines);
-            },
+        return (string) preg_replace_callback(
+            '~^.*(?:\$proxy_group|=[ \t]*smart[ \t]*,).*$~m',
+            fn (array $line): string => $this->lineForEachVersion($line[0], $versions, $since, $others[1]),
             $template
         );
+    }
+
+    /**
+     * @param list<int> $versions
+     * @param list<int> $since
+     * @param list<string> $others
+     */
+    private function lineForEachVersion(string $line, array $versions, array $since, array $others): string
+    {
+        preg_match(self::LINE, $line, $match);
+        [, $front, $group, $back] = $match + ['', '', '', ''];
+        $own = array_filter([self::condition($front), self::condition($back)]);
+        $smart_since = $this->smartSince() ?? PHP_INT_MAX;
+        $groups = [];
+
+        foreach ($versions as $version) {
+            $has_nodes = $since !== [] && min($since) <= $version;
+            $is_smart_known = $version >= $smart_since || $own !== [] && $this->smartSince() !== null;
+            $groups[$version] = self::smartGroup($group, $is_smart_known, $has_nodes ? $others : ['$proxy_group', ...$others]);
+        }
+
+        $lines = [];
+        $before = null;
+
+        foreach ($groups as $version => $group) {
+            $next = $versions[array_search($version, $versions, true) + 1] ?? null;
+
+            if ($next !== null && $groups[$next] === $group && ! (in_array($version, $since, true) && str_contains($group, '$proxy_group'))) {
+                continue;
+            }
+
+            $group = str_replace('$proxy_group', '$proxy_group' . $version, $group);
+            $conditions = [
+                ...array_map(static fn (string $condition): string => "({$condition})", array_values($own)),
+                ...$version === 0 ? [] : ['CORE_VERSION>=' . $version],
+                ...$before === null ? [] : ['CORE_VERSION<' . $before],
+            ];
+            $lines[] = $version === 0 && $before === null
+                ? $front . $group . $back
+                : self::requirement($group, implode(' AND ', $conditions), $front === '' && $version === 0);
+            $before = $version;
+        }
+
+        return implode("\n", $lines);
+    }
+
+    private static function requirement(string $line, string $condition, bool $is_last): string
+    {
+        $condition = str_contains($condition, ' ') ? '"' . $condition . '"' : $condition;
+        $line = self::withoutComment($line);
+
+        return $is_last ? "{$line} //!REQUIREMENT {$condition}" : "#!REQUIREMENT {$condition} {$line}";
+    }
+
+    private static function condition(string $directive): ?string
+    {
+        return preg_match('~!(?:REQUIREMENT[ \t]+"?(.+?)"?|(IOS|MACOS|TVOS)-ONLY)[ \t]*$~', $directive, $match) !== 1
+            ? null
+            : (isset($match[2]) ? "SYSTEM=='" . self::SYSTEMS[$match[2]] . "'" : $match[1]);
+    }
+
+    private static function withoutComment(string $line): string
+    {
+        return (string) preg_replace('~^([ \t]*[^\s#;/](?:[^"]|"[^"]*")*?)[ \t]+(?:#|;|//).*$~', '$1', $line);
+    }
+
+    /**
+     * @param list<string> $not_nodes
+     */
+    private static function smartGroup(string $line, bool $is_known, array $not_nodes): string
+    {
+        if (preg_match('~^([ \t]*[^\s#;/=][^=]*=[ \t]*)smart[ \t]*,(.*)$~', self::withoutComment($line), $match) !== 1) {
+            return $line;
+        }
+
+        [, $name, $rest] = $match;
+        preg_match_all('~(?:[^",]|"[^"]*")+~', $rest, $parts);
+        $kept = [];
+        $has_node = false;
+
+        foreach ($parts[0] as $part) {
+            $member = trim($part, " \t\"");
+            $is_parameter = str_contains($part, '=');
+
+            if (! $is_parameter && (in_array($member, $not_nodes, true) || preg_match(self::BUILT_IN, $member) === 1)) {
+                continue;
+            }
+
+            $kept[] = $part;
+            $has_node = $has_node || ($is_parameter ? preg_match(self::OTHER_MEMBERS, $member) === 1 : $member !== '');
+        }
+
+        return $is_known && $has_node ? $name . 'smart,' . implode(',', $kept) : $name . 'url-test,' . $rest;
     }
 
     private static function usage(User $user): string

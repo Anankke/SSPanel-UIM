@@ -159,6 +159,17 @@
       }
     },
     {
+      "name": "Loon",
+      "description": "iOS 上的付费客户端，订阅里只有节点，分组和规则要自己配",
+      "format": "loon",
+      "importUrl": "loon://import?nodelist={urlencoded}",
+      "platforms": {
+        "iOS": {
+          "storeUrl": "https://apps.apple.com/app/loon/id1373567447"
+        }
+      }
+    },
+    {
       "name": "SFI",
       "description": "sing-box 官方 iOS 客户端，App Store 已下架，装过的还能导入",
       "format": "singbox",

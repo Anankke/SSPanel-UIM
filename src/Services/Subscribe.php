@@ -14,6 +14,7 @@ use App\Services\Subscribe\Clash;
 use App\Services\Subscribe\Hysteria2;
 use App\Services\Subscribe\Json;
 use App\Services\Subscribe\Links;
+use App\Services\Subscribe\Loon;
 use App\Services\Subscribe\QuantumultX;
 use App\Services\Subscribe\SingBox;
 use App\Services\Subscribe\SIP002;
@@ -61,6 +62,7 @@ final class Subscribe
         'surge' => Surge::class,
         'surfboard' => Surfboard::class,
         'quantumultx' => QuantumultX::class,
+        'loon' => Loon::class,
     ];
     private const CACHE_CONTROL = 'private, no-store';
 
@@ -120,6 +122,7 @@ final class Subscribe
             preg_match('/surfboard/i', $client) => 'surfboard',
             preg_match('/\bsurge\b/i', $client) => 'surge',
             preg_match('/quantumult(%20|[ -])x/i', $client) => 'quantumultx',
+            preg_match('/\bloon\b/i', $client) => 'loon',
             preg_match('/sing-?box|hiddify|\bsf[aimt]\b/i', $client) => 'singbox',
             preg_match('/stash/i', $client) => isset(self::formats()['stash']) ? 'stash' : 'clash',
             preg_match('/clash|meta|mihomo|verge|nyanpasu/i', $client) => 'clash',

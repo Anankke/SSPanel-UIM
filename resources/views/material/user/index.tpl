@@ -262,6 +262,7 @@
                                             {sub_format format='surge' title='Surge'}
                                             {sub_format format='surfboard' title='Surfboard'}
                                             {sub_format format='quantumultx' title='Quantumult X'}
+                                            {sub_format format='loon' title='Loon'}
                                             {if $public_setting['enable_ss_sub']}
                                                 {sub_format format='sip008' title='SIP008'}
                                                 {sub_format format='ss' title='Shadowsocks'}

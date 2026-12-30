@@ -21,13 +21,10 @@ final class SIP008 extends Base
         $nodes_raw = $this->nodes($user);
 
         foreach ($nodes_raw as $node_raw) {
-            $node_custom_config = NodeSpec::of($node_raw)->config;
-
             $client = $this->shadowsocks($node_raw, $user);
+            $plugin = NodeSpec::of($node_raw)->ssPlugin()->sip003();
 
-            if ($client !== null) {
-                $plugin = $node_custom_config['plugin'] ?? '';
-                $plugin_option = $node_custom_config['plugin_option'] ?? '';
+            if ($client !== null && $plugin !== null) {
                 $nodes[] = [
                     'id' => $node_raw->id,
                     'remarks' => $node_raw->name,
@@ -35,8 +32,8 @@ final class SIP008 extends Base
                     'server_port' => (int) $client['port'],
                     'password' => $client['password'],
                     'method' => $client['method'],
-                    'plugin' => $plugin,
-                    'plugin_opts' => $plugin_option,
+                    'plugin' => $plugin[0],
+                    'plugin_opts' => $plugin[1],
                 ];
             }
         }

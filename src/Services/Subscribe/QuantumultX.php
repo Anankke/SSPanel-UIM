@@ -7,6 +7,8 @@ namespace App\Services\Subscribe;
 use App\Models\User;
 use function base64_encode;
 use function implode;
+use function preg_replace;
+use function str_contains;
 
 /**
  * The nodes as Quantumult X writes them in its own profile. It knows links of Shadowsocks only.
@@ -21,12 +23,14 @@ final class QuantumultX extends Base
         $lines = [];
 
         foreach ((new Clash($this->nodes($user)))->proxies($user) as $proxy) {
-            $server = self::server($proxy);
+            $server = Client::reads('quantumultx', $proxy) ? self::server($proxy) : null;
 
             if ($server !== null) {
+                $udp = (bool) ($proxy['udp'] ?? true);
                 $lines[] = self::render([
                     ...$server,
-                    'udp-relay' => (bool) $proxy['udp'],
+                    'udp-relay' => $udp,
+                    'udp-over-tcp' => $udp && $proxy['type'] === 'mieru',
                     'tag' => SurgeProfile::name($proxy['name']),
                 ]);
             }
@@ -59,6 +63,10 @@ final class QuantumultX extends Base
             ]),
             'trojan' => self::trojan($proxy, $address),
             'anytls' => ['anytls' => $address, 'password' => $proxy['password'], ...self::overTls($proxy)],
+            'hysteria2' => str_contains($proxy['obfs-password'] ?? '', ',') ? null : self::hysteria2($proxy, $address),
+            'mieru' => $proxy['transport'] === 'TCP'
+                ? ['mieru' => $address, 'username' => $proxy['username'], 'password' => $proxy['password']]
+                : null,
             default => null,
         };
     }
@@ -99,6 +107,27 @@ final class QuantumultX extends Base
     /**
      * @param array<string, mixed> $proxy
      *
+     * @return array<string, string>
+     */
+    private static function hysteria2(array $proxy, string $address): array
+    {
+        $interval = (int) ($proxy['hop-interval'] ?? 0);
+
+        return [
+            'hysteria2' => $address,
+            'password' => $proxy['password'],
+            'salamander-password' => $proxy['obfs-password'] ?? '',
+            'download-bandwidth' => (string) ((int) Hysteria2::bandwidthMbps($proxy['down'] ?? null) ?: ''),
+            'port-hopping' => (string) preg_replace('/\s+/', '', $proxy['ports'] ?? ''),
+            'port-hopping-interval' => $interval >= 5 && $interval <= 3600 ? (string) $interval : '',
+            'tls-host' => $proxy['sni'],
+            ...self::verification($proxy),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $proxy
+     *
      * @return array<string, bool|string>
      */
     private static function overTls(array $proxy): array
@@ -120,7 +149,7 @@ final class QuantumultX extends Base
         $name = $proxy['servername'] ?? '';
         $ws = $proxy['ws-opts'] ?? [];
         $http = $proxy['http-opts'] ?? [];
-        $network = isset($ws['v2ray-http-upgrade']) ? 'httpupgrade' : $proxy['network'];
+        $network = $ws['v2ray-http-upgrade'] ?? false ? 'httpupgrade' : $proxy['network'];
 
         $obfuscation = match (true) {
             $network === 'ws' => [

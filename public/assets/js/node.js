@@ -34,7 +34,7 @@ const nodeTypes = {
         },
     },
     16: {
-        note: '客户端需要 mihomo 1.19.3、sing-box 1.12、Surge iOS 5.21 或 Mac 6.8 以上，更旧的订阅里没有这个节点；带 REALITY 的只有 sing-box 能用',
+        note: '客户端需要 mihomo 1.19.3、sing-box 1.12、Surge iOS 5.21 或 Mac 6.8 以上，更旧的订阅里没有这个节点；带 REALITY 的只有 sing-box、Quantumult X 和 Loon 能用',
         config: {
             offset_port_node: '443',
             offset_port_user: '443',
@@ -43,7 +43,7 @@ const nodeTypes = {
         },
     },
     17: {
-        note: '只有 mihomo 1.19.0 以上的客户端能用，更旧的订阅里没有这个节点；Xboard-Node 上用户变动要重启节点才生效',
+        note: '客户端需要 mihomo 1.19.0、Quantumult X 1.9.0 或 Loon 3.5.4 以上，更旧的订阅里没有这个节点；Quantumult X 和 Loon 只能用 transport 是 TCP 的；Xboard-Node 上用户变动要重启节点才生效',
         config: {
             offset_port_node: '443',
             offset_port_user: '443',
