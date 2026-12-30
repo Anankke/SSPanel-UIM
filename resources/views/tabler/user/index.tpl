@@ -236,7 +236,6 @@
                                         <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox">
                                             sing-box
                                         </button>
-                                        <button class="btn btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
                                         <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge">
                                             Surge
                                         </button>
