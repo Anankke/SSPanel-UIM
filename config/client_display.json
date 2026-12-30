@@ -176,7 +176,9 @@
       "format": "singbox",
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
-        "iOS": {}
+        "iOS": {
+          "storeUrl": "https://apps.apple.com/app/sing-box-mt/id6785326793"
+        }
       }
     }
   ],
