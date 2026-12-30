@@ -5,10 +5,10 @@ declare(strict_types=1);
 const TELEGRAM_CALLBACK_GROUP = -1001234567890;
 
 // A separate process, because ImControllerTest replaces Telegram\Bot\Api with a spy in this one.
-function telegramCallback(int $chat, string $data, int $bound = 42, array $settings = []): array
+function telegramCallback(int $chat, string $data, int $bound = 42, array $settings = [], array $env = []): array
 {
     $process = proc_open(
-        [PHP_BINARY, '-d', 'display_errors=stderr', __DIR__ . '/../../../../Fixtures/telegram-callback.php', (string) $chat, $data, (string) $bound, json_encode((object) $settings)],
+        [PHP_BINARY, '-d', 'display_errors=stderr', __DIR__ . '/../../../../Fixtures/telegram-callback.php', (string) $chat, $data, (string) $bound, json_encode((object) $settings), json_encode((object) $env)],
         [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes
     );
@@ -90,6 +90,15 @@ it('sends an invite link that works to a user who had none', function () {
         ->and($result['errors'])->toBe('')
         ->and($result['invite'])->toHaveCount(1)
         ->and($result['bodies'][0])->toContain('/auth/register?code=' . $result['invite'][0] . '"');
+});
+
+it('starts the invite link with an address of its own if there is one', function () {
+    $result = telegramCallback(42, 'user.invite.get', env: ['inviteUrl' => 'https://go.example/?from=a&code=']);
+    $link = 'https://go.example/?from=a&amp;code=' . $result['invite'][0];
+
+    expect($result['error'])->toBeNull()
+        ->and($result['errors'])->toBe('')
+        ->and($result['bodies'][0])->toContain('<a href="' . $link . '">' . $link . '</a>');
 });
 
 it('says where an IP is only with a MaxMind key', function (string $log) {

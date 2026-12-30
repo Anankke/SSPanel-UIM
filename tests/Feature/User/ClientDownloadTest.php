@@ -49,6 +49,12 @@ it('hands Shadowrocket the subscription link in base64', function () {
         ->toBe('shadowrocket://add/sub://aHR0cHM6Ly9zdWIudGVzdC9zdWIvdG9rZW4vY2xhc2g?remark=%E6%98%9F%20%E6%B8%AF');
 });
 
+it('hands Loon the subscription link as a list of nodes', function () {
+    $clients = array_column(ClientConfig::getClients('https://sub.test/sub/token', '星 港', false)['clients']['iOS'], null, 'name');
+
+    expect($clients['Loon']['importUrl'])->toBe('loon://import?nodelist=https%3A%2F%2Fsub.test%2Fsub%2Ftoken%2Floon');
+});
+
 it('recommends a client for every system that one can download', function () {
     foreach (ClientConfig::getClients('', '', false)['clients'] as $clients) {
         expect($clients[0]['downloadUrl'])->not->toBe('');

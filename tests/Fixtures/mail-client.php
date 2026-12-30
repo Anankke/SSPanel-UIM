@@ -23,6 +23,12 @@ $job = json_decode($argv[1], true);
 ini_set('display_errors', 'stderr');
 ini_set('memory_limit', '-1');
 
+foreach ($job['limits'] ?? [] as $class => $limits) {
+    foreach ($limits as $name => $seconds) {
+        (new ReflectionProperty($class, $name))->setValue(null, $seconds);
+    }
+}
+
 $_ENV['db_database'] = LabDatabase::name($job['database']);
 DB::init();
 $migrations = (new Migrations())->files();
@@ -48,13 +54,15 @@ DB::schema()->create('config', static function (Blueprint $table) use ($tables):
     $tables['config']($table);
 });
 
-foreach (json_decode(file_get_contents(BASE_PATH . '/config/settings.json'), true) as $row) {
-    $row['value'] = $job['config'][$row['item']] ?? $row['value'];
+$settings = array_column(json_decode(file_get_contents(BASE_PATH . '/config/settings.json'), true), null, 'item');
+$settings = array_diff_key($settings, array_flip($job['missing'] ?? []));
 
-    if (! in_array($row['item'], $job['missing'] ?? [], true)) {
-        DB::table('config')->insert($row);
-    }
+foreach (array_intersect_key($job['config'], $settings) as $item => $value) {
+    // SQL Server takes the type of a column from all rows, and a number in one makes it a number.
+    $settings[$item]['value'] = (string) $value;
 }
+
+insertSettings($settings);
 
 foreach ($job['queue'] ?? [] as $to => $age) {
     DB::table('email_queue')->insert([
@@ -90,7 +98,13 @@ function pass(int $seconds): void
 
 $outcome = ['thrown' => null, 'message' => null, 'previous' => null];
 $tried = [];
-$start = microtime(true);
+
+if (isset($job['limits'])) {
+    Mail::genHtml('test.tpl', []);
+    Mail::getClient();
+}
+
+$start = hrtime(true);
 ob_start();
 
 try {
@@ -120,7 +134,7 @@ try {
 }
 
 $outcome['output'] = mb_scrub(ob_get_clean());
-$outcome['seconds'] = microtime(true) - $start;
+$outcome['seconds'] = (hrtime(true) - $start) / 1e9;
 $outcome['log'] = DB::table('syslog')->get(['channel', 'level', 'message', 'context'])->all();
 $outcome['queue'] = DB::table('email_queue')->orderBy('id')->pluck('to_email')->all();
 $outcome['ages'] = DB::table('email_queue')->orderBy('id')->pluck('time')->map(static fn ($time) => time() - $time)->all();

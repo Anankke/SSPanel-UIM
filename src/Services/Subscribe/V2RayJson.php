@@ -65,6 +65,10 @@ final class V2RayJson extends Base
      */
     private function overShadowsocks(NodeSpec $spec, Node $node, User $user): ?array
     {
+        if ($spec->hasSsPlugin()) {
+            return null;
+        }
+
         $shadowsocks = $this->shadowsocks($node, $user);
 
         if ($shadowsocks !== null) {

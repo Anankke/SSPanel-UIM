@@ -23,7 +23,7 @@
             $('div.dt-length').parent().removeClass('col-md-auto me-auto').addClass('col-auto')
             $('div.dt-search').parent().removeClass('col-md-auto me-auto ms-auto').addClass('col-auto')
             $('div.dt-info').parent().removeClass('col-md-auto me-auto').addClass('col')
-            $('div.dt-paging').parent().removeClass('col-md-auto me-auto ms-auto').addClass('col-auto')
+            $('div.dt-paging').parent().removeClass('col-md-auto me-auto ms-auto').addClass('col-12 col-sm-auto')
             $('div.dt-scroll-body').css('border-bottom-style', 'none')
         },
         language: {

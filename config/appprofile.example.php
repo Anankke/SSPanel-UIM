@@ -487,7 +487,8 @@ $_ENV['Clash_Group_Config'] = [
         ],
         [
             'name' => '♻️ 自动选择',
-            'type' => 'url-test',
+            // 不支持 smart 的客户端得到 url-test
+            'type' => 'smart',
             'url' => 'http://cp.cloudflare.com/generate_204',
             'interval' => 300,
             // 插入节点名称

@@ -15,6 +15,7 @@ use function in_array;
 use function is_array;
 use function is_bool;
 use function is_int;
+use function is_string;
 use function json_decode;
 use function ltrim;
 use function preg_match;
@@ -280,6 +281,16 @@ final readonly class NodeSpec
         return $this->config['udp_relay_mode'] ?? 'native';
     }
 
+    public function hasSsPlugin(): bool
+    {
+        return $this->sort === 0 && $this->ssPluginName() !== '';
+    }
+
+    public function ssPlugin(): SsPlugin
+    {
+        return new SsPlugin($this->ssPluginName(), $this->config['plugin_option'] ?? null);
+    }
+
     /**
      * 这个节点上的用户凭据。Shadowsocks 2022 给摘要全长，后端截前 16 或 32 位，和 ssUserKey 得到同一把密钥
      */
@@ -394,5 +405,12 @@ final readonly class NodeSpec
     private function takesUuidAsKey(): bool
     {
         return ($this->config['user_key'] ?? '') === 'uuid';
+    }
+
+    private function ssPluginName(): string
+    {
+        $name = $this->config['plugin'] ?? '';
+
+        return is_string($name) ? $name : '';
     }
 }

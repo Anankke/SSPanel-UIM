@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Services\Cache;
 use App\Services\MFA\PendingLogin;
 use App\Services\MFA\WebAuthn;
-use App\Utils\Hash;
 use Ramsey\Uuid\Uuid;
 use Tests\Fixtures\SoftwareSecurityKey;
 use Vectorface\GoogleAuthenticator;
@@ -132,7 +131,7 @@ function secondFactorUser(): User
     $user = new User();
     $user->email = 'secondfactor' . bin2hex(random_bytes(6)) . '@example.invalid';
     $user->user_name = 'secondfactor';
-    $user->pass = Hash::passwordHash(SECOND_FACTOR_PASSWORD);
+    $user->pass = quickPasswordHash(SECOND_FACTOR_PASSWORD);
     $user->api_token = bin2hex(random_bytes(32));
     $user->port = random_int(20000, 60000);
     $user->passwd = bin2hex(random_bytes(16));
@@ -428,11 +427,15 @@ describe('second factor of a login', function () {
         $user = secondFactorUser();
         $secret = secondFactorTotp($user);
         $jar = [];
+        $before = time();
         $issued = secondFactorPassword($jar, $user)['cookies']['mfa_login'] ?? '';
+        $after = time();
+        preg_match('/; expires=([^;]+)/i', $issued, $expires);
         $pending = $jar;
         secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
 
-        expect(strtolower($issued))->toContain('max-age=300')->toContain('httponly')->toContain('secure')->toContain('samesite=lax')
+        expect(strtotime($expires[1] ?? ''))->toBeBetween($before + 300, $after + 300)
+            ->and(strtolower($issued))->toContain('httponly')->toContain('secure')->toContain('samesite=lax')
             ->and(secondFactorIsLoggedIn($jar, $user))->toBeTrue()
             ->and($jar)->not->toHaveKey('mfa_login')
             ->and(secondFactorRequest($pending, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)])['redirect'])->toBe('/auth/login')
@@ -593,6 +596,12 @@ describe('passkey login', function () {
     })->with([[[]], [['webauthn_login' => '*']]]);
 });
 
+dataset('pages asked for', [
+    'nothing' => [[], '/user'],
+    'a page of the user' => [['redir' => '/user/edit'], '/user/edit'],
+    'a page of the admin' => [['redir' => '/admin/ticket/5/view'], '/admin/ticket/5/view'],
+]);
+
 describe('page opened after signing in', function () {
     it('is the user centre unless another page was asked for', function (array $jar, string $page) {
         $user = secondFactorUser();
@@ -604,23 +613,23 @@ describe('page opened after signing in', function () {
         'an order page' => [['redir' => '/user/order/create?product_id=1'], '/user/order/create?product_id=1'],
     ]);
 
-    it('is the user centre after a second factor', function () {
-        [$user, $jar] = [secondFactorUser(), []];
+    it('is the same after a second factor', function (array $jar, string $page) {
+        $user = secondFactorUser();
         $secret = secondFactorTotp($user);
         secondFactorPassword($jar, $user);
         $response = secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
 
-        expect($response['json']['redir'])->toBe('/user')
-            ->and($response['redirect'])->toBe('/user');
-    });
+        expect($response['json']['redir'])->toBe($page)
+            ->and($response['redirect'])->toBe($page);
+    })->with('pages asked for');
 
-    it('is the user centre after a passkey', function () {
-        [$user, $key, $jar] = [secondFactorUser(), new SoftwareSecurityKey(), []];
+    it('is the same after a passkey', function (array $jar, string $page) {
+        [$user, $key] = [secondFactorUser(), new SoftwareSecurityKey()];
         secondFactorRegisterKey($user, $key, '/user/webauthn');
         $options = secondFactorRequest($jar, 'GET', '/auth/webauthn')['json'];
 
-        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['redir'])->toBe('/user');
-    });
+        expect(secondFactorRequest($jar, 'POST', '/auth/webauthn', $key->sign($options, SECOND_FACTOR_ORIGIN))['json']['redir'])->toBe($page);
+    })->with('pages asked for');
 });
 
 describe('second factor page', function () {

@@ -6,18 +6,21 @@ namespace App\Command;
 
 use App\Services\LegacyConfigFile;
 use App\Services\LegacyUpgrade;
+use App\Services\SiteImage;
 use function array_diff;
 use function copy;
 use function file_get_contents;
 use function file_put_contents;
 use function implode;
 use function in_array;
+use function is_file;
 use function preg_match;
 use function preg_match_all;
 use function preg_quote;
 use function str_contains;
 use function str_replace;
 use function substr;
+use function unlink;
 use const BASE_PATH;
 use const PHP_EOL;
 
@@ -99,8 +102,27 @@ END;
         }
 
         (new Tool($this->argv))->updateAppProfile();
+        self::dropOldIcon();
         LegacyUpgrade::leave();
 
         echo '迁移完成。' . PHP_EOL;
+    }
+
+    // Left behind where a release is unpacked over an older one, it would be served instead of the icon of the site.
+    private static function dropOldIcon(): void
+    {
+        $old = BASE_PATH . '/public/favicon.ico';
+
+        if (! is_file($old)) {
+            return;
+        }
+
+        if (file_get_contents($old) === file_get_contents(BASE_PATH . '/public' . SiteImage::CORE_ICON)) {
+            unlink($old);
+
+            return;
+        }
+
+        echo 'public/favicon.ico 是这个站自己换的图标，没有动它。请把它移到 public/local/favicon.ico，再在后台「设置 → 站点」的标签图标里填 /local/favicon.ico。' . PHP_EOL;
     }
 }

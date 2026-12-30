@@ -6,6 +6,7 @@ namespace App\Controllers\Admin\Setting;
 
 use App\Controllers\BaseController;
 use App\Models\Config;
+use App\Services\SiteImage;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
@@ -18,6 +19,7 @@ use function basename;
 use function filter_var;
 use function glob;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_bool;
 use function preg_split;
@@ -78,6 +80,7 @@ final class SiteController extends BaseController
 
             if ($options !== [] && ! array_key_exists($value, $options)
                 || $setting['type'] === 'int' && filter_var($value, FILTER_VALIDATE_INT) === false
+                || in_array($item, ['site_logo', 'site_icon']) && $value !== '' && ! SiteImage::isAddress($value)
             ) {
                 return $response->withJson([
                     'ret' => 0,

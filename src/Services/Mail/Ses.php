@@ -25,7 +25,7 @@ final class Ses extends Base
             'region' => $configs['aws_ses_region'],
             'version' => 'latest',
             'retries' => self::RETRIES,
-            'http' => ['timeout' => self::TIMEOUT / (self::RETRIES + 1)] + self::HTTP_OPTIONS,
+            'http' => ['timeout' => self::$timeout / (self::RETRIES + 1)] + self::httpOptions(),
         ]);
 
         $this->ses = $ses;

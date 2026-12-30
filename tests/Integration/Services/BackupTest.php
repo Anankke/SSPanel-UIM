@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Command\Migration;
 use App\Services\Backup;
 use App\Services\DB;
+use App\Services\TableLocks;
 
 const BACKUP_SITE = 'uim_backup_site';
 const BACKUP_EMPTY = 'uim_backup_empty';
@@ -176,6 +177,27 @@ it('leaves the database alone when the backup is damaged', function () {
 
     expect(backupTables())->toBe($before)
         ->and(glob($this->root . '/storage/backups/*'))->toBe([$path]);
+})->skip(backupClientMissing(...), 'needs mariadb-dump or mysqldump');
+
+it('leaves the database alone when another connection has a table', function () {
+    $before = backupTables();
+    $path = $this->backup->create();
+    TableLocks::$seconds = 1;
+    $manager = new DB();
+    $manager->addConnection(DB::getConfig());
+    $other = $manager->getConnection();
+    $other->beginTransaction();
+    $other->table('user')->count();
+
+    try {
+        expect(fn () => $this->backup->restore($path))->toThrow(PDOException::class, 'Lock wait timeout');
+    } finally {
+        $other->disconnect();
+        TableLocks::$seconds = 10;
+    }
+
+    expect(backupTables())->toBe($before)
+        ->and(DB::table('odd_view')->count())->toBe(1);
 })->skip(backupClientMissing(...), 'needs mariadb-dump or mysqldump');
 
 it('names the missing package and leaves nothing behind', function () {

@@ -7,7 +7,7 @@
     <div class="container-tight my-auto">
         <div class="text-center mb-4">
             <a href="#" class="navbar-brand navbar-brand-autodark">
-                <img src="/images/uim-logo-round_96x96.png" height="64" alt="SSPanel-UIM Logo">
+                {include file='logo.tpl' size='96x96' max_height='96px'}
             </a>
         </div>
         {include file='auth/https_notice.tpl'}

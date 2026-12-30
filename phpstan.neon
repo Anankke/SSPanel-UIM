@@ -26,6 +26,9 @@ parameters:
         -
             identifier: sspanel.rawSql
             path: src/Services/ProcessLock.php
+        -
+            identifier: sspanel.rawSql
+            path: src/Services/TableLocks.php
     disallowedMethodCalls:
         -
             method:

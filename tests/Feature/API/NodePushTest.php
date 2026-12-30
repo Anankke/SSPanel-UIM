@@ -25,6 +25,7 @@ use App\Services\Node\NodeService;
 use App\Services\Node\PushNotice;
 use App\Services\Node\PushStatus;
 use App\Services\Node\TrafficDelta;
+use Tests\Fixtures\Site;
 
 const PUSH_USERS = '/api/v1/server/UniProxy/user';
 const PUSH_CONFIG = '/api/v1/server/UniProxy/config';
@@ -364,6 +365,7 @@ describe('the addresses that a node reports', function () {
                 self::$site = $site;
             }, null, Extension::class);
             $minutes = [];
+            $core = Extension::get();
             $use($site);
 
             try {
@@ -372,7 +374,7 @@ describe('the addresses that a node reports', function () {
                     $site->given = [];
                 });
             } finally {
-                $use(null);
+                $use($core);
             }
 
             return $minutes;
@@ -554,3 +556,11 @@ it('is in the system status only where it was started', function () {
     (new Cache())->initRedis()->set('node_push', json_encode(['time' => time() - 60, 'nodes' => 2]));
     expect(Health::checks()['节点推送']['status'])->toBe('warning');
 });
+
+it('says why it does not start where a function of pcntl is turned off', function (string $function) {
+    $site = new Site();
+    exec('cd ' . escapeshellarg($site->path) . ' && timeout 10 ' . escapeshellarg(PHP_BINARY) . ' -d disable_functions=' . $function . ' xcat NodePush 127.0.0.1:0 2>&1', $output, $code);
+    $site->remove();
+
+    expect(implode(PHP_EOL, $output))->toBe('命令行的 PHP 没有 pcntl 扩展，或者它的函数被 disable_functions 关掉了，节点推送起不来')->and($code)->toBe(1);
+})->with(['pcntl_signal', 'pcntl_signal_dispatch', 'pcntl_alarm', 'pcntl_fork', 'pcntl_wait']);

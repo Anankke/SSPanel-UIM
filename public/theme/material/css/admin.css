@@ -83,6 +83,13 @@
     transform-origin: 0 100%;
 }
 
+.form-group-label:not(.control-highlight, :focus-within) .floating-label {
+    right: 1em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .control-highlight .floating-label,
 .form-group-label:focus-within .floating-label {
     margin-bottom: 2px;

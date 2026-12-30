@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\DB;
+use App\Services\TableLocks;
 use Illuminate\Database\Schema\Blueprint;
 use function array_any;
 use function array_column;
@@ -194,6 +195,8 @@ final class Importer
         if (DB::connection()->getDriverName() !== 'pgsql') {
             return;
         }
+
+        TableLocks::limit(DB::connection());
 
         foreach (self::NUMBERED_TABLES as $name) {
             $next = (int) DB::connection()->table($name)->max('id') + 1;

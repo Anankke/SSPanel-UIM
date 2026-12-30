@@ -21,7 +21,7 @@
                 <div class="col-12">
                     <div class="card">
                         <div class="table-responsive">
-                            <table class="table table-vcenter card-table">
+                            <table class="table table-vcenter table-mobile-md card-table">
                                 <thead>
                                 <tr>
                                     <th>事件ID</th>
@@ -38,15 +38,15 @@
                                 <tbody>
                                 {foreach $logs as $log}
                                     <tr>
-                                        <td>#{$log->id}</td>
-                                        <td>{$log->node_id}</td>
-                                        <td>{$log->node_name}</td>
-                                        <td>{$log->list_id}</td>
-                                        <td>{$log->rule->name}</td>
-                                        <td>{$log->rule->text}</td>
-                                        <td>{$log->rule->regex}</td>
-                                        <td>{$log->rule->type}</td>
-                                        <td>{$log->datetime}</td>
+                                        <td data-label="事件ID">#{$log->id}</td>
+                                        <td data-label="节点ID">{$log->node_id}</td>
+                                        <td data-label="节点名称">{$log->node_name}</td>
+                                        <td data-label="规则ID">{$log->list_id}</td>
+                                        <td data-label="名称">{$log->rule->name}</td>
+                                        <td data-label="描述">{$log->rule->text}</td>
+                                        <td data-label="正则表达式">{$log->rule->regex}</td>
+                                        <td data-label="类型">{$log->rule->type}</td>
+                                        <td data-label="时间">{$log->datetime}</td>
                                     </tr>
                                 {foreachelse}
                                     <tr>

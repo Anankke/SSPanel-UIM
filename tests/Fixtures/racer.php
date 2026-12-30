@@ -15,21 +15,28 @@ use App\Controllers\User\TicketController;
 use App\Models\Node;
 use App\Models\User;
 use App\Services\AccountStanding;
+use App\Services\Bot\Telegram\Callback;
 use App\Services\Cron;
 use App\Services\DB;
 use App\Services\Gateway\Epay;
 use App\Services\Node\AuditHit;
 use App\Services\Node\NodeService;
 use App\Services\Node\TrafficDelta;
+use GuzzleHttp\Client;
+use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\Response;
 use Slim\Http\Factory\DecoratedResponseFactory;
 use Slim\Http\Factory\DecoratedServerRequestFactory;
+use Telegram\Bot\Api;
+use Telegram\Bot\HttpClients\GuzzleHttpClient;
+use Telegram\Bot\Objects\CallbackQuery;
 use Tests\Fixtures\OpenAiDouble;
 
 require __DIR__ . '/../bootstrap.php';
 
-[, $start, $action, $user_id, $target] = $argv;
-$text = $argv[5] ?? '';
+[, $action, $user_id, $target] = $argv;
+$text = $argv[4] ?? '';
 
 DB::init();
 OpenAiDouble::install();
@@ -44,6 +51,7 @@ $request = (new DecoratedServerRequestFactory($factory))->createServerRequest('P
     'amount' => $target,
     'method' => $text,
     'account' => 'racer',
+    'note' => 'racer',
     'reason' => 'racer',
     'part' => 'full',
 ]);
@@ -58,7 +66,20 @@ function reportTraffic(Node $node, array $user_ids): void
     }
 }
 
-usleep((int) max(0, ((float) $start - microtime(true)) * 1_000_000));
+function askBotForInvite(User $user): void
+{
+    $client = new Client(['handler' => static fn () => Create::promiseFor(new Response(200, [], '{"ok":true,"result":true}'))]);
+
+    new Callback(new Api('123456:test-token', false, new GuzzleHttpClient($client)), new CallbackQuery([
+        'id' => '1',
+        'from' => ['id' => (int) $user->im_value, 'first_name' => 'A', 'last_name' => 'B', 'username' => 'ab'],
+        'message' => ['message_id' => 1, 'date' => time(), 'chat' => ['id' => (int) $user->im_value]],
+        'data' => 'user.invite.get',
+    ]));
+}
+
+echo "ready\n";
+usleep((int) max(0, ((float) fgets(STDIN) - microtime(true)) * 1_000_000));
 shippedSettings(['auto_detect_ban_number' => '10', 'enable_detect_ban' => '1']);
 ob_start();
 
@@ -79,6 +100,8 @@ $result = match ($action) {
     'traffic' => reportTraffic((new Node())->find($target), explode(',', $text)),
     'withdraw' => (new InviteController())->withdraw($request, $response, []),
     'transfer' => (new InviteController())->transfer($request, $response, []),
+    'invite' => (new InviteController())->add($request, $response, []),
+    'invite-bot' => askBotForInvite($GLOBALS['user']),
     'pay' => (new WithdrawalController())->pay($request, $response, ['id' => $target]),
     'reject' => (new WithdrawalController())->reject($request, $response, ['id' => $target]),
     'ban' => AccountStanding::ban((int) $user_id, $target),

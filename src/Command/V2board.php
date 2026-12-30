@@ -14,13 +14,14 @@ use App\Services\Import\ImportRefused;
 use App\Services\Import\OldDatabase;
 use App\Services\Import\SiteAnswers;
 use App\Services\Import\SiteComparison;
+use App\Services\TableLocks;
 use GuzzleHttp\Client;
 use PDOException;
 use RuntimeException;
 use function count;
 use function date;
-use function extension_loaded;
 use function fgets;
+use function function_exists;
 use function ini_set;
 use function mb_substr;
 use function ob_end_clean;
@@ -66,7 +67,8 @@ EOL;
             exit(1);
         } catch (PDOException $e) {
             $cause = $e->getPrevious() ?? $e;
-            echo ($cause instanceof ImportRefused ? '' : '没有做成，数据库出错：') . mb_substr($cause->getMessage(), 0, self::ERROR_LENGTH) . PHP_EOL;
+            echo (TableLocks::explain($e)
+                ?? ($cause instanceof ImportRefused ? '' : '没有做成，数据库出错：') . mb_substr($cause->getMessage(), 0, self::ERROR_LENGTH)) . PHP_EOL;
             exit(1);
         }
     }
@@ -180,6 +182,12 @@ EOL;
      */
     private static function startOver(EarlierImport $agreed, ClosedSite $closed): void
     {
+        try {
+            TableLocks::waitForAll(DB::connection());
+        } catch (PDOException $e) {
+            throw new ImportRefused((TableLocks::explain($e) ?? $e->getMessage()) . '没有动新站的库。');
+        }
+
         if (EarlierImport::find()?->isSameAs($agreed) !== true) {
             throw new ImportRefused('关站以前新站又有了付款、余额变动或者新用户，没有动新站的库。请重新跑一次，看清楚再答');
         }
@@ -204,7 +212,7 @@ EOL;
      */
     private static function stopInOrder(string $message): void
     {
-        if (! extension_loaded('pcntl')) {
+        if (! function_exists('pcntl_signal') || ! function_exists('pcntl_async_signals')) {
             return;
         }
 

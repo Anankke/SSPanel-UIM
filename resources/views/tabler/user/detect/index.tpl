@@ -22,7 +22,7 @@
                 <div class="col-12">
                     <div class="card">
                         <div class="table-responsive">
-                            <table class="table table-vcenter card-table">
+                            <table class="table table-vcenter table-mobile-md card-table">
                                 <thead>
                                 <tr>
                                     <th>ID</th>
@@ -35,15 +35,15 @@
                                 <tbody>
                                 {foreach $rules as $rule}
                                     <tr>
-                                        <td>#{$rule->id}</td>
-                                        <td>{$rule->name}</td>
-                                        <td>{$rule->text}</td>
-                                        <td>{$rule->regex}</td>
+                                        <td data-label="ID">#{$rule->id}</td>
+                                        <td data-label="名称">{$rule->name}</td>
+                                        <td data-label="描述">{$rule->text}</td>
+                                        <td data-label="正则表达式">{$rule->regex}</td>
                                         {if $rule->type === 1}
-                                            <td>数据包明文匹配</td>
+                                            <td data-label="类型">数据包明文匹配</td>
                                         {/if}
                                         {if $rule->type === 2}
-                                            <td>数据包 hex 匹配</td>
+                                            <td data-label="类型">数据包 hex 匹配</td>
                                         {/if}
                                     </tr>
                                 {foreachelse}

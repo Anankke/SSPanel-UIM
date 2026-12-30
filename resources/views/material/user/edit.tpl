@@ -27,7 +27,7 @@
         <section class="content-inner margin-top-no">
             <div class="row">
                 <div class="col-xx-12 col-sm-6">
-                    <div class="card margin-bottom-no">
+                    <div class="card margin-bottom-no" data-tab="use_safety">
                         <div class="card-main">
                             <div class="card-inner">
                                 <div class="cardbtn-edit">
@@ -328,7 +328,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="card margin-bottom-no">
+                    <div class="card margin-bottom-no" data-tab="login_security">
                         <div class="card-main">
                             <div class="card-inner">
                                 <form action="javascript:void(0);">
@@ -498,6 +498,7 @@
 {/if}
 {literal}
     <script>
+        document.querySelector(`[data-tab="${CSS.escape(new URLSearchParams(location.search).get('tab'))}"]`)?.scrollIntoView({ block: 'center' });
         document.getElementById('webauthnReg').addEventListener('click', () => registerDevice('/user/webauthn'));
         document.getElementById('fidoReg').addEventListener('click', () => registerDevice('/user/fido'));
         document.getElementById('enableTotp')?.addEventListener('click', () => startTotp(() => document.getElementById('totpModal').showModal()));

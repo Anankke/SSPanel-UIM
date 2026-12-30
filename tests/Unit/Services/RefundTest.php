@@ -341,8 +341,9 @@ it('goes by when a plan was bought where the time of its start came out too late
 
 it('sees a time pack that started with the plan that ended another', function () {
     ($this->has)(1, 50, 0, 100);
-    $pack = ($this->order)('time', '15.00', ['class_time' => 20, 'class' => 1]);
-    ($this->order)('tabp', '60.00', REFUND_PLAN, ['plan_credit' => '0.00']);
+    $started = ['update_time' => time()];
+    $pack = ($this->order)('time', '15.00', ['class_time' => 20, 'class' => 1], $started);
+    ($this->order)('tabp', '60.00', REFUND_PLAN, ['plan_credit' => '0.00'] + $started);
 
     expect(Refund::give($pack->id, true))->toBe('15.00')
         ->and(PlanValue::daysLeft($this->user->refresh()))->toBe(30);

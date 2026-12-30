@@ -11,6 +11,7 @@ use function file;
 use function file_put_contents;
 use function getenv;
 use function implode;
+use function in_array;
 use function is_file;
 use function is_link;
 use function putenv;
@@ -33,6 +34,8 @@ final class Maintenance
     // An import has emptied the database, see Import\ClosedSite.
     public const IMPORTING = 'import';
 
+    private const UPGRADING = ['yes', 'reopened'];
+
     private const FILE = BASE_PATH . '/storage/maintenance';
     private const KEY = 'SSPANEL_MAINTENANCE';
 
@@ -47,6 +50,11 @@ final class Maintenance
     public static function state(): ?string
     {
         return self::lines()[1] ?? null;
+    }
+
+    public static function isUpgrading(): bool
+    {
+        return in_array(self::state(), self::UPGRADING, true);
     }
 
     public static function backup(): string

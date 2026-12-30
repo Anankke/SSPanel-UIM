@@ -170,10 +170,13 @@ div#embed-captcha {
 
 .auth-logo img {
     max-width: 100px;
-    border-radius: 50%;
     margin: 1em 0 1em 0;
-    box-shadow: 0 0 5px 0 #afafaf;
     user-select: none;
+}
+
+.auth-logo img[src^="/images/uim-logo-round_"] {
+    border-radius: 50%;
+    box-shadow: 0 0 5px 0 #afafaf;
 }
 
 .auth-bottom p {

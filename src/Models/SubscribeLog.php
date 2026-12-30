@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\NoticeLink;
 use App\Services\Notification;
 use App\Utils\Tools;
 use Exception;
@@ -69,7 +70,8 @@ final class SubscribeLog extends Model
                 Notification::notifyUser(
                     $user,
                     Config::obtain('appName') . '-新订阅通知',
-                    '你的账号于 ' . date('Y-m-d H:i:s') . ' 通过 ' . $this->request_ip . ' 地址订阅了新的节点',
+                    '你的账号于 ' . date('Y-m-d H:i:s') . ' 通过 ' . $this->request_ip . ' 地址订阅了新的节点。如果不是你本人，请作废旧订阅。',
+                    link: NoticeLink::to('/user/edit?tab=use_safety#use_safety', '作废旧订阅')
                 );
             } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                 error_log($e->getMessage());

@@ -13,6 +13,7 @@ $_ENV['baseUrl'] = 'https://example.com'; // 站点地址，必须以https://开
 $_ENV['subUrl'] = $_ENV['baseUrl'];       // 订阅地址，如需和站点地址相同，请不要修改
 $_ENV['callbackUrl'] = $_ENV['baseUrl'];  // 第三方打进来用的地址：支付网关通知付款结果、Telegram 机器人；它们访问不到站点地址时才需要改
 $_ENV['mailUrl'] = $_ENV['baseUrl'];      // 发给用户的邮件和通知里的链接用的地址，用户打不开站点地址时才需要改
+$_ENV['inviteUrl'] = '';                  // 邀请链接前半截，例如 https://go.example.com/invite/，要自己转到 /auth/register?code=邀请码；留空用站点的注册页
 
 // WebAPI
 $_ENV['webAPIUrl'] = $_ENV['baseUrl']; // WebAPI地址，如需和站点地址相同，请不要修改

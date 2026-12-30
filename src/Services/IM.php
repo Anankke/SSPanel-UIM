@@ -33,4 +33,9 @@ final class IM
     {
         self::getClient($type)->send($to, $msg);
     }
+
+    public static function sendHtml(string $to, string $html, int $type): void
+    {
+        self::getClient($type)->sendHtml($to, $html);
+    }
 }

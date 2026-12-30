@@ -6,7 +6,9 @@ namespace App\Services\Subscribe;
 
 use App\Models\Config;
 use App\Services\Node\NodeSpec;
+use function array_filter;
 use function base64_encode;
+use function implode;
 use function rawurlencode;
 use function rtrim;
 use function str_contains;
@@ -27,21 +29,17 @@ final class SIP002 extends Base
         $nodes_raw = $this->nodes($user);
 
         foreach ($nodes_raw as $node_raw) {
-            $node_custom_config = NodeSpec::of($node_raw)->config;
-
             $client = $this->shadowsocks($node_raw, $user);
+            $plugin = NodeSpec::of($node_raw)->ssPlugin()->sip003();
 
-            if ($client !== null) {
-                $plugin = $node_custom_config['plugin'] ?? '';
-                $plugin_option = $node_custom_config['plugin_option'] ?? '';
-
+            if ($client !== null && $plugin !== null) {
                 $userinfo = rtrim(strtr(base64_encode($client['method'] . ':' . $client['password']), '+/', '-_'), '=');
                 $host = (string) $node_raw->server;
                 if (str_contains($host, ':') && ! str_starts_with($host, '[')) {
                     $host = '[' . $host . ']';
                 }
-                $plugin_query = $plugin === '' ? '' :
-                    '/?plugin=' . rawurlencode($plugin_option === '' ? $plugin : $plugin . ';' . $plugin_option);
+                $plugin = implode(';', array_filter($plugin));
+                $plugin_query = $plugin === '' ? '' : '/?plugin=' . rawurlencode($plugin);
 
                 $links .= 'ss://' . $userinfo . '@' . $host . ':' . $client['port'] . $plugin_query . '#' .
                     rawurlencode($node_raw->name) . PHP_EOL;

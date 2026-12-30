@@ -38,22 +38,44 @@
                             <div class="card">
                                 <div class="card-body">
                                     <h3 class="card-title">邀请链接</h3>
-                                    {if $invite_refusal === ''}
-                                        <input class="form-control" id="invite-url" value="{$invite_url}" disabled>
-                                    {else}
-                                        {$invite_refusal}
-                                    {/if}
-                                </div>
-                                {if $invite_refusal === ''}
-                                    <div class="card-footer">
-                                        <div class="d-flex">
-                                            <button class="btn text-red btn-link"
-                                                    hx-post="/user/invite/reset" hx-swap="none">
-                                                重置
-                                            </button>
-                                            <button data-clipboard-text="{$invite_url}"
-                                               class="copy btn btn-primary ms-auto">复制</button>
+                                    {foreach $invite_codes as $code}
+                                        <div class="{if ! $code@last}mb-3{/if}">
+                                            <details class="mb-1">
+                                                <summary class="d-inline-block text-break{if $code->note === ''} text-secondary{/if}">{$code->note|default:'加备注'}
+                                                    <i class="ti ti-pencil me-2"></i>
+                                                    <small class="d-inline-block text-break text-secondary">{$code->code}</small></summary>
+                                                <form class="input-group my-2" hx-post="/user/invite/code/{$code->id}"
+                                                      hx-swap="none" hx-disabled-elt="find button">
+                                                    <input class="form-control" name="note" value="{$code->note}"
+                                                           maxlength="{$longest_note}" aria-label="备注" placeholder="备注">
+                                                    <button class="btn" type="submit">保存</button>
+                                                </form>
+                                            </details>
+                                            <div class="input-group">
+                                                <input class="form-control" value="{$invite_link_start}{$code->code}"
+                                                       aria-label="邀请链接" readonly>
+                                                <button class="copy btn btn-primary" type="button"
+                                                        data-clipboard-text="{$invite_link_start}{$code->code}">复制</button>
+                                                <button class="btn text-red" type="button"
+                                                        hx-delete="/user/invite/code/{$code->id}" hx-swap="none" hx-disabled-elt="this"
+                                                        hx-confirm="这条链接马上失效，已经用它注册的人不受影响。{if $code@total === 1}删掉后会自动换一条新的。{/if}确定要删除吗？">删除</button>
+                                            </div>
                                         </div>
+                                    {foreachelse}
+                                        {$invite_refusal}
+                                    {/foreach}
+                                </div>
+                                {if $invite_refusal === '' && $invite_limit > 1}
+                                    <div class="card-footer">
+                                        {if count($invite_codes) < $invite_limit}
+                                            <form class="input-group mb-2" hx-post="/user/invite/code"
+                                                  hx-swap="none" hx-disabled-elt="find button">
+                                                <input class="form-control" name="note" maxlength="{$longest_note}"
+                                                       aria-label="新链接的备注" placeholder="发在哪里（可不填）">
+                                                <button class="btn" type="submit">新建链接</button>
+                                            </form>
+                                        {/if}
+                                        <div class="text-secondary">已建 {count($invite_codes)} 条，最多 {$invite_limit} 条{if count($invite_codes) >= $invite_limit}，删掉不用的才能再建{/if}</div>
                                     </div>
                                 {/if}
                             </div>

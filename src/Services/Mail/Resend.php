@@ -22,7 +22,7 @@ final class Resend extends Base
     {
         $configs = Config::getClass('email');
         $this->resend = new RS\Client(new HttpTransporter(
-            new Client(self::HTTP_OPTIONS),
+            new Client(self::httpOptions()),
             BaseUri::from(getenv('RESEND_BASE_URL') ?: 'api.resend.com'),
             Headers::withAuthorization(ApiKey::from($configs['resend_api_key']))
         ));

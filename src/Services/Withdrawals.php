@@ -101,8 +101,8 @@ final class Withdrawals
 
         self::tell(static fn () => Notification::notifyAdmin(
             self::setting('appName') . '-新的提现申请',
-            '管理员，用户 #' . $user_id . ' 申请提现 ' . $withdrawal->amount . ' 元，请到 <a href="' .
-            $_ENV['baseUrl'] . '/admin/withdrawal">提现申请</a> 处理。'
+            '管理员，用户 #' . $user_id . ' 申请提现 ' . $withdrawal->amount . ' 元，请你及时处理。',
+            link: NoticeLink::to('/admin/withdrawal', '处理提现申请')
         ));
     }
 
@@ -166,7 +166,8 @@ final class Withdrawals
             self::setting('appName') . '-提现申请' . Withdrawal::STATUSES[$status],
             $status === 'paid'
                 ? '你好，你申请提现的 ' . $amount . ' 元已经打款，请查收。'
-                : '你好，你申请提现的 ' . $amount . ' 元没有通过，钱已经退回佣金。原因：' . htmlspecialchars($note)
+                : '你好，你申请提现的 ' . $amount . ' 元没有通过，钱已经退回佣金。原因：' . htmlspecialchars($note),
+            link: NoticeLink::to('/user/invite', '查看提现记录')
         ));
     }
 

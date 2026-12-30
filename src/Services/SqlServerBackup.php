@@ -243,7 +243,7 @@ final class SqlServerBackup
      */
     public function load(string $path): void
     {
-        $this->pdo->exec('SET XACT_ABORT ON');
+        $this->pdo->exec('SET XACT_ABORT ON; SET LOCK_TIMEOUT ' . TableLocks::$seconds * 1000);
         $this->pdo->beginTransaction();
 
         try {

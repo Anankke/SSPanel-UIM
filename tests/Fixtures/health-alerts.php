@@ -9,9 +9,9 @@ namespace App\Services {
     {
         public static array $sent = [];
 
-        public static function send(string $to, string $msg, int $type): void
+        public static function sendHtml(string $to, string $html, int $type): void
         {
-            self::$sent[] = "{$type} {$to} {$msg}";
+            self::$sent[] = "{$type} {$to} " . implode('', array_column(IM\HtmlReader::read($html), 'text'));
         }
     }
 }

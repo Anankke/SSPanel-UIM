@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
+use function in_array;
 
 final class RefController extends BaseController
 {
@@ -39,7 +40,13 @@ final class RefController extends BaseController
     public function save(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         foreach ($this->update_field as $item) {
-            if (! Config::set($item, $request->getParam($item))) {
+            $value = $request->getParam($item);
+
+            if ($item === 'invite_code_limit' && in_array($value, [null, ''], true)) {
+                continue;
+            }
+
+            if (! Config::set($item, $value)) {
                 return $response->withJson([
                     'ret' => 0,
                     'msg' => '保存 ' . $item . ' 时出错',

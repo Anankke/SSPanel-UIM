@@ -37,7 +37,7 @@ final class V2Ray extends Base
                 }
 
                 $v2_port = $spec->clientPort();
-                $security = $node_custom_config['security'] ?? 'none';
+                $security = $spec->security() === 'tls' ? 'tls' : $node_custom_config['security'] ?? 'none';
                 $network = $node_custom_config['network'] ?? '';
                 $header = $node_custom_config['header'] ?? ['type' => 'none'];
                 $header_type = $header['type'] ?? '';

@@ -105,7 +105,7 @@ it('keeps a user who changes the address signed in for as long as before', funct
         $site->install();
         $site->db->table('user')->insert([
             'email' => 'old@example.com',
-            'pass' => Hash::passwordHash('correct horse battery'),
+            'pass' => quickPasswordHash('correct horse battery'),
             'passwd' => 'u',
             'uuid' => '0a1b2c3d-0000-4000-8000-000000000007',
             'port' => 1,
@@ -129,7 +129,7 @@ describe('a login that is used', function () {
     beforeEach(function () {
         $this->site = new Site();
         $this->site->install();
-        $this->pass = Hash::passwordHash('correct horse battery');
+        $this->pass = quickPasswordHash('correct horse battery');
         $this->id = $this->site->db->table('user')->insertGetId([
             'email' => 'used@example.com',
             'pass' => $this->pass,
@@ -139,14 +139,18 @@ describe('a login that is used', function () {
             'remark' => '',
         ]);
         $this->bind = fn (string $to): int => $this->site->db->table('config')->where('item', 'enable_login_bind_' . $to)->update(['value' => '1']);
-        $this->signedIn = fn (int $left, string $address = '127.0.0.1'): array => [
-            'uid' => (string) $this->id,
-            'email' => 'used@example.com',
-            'key' => Hash::cookieHash($this->pass, $this->id, time() + $left),
-            'ip' => Hash::ipHash($address, $this->id, time() + $left),
-            'device' => Hash::deviceHash('pest', $this->id, time() + $left),
-            'expire_in' => (string) (time() + $left),
-        ];
+        $this->signedIn = function (int $left, string $address = '127.0.0.1'): array {
+            $expires = time() + $left;
+
+            return [
+                'uid' => (string) $this->id,
+                'email' => 'used@example.com',
+                'key' => Hash::cookieHash($this->pass, $this->id, $expires),
+                'ip' => Hash::ipHash($address, $this->id, $expires),
+                'device' => Hash::deviceHash('pest', $this->id, $expires),
+                'expire_in' => (string) $expires,
+            ];
+        };
         $this->open = fn (array $cookies, string $path = '/user/profile', string $device = 'pest'): ResponseInterface => $this->site->request('GET', $path, [
             'headers' => ['Host' => 'test.example.com', 'User-Agent' => $device, 'Cookie' => http_build_query($cookies, '', '; ')],
         ]);
@@ -205,7 +209,7 @@ describe('a login that is used', function () {
     it('ends here on logout and everywhere when the password changes', function () {
         $logout = ($this->given)(($this->open)(($this->signedIn)(1200), '/user/logout'));
         $after = ($this->given)(($this->open)(($this->signedIn)(1200)));
-        $this->site->db->table('user')->update(['pass' => Hash::passwordHash('another')]);
+        $this->site->db->table('user')->update(['pass' => quickPasswordHash('another')]);
         $refused = ($this->open)($after);
 
         expect($logout['key'])->toBe('deleted')
@@ -223,7 +227,7 @@ it('opens the page that was asked for before the login', function (string $path,
         $site->install();
         $site->db->table('user')->insert([
             'email' => 'back@example.com',
-            'pass' => Hash::passwordHash('correct horse battery'),
+            'pass' => quickPasswordHash('correct horse battery'),
             'passwd' => 'u',
             'uuid' => '0a1b2c3d-0000-4000-8000-000000000008',
             'port' => 1,
@@ -245,6 +249,8 @@ it('opens the page that was asked for before the login', function (string $path,
 })->with([
     ['/user/ticket/5/view', '/user/ticket/5/view'],
     ['/user/order/create?product_id=1', '/user/order/create?product_id=1'],
+    ['/admin/ticket/5/view', '/admin/ticket/5/view'],
+    ['//example.com/admin', null],
     ['/user/logout', null],
 ]);
 

@@ -8,6 +8,18 @@ use App\Models\Config;
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use function array_map;
+use function json_decode;
+use function max;
+use function preg_match;
+use function preg_match_all;
+use function preg_replace_callback;
+use function str_contains;
+use function str_repeat;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function strrev;
 use const VERSION;
 
 final class Discord extends Base
@@ -25,7 +37,7 @@ final class Discord extends Base
      * @throws GuzzleException
      * @throws Exception
      */
-    public function send(string $to, string $msg): void
+    protected function deliver(string $to, array $spans): void
     {
         $headers = [
             'Authorization' => "Bot {$this->token}",
@@ -38,7 +50,7 @@ final class Discord extends Base
         $channel_check_response = $this->client->get($channel_check_url, [
             'headers' => $headers,
             'http_errors' => false,
-        ]);
+        ] + self::TIMEOUTS);
 
         if ($channel_check_response->getStatusCode() !== 200) {
             $dm_url = 'https://discord.com/api/v10/users/@me/channels';
@@ -50,7 +62,7 @@ final class Discord extends Base
             $dm_response = $this->client->post($dm_url, [
                 'headers' => $headers,
                 'json' => $dm_body,
-            ]);
+            ] + self::TIMEOUTS);
 
             $to = json_decode($dm_response->getBody()->getContents())->id;
         }
@@ -58,16 +70,70 @@ final class Discord extends Base
         $channel_url = 'https://discord.com/api/v10/channels/' . $to . '/messages';
 
         $msg_body = [
-            'content' => $msg,
+            'content' => self::markdown($spans),
         ];
 
         $msg_response = $this->client->post($channel_url, [
             'headers' => $headers,
             'json' => $msg_body,
-        ]);
+        ] + self::TIMEOUTS);
 
         if ($msg_response->getStatusCode() !== 200) {
             throw new Exception($msg_response->getBody()->getContents());
         }
+    }
+
+    /**
+     * @param list<Span> $spans
+     */
+    private static function markdown(array $spans): string
+    {
+        $content = '';
+        $marked = false;
+
+        foreach ($spans as $span) {
+            preg_match($span->code ? '/^(\s*\n|)(.*?)(\s*)$/su' : '/^(\s*)(.*?)(\s*)$/su', $span->text, $part);
+            [, $before, $text, $after] = $part;
+            $marks = ($span->bold ? '**' : '') . ($span->italic ? '*' : '') . ($span->underline ? '__' : '') . ($span->strike ? '~~' : '');
+
+            $content .= $before . ($marked && $before === '' && ($marks !== '' || $span->code) ? "\u{200B}" : '') . ($text === '' ? '' : self::mark($span->with($text), $marks)) . $after;
+            $marked = $text !== '' && $after === '' && ($marks !== '' || $span->code);
+        }
+
+        return $content;
+    }
+
+    private static function mark(Span $span, string $marks): string
+    {
+        $text = $marks . ($span->code ? self::code($span->text) : self::escape($span->text)) . strrev($marks);
+
+        return match (true) {
+            $span->url === null => $text,
+            $span->text === $span->url => '<' . $span->url . '>',
+            preg_match('#://|[\[\]]#', $span->text) === 1 => $text . ' (' . $span->url . ' )',
+            default => '[' . $text . '](' . str_replace(['(', ')'], ['%28', '%29'], $span->url) . ')',
+        };
+    }
+
+    private static function code(string $text): string
+    {
+        if (str_contains($text, "\n")) {
+            return "```\n" . str_replace('```', "``\u{200B}`", $text) . "\n```";
+        }
+
+        preg_match_all('/`+/', $text, $ticks);
+        $fence = str_repeat('`', 1 + max([0, ...array_map(strlen(...), $ticks[0])]));
+        $edge = str_contains($text, '`') ? ' ' : '';
+
+        return $fence . $edge . $text . $edge . $fence;
+    }
+
+    private static function escape(string $text): string
+    {
+        return (string) preg_replace_callback(
+            '#https?://[!-~]+|[\\\\*_~`|<>\[\]\#]|^-#m',
+            static fn (array $match): string => str_starts_with($match[0], 'http') ? $match[0] : '\\' . $match[0],
+            $text
+        );
     }
 }

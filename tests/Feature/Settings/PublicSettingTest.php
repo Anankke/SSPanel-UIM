@@ -92,4 +92,16 @@ describe('Tool importSetting', function () {
                 ->and($row->value)->toBe('site-value-' . $row->item);
         }
     });
+
+    it('leaves the same as importTestSettings, which is quicker', function () {
+        $rows = static fn (): array => DB::table('config')->orderBy('item')
+            ->get(['item', 'value', 'class', 'is_public', 'type', 'default', 'mark'])->all();
+        DB::table('config')->delete();
+        publicSettingImport();
+        $imported = $rows();
+        DB::table('config')->delete();
+        importTestSettings();
+
+        expect($imported)->not->toBe([])->and($rows())->toEqual($imported);
+    });
 });

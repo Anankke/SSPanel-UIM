@@ -7,9 +7,13 @@ namespace App\Services\Mail;
 abstract class Base
 {
     // In seconds. The mail queue holds a row lock and a web page waits this long.
-    protected const CONNECT_TIMEOUT = 5;
-    protected const TIMEOUT = 20;
-    protected const HTTP_OPTIONS = ['connect_timeout' => self::CONNECT_TIMEOUT, 'timeout' => self::TIMEOUT];
+    protected static int $connect_timeout = 5;
+    protected static int $timeout = 20;
 
     abstract public function send($to, $subject, $body): void;
+
+    protected static function httpOptions(): array
+    {
+        return ['connect_timeout' => self::$connect_timeout, 'timeout' => self::$timeout];
+    }
 }

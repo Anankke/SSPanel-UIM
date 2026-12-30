@@ -49,5 +49,6 @@ it('links mails to the site itself unless they have an address of their own', fu
         ->and(substr_count($html, 'href="https://'))->toBe(substr_count($html, 'href="' . $links));
 })->with([
     'the site itself' => [null, 'https://panel.example'],
+    'none filled in' => ['', 'https://panel.example'],
     'their own' => ['https://mail.example', 'https://mail.example'],
 ]);

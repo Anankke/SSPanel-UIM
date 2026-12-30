@@ -174,7 +174,7 @@ final class ImController extends BaseController
     {
         try {
             (new Telegram())->send(
-                (int) $request->getParam('telegram_chat_id'),
+                (string) $request->getParam('telegram_chat_id'),
                 I18n::trans('bot.test_message', Config::obtain('locale')),
             );
         } catch (TelegramSDKException|\Exception $e) {

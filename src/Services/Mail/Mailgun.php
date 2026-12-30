@@ -24,7 +24,7 @@ final class Mailgun extends Base
         $this->mg = new MG(
             (new HttpClientConfigurator())
                 ->setApiKey($configs['mailgun_key'])
-                ->setHttpClient(new Client(self::HTTP_OPTIONS))
+                ->setHttpClient(new Client(self::httpOptions()))
         );
         $this->domain = $configs['mailgun_domain'];
         $this->sender = $configs['mailgun_sender_name'] . ' <' . $configs['mailgun_sender'] . '>';

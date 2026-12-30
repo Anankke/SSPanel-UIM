@@ -20,14 +20,7 @@
       <file>src/bootstrap.php</file>
     </exclude>
   </source>
-  <coverage includeUncoveredFiles="true" pathCoverage="false" ignoreDeprecatedCodeUnits="true" disableCodeCoverageIgnore="false">
-    <report>
-      <html outputDirectory="coverage/html"/>
-      <text outputFile="coverage/coverage.txt"/>
-      <xml outputDirectory="coverage/xml"/>
-      <clover outputFile="coverage/clover.xml"/>
-    </report>
-  </coverage>
+  <coverage includeUncoveredFiles="true" pathCoverage="false" ignoreDeprecatedCodeUnits="true" disableCodeCoverageIgnore="false"/>
   <php>
     <env name="APP_ENV" value="testing"/>
     <ini name="error_reporting" value="-1"/>

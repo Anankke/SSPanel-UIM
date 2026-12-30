@@ -21,6 +21,8 @@ final class Clash extends Base
 {
     /** Defaults of earlier templates, a copy of one follows the default of today. */
     private const EARLIER_CONTROLLERS = ['0.0.0.0:9090' => '127.0.0.1:9090', '0.0.0.0:9091' => '127.0.0.1:9091'];
+    private const NO_NODE = ['direct', 'dns', 'reject'];
+    private const OTHER_MEMBERS = ['use', 'use-url', 'include-all', 'include-all-proxies', 'include-all-providers'];
 
     public function getContent($user): string
     {
@@ -37,7 +39,9 @@ final class Clash extends Base
         $clash_group_config = AppProfile::get($template . '_Group_Config');
         $nodes = array_values(array_filter(
             $this->proxies($user),
-            static fn (array $proxy): bool => Client::readsInClash($proxy['type'])
+            // mihomo loads AnyTLS with REALITY and then cannot connect.
+            static fn (array $proxy): bool => ($proxy['type'] !== 'anytls' || ! isset($proxy['reality-opts']))
+                && Client::reads('clash', $proxy)
         ));
 
         if (isset($clash_config['external-controller'])) {
@@ -50,6 +54,11 @@ final class Clash extends Base
         }
 
         $names = array_column($nodes, 'name');
+        $own_nodes = array_filter(
+            $clash_config['proxies'] ?? [],
+            static fn (array $proxy): bool => ! in_array($proxy['type'] ?? '', self::NO_NODE, true)
+        );
+        $smart_members = [...array_column($own_nodes, 'name'), ...$names];
 
         foreach ($clash_group_config['proxy-groups'] ?? [] as $index => $group) {
             $proxies = $group['proxies'] ?? [];
@@ -61,8 +70,12 @@ final class Clash extends Base
 
             if ($placed !== null) {
                 // Clash refuses a profile with an empty group.
-                $clash_group_config['proxy-groups'][$index]['proxies'] = $placed === [] ? ['REJECT'] : $placed;
+                $group['proxies'] = $placed === [] ? ['REJECT'] : $placed;
             }
+
+            $clash_group_config['proxy-groups'][$index] = ($group['type'] ?? '') === 'smart'
+                ? self::smartGroup($group, $smart_members)
+                : $group;
         }
 
         $clash_nodes = [
@@ -90,8 +103,14 @@ final class Clash extends Base
 
             switch ((int) $node_raw->sort) {
                 case 0:
-                    $plugin = $node_custom_config['plugin'] ?? '';
-                    $plugin_option = $node_custom_config['plugin_option'] ?? null;
+                    $plugin = $spec->ssPlugin()->clash();
+
+                    if ($plugin === null) {
+                        $node = [];
+
+                        break;
+                    }
+
                     // Clash 特定配置
                     $udp = $node_custom_config['udp'] ?? true;
 
@@ -103,8 +122,8 @@ final class Clash extends Base
                         'password' => $user->passwd,
                         'cipher' => $user->method,
                         'udp' => (bool) $udp,
-                        'plugin' => $plugin,
-                        'plugin-opts' => $plugin_option,
+                        'plugin' => $plugin[0],
+                        'plugin-opts' => $plugin[1],
                     ];
 
                     break;
@@ -211,20 +230,19 @@ final class Clash extends Base
                     }
 
                     $v2_port = $spec->clientPort();
-                    $security = $node_custom_config['security'] ?? 'none';
                     $encryption = $node_custom_config['encryption'] ?? 'auto';
                     $network = $node_custom_config['network'] ?? '';
                     $host = $node_custom_config['header']['request']['headers']['Host'][0] ??
                         $node_custom_config['host'] ?? '';
                     $allow_insecure = $node_custom_config['allow_insecure'] ?? false;
-                    $tls = $security === 'tls';
+                    $tls = $spec->security() === 'tls';
                     // Clash 特定配置
                     $udp = $node_custom_config['udp'] ?? true;
                     $ws_opts = $node_custom_config['ws-opts'] ?? $node_custom_config['ws_opts'] ?? null;
                     $h2_opts = $node_custom_config['h2-opts'] ?? $node_custom_config['h2_opts'] ?? null;
                     $http_opts = $node_custom_config['http-opts'] ?? $node_custom_config['http_opts'] ?? null;
                     $grpc_opts = $node_custom_config['grpc-opts'] ?? $node_custom_config['grpc_opts'] ?? null;
-                    if ($network === 'ws' || $network === 'httpupgrade') {
+                    if (in_array($network, ['ws', 'websocket', 'httpupgrade'], true)) {
                         $ws_opts = self::wsOptions($spec, $network, $host);
                         $network = 'ws';
                     }
@@ -273,7 +291,7 @@ final class Clash extends Base
                     $udp = $node_custom_config['udp'] ?? true;
                     $ws_opts = $node_custom_config['ws-opts'] ?? $node_custom_config['ws_opts'] ?? null;
                     $grpc_opts = $node_custom_config['grpc-opts'] ?? $node_custom_config['grpc_opts'] ?? null;
-                    if ($network === 'ws' || $network === 'httpupgrade') {
+                    if (in_array($network, ['ws', 'websocket', 'httpupgrade'], true)) {
                         $ws_opts = self::wsOptions($spec, $network, $host);
                         $network = 'ws';
                     } elseif ($network === 'grpc') {
@@ -338,8 +356,7 @@ final class Clash extends Base
                 case 16:
                     $client = $this->anyTlsClient($node_raw, $user);
 
-                    // mihomo 的 AnyTLS 不支持 REALITY
-                    if ($client === null || $client['security'] === 'reality') {
+                    if ($client === null) {
                         $node = [];
 
                         break;
@@ -356,6 +373,13 @@ final class Clash extends Base
                         'udp' => (bool) ($node_custom_config['udp'] ?? true),
                     ];
 
+                    if ($client['security'] === 'reality') {
+                        $node['reality-opts'] = ['public-key' => $client['public_key'], 'short-id' => $client['short_id']];
+
+                        if ($client['x25519mlkem768']) {
+                            $node['reality-opts']['support-x25519mlkem768'] = true;
+                        }
+                    }
                     if (isset($node_custom_config['fingerprint'])) {
                         $node['client-fingerprint'] = $client['fingerprint'];
                     }
@@ -397,6 +421,27 @@ final class Clash extends Base
     }
 
     /**
+     * @param array<string, mixed> $group
+     * @param list<string> $nodes
+     *
+     * @return array<string, mixed>
+     */
+    private static function smartGroup(array $group, array $nodes): array
+    {
+        $members = array_values(array_intersect($group['proxies'] ?? [], $nodes));
+
+        if (! Client::readsSmartGroups()
+            || $members === [] && array_filter(array_intersect_key($group, array_flip(self::OTHER_MEMBERS))) === []
+        ) {
+            $group['type'] = 'url-test';
+        } elseif (isset($group['proxies'])) {
+            $group['proxies'] = $members;
+        }
+
+        return $group;
+    }
+
+    /**
      * HTTPUpgrade 在 Clash.Meta 内核中属于 ws 类型
      *
      * @param string $host the Host header, unless the node says another one
@@ -412,7 +457,11 @@ final class Clash extends Base
             $options['headers'] = (is_array($options['headers'] ?? null) ? $options['headers'] : []) + ['Host' => $host];
         }
 
-        return $options + ($network === 'httpupgrade' ? ['v2ray-http-upgrade' => true] : []);
+        if ($network === 'httpupgrade') {
+            $options['v2ray-http-upgrade'] = true;
+        }
+
+        return $options;
     }
 
     /**

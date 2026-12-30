@@ -39,6 +39,7 @@ afterEach(function () {
 it('has a field with the current value for every setting', function () {
     siteSetting('appName', 'A "quoted" <name>');
     siteSetting('mail_filter_list', ['a.example', 'b.example']);
+    siteSetting('site_logo', '/images/uim-logo_200x200.png');
     $html = (string) $this->get('/admin/setting/site')->getBody();
     $page = Dom\HTMLDocument::createFromString($html, LIBXML_NOERROR);
     $shown = [];
@@ -83,4 +84,54 @@ it('saves nothing when one value will not do', function (string $item, string $v
     'empty number' => ['rate_limit_sub', ''],
     'unknown theme' => ['theme', '../secret'],
     'unknown choice' => ['dns_select', 'nope'],
+    'logo without a place' => ['site_logo', 'logo.png'],
+    'logo of another scheme' => ['site_logo', 'javascript:alert(1)'],
+    'icon in two words' => ['site_icon', '/local/my icon.png'],
+    'icon without a scheme' => ['site_icon', '//cdn.example.com/icon.png'],
+]);
+
+it('shows the logo and the icon of the site', function (string $theme, string $logo, string $icon) {
+    $saved = $this->post('/admin/setting/site', [...($this->form)(), 'theme' => $theme, 'site_logo' => $logo, 'site_icon' => $icon]);
+    $GLOBALS['user']->theme = $theme;
+    $admin = Dom\HTMLDocument::createFromString((string) $this->get('/admin/setting/site')->getBody(), LIBXML_NOERROR);
+    $GLOBALS['user'] = null;
+    $page = Dom\HTMLDocument::createFromString((string) $this->get('/auth/login')->getBody(), LIBXML_NOERROR);
+    $redirect = $this->get('/favicon.ico');
+    $logo = $logo === '' ? '/images/uim-logo-round_' : $logo;
+    $icon = $icon === '' ? '/images/favicon.ico?v=' : $icon;
+
+    expect(json_decode((string) $saved->getBody(), true)['ret'])->toBe(1)
+        ->and($page->querySelector('img')->getAttribute('src'))->toStartWith($logo)
+        ->and($page->querySelector('link[rel="icon"]')->getAttribute('href'))->toStartWith($icon)
+        ->and($admin->querySelector('link[rel="icon"]')->getAttribute('href'))->toStartWith($icon)
+        ->and($redirect->getStatusCode())->toBe(302)
+        ->and($redirect->getHeaderLine('Location'))->toStartWith($icon)
+        ->and($redirect->getHeaderLine('Cache-Control'))->toBe('public, max-age=86400');
+})->with(['tabler', 'material'])->with([
+    'none' => ['', ''],
+    'files of the site' => ['/local/logo.jpg', '/local/icon.png'],
+    'other hosts' => ['https://cdn.example.com/logo?a=1&b="2"', 'http://cdn.example.com/icon.png'],
+]);
+
+it('does not send browsers from /favicon.ico to itself', function (string $icon) {
+    $_ENV['baseUrl'] = 'https://panel.example:8443';
+    siteSetting('site_icon', $icon);
+
+    expect($this->get('https://alias.example/favicon.ico')->getHeaderLine('Location'))->toStartWith('/images/favicon.ico?v=');
+})->with([
+    '/favicon.ico',
+    '/favicon.ico?v=2',
+    'https://panel.example:8443/favicon.ico',
+    'http://Panel.Example/favicon.ico?v=2#a',
+    'https://alias.example/favicon.ico',
+]);
+
+it('sends browsers from /favicon.ico to an icon elsewhere', function (string $icon) {
+    siteSetting('site_icon', $icon);
+
+    expect($this->get('/favicon.ico')->getHeaderLine('Location'))->toBe($icon);
+})->with([
+    'https://cdn.example.com/favicon.ico',
+    'https://test.example.com/local/favicon.ico',
+    '/local/elsewhere/favicon.ico',
 ]);

@@ -69,6 +69,7 @@ it('answers a subscription with its content type and the usage of the user', fun
     ['surge', 'text/plain'],
     ['surfboard', 'text/plain'],
     ['quantumultx', 'text/plain'],
+    ['loon', 'text/plain'],
 ]);
 
 it('finds the format for a link without one', function (string $client, string $format, string $flag = '') {
@@ -85,10 +86,11 @@ it('finds the format for a link without one', function (string $client, string $
     ['Stash/2.7.1 Clash/1.9.0', 'clash'],
     ['SFI/1.12.0 (Build 1; sing-box 1.12.0)', 'singbox'],
     ['Shadowrocket/2070', 'links'],
-    ['Loon/762 CFNetwork/1410.0.3', 'links'],
+    ['Loon/762 CFNetwork/1410.0.3', 'loon'],
     ['Mozilla/5.0', 'links'],
     ['Mozilla/5.0', 'surge', '?flag=surge'],
     ['Mozilla/5.0', 'quantumultx', '?flag=quantumult-x'],
+    ['Mozilla/5.0', 'loon', '?flag=loon'],
 ]);
 
 it('gives Stash the template that the site has for it', function () {

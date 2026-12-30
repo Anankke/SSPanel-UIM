@@ -11,6 +11,7 @@
             <div class="card">
                 <div class="card-main">
                     <div class="card-inner">
+                        <a class="btn btn-brand" href="/admin/ticket?user={$edit_user->id}"><span class="icon">add</span>&nbsp;开工单</a>
                         <p class="card-heading">账户信息</p>
                         <div class="form-group form-group-label">
                             <label class="floating-label" for="email">邮箱</label>

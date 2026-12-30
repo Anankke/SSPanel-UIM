@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Models\Config;
+use App\Services\Node\NodeSpec;
 use function base64_encode;
 use function rawurlencode;
 use function rtrim;
@@ -26,7 +27,7 @@ final class SS extends Base
         foreach ($nodes_raw as $node_raw) {
             $client = $this->shadowsocks($node_raw, $user);
 
-            if ($client !== null) {
+            if ($client !== null && ! NodeSpec::of($node_raw)->hasSsPlugin()) {
                 $plain = $client['method'] . ':' . $client['password'] . '@' . $node_raw->server . ':' . $client['port'];
                 $links .= 'ss://' . rtrim(strtr(base64_encode($plain), '+/', '-_'), '=') . '#' .
                     rawurlencode($node_raw->name) . PHP_EOL;

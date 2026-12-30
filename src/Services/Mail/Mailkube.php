@@ -13,7 +13,7 @@ final class Mailkube extends Base
     {
         $configs = Config::getClass('email');
 
-        (new Client(self::HTTP_OPTIONS))->post('https://api.mailkube.com/mta/v1/emails', [
+        (new Client(self::httpOptions()))->post('https://api.mailkube.com/mta/v1/emails', [
             'headers' => ['Authorization' => 'Bearer ' . ($configs['mailkube_api_key'] ?? '')],
             'json' => [
                 'from' => $configs['mailkube_from'] ?? '',

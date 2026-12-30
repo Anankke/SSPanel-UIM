@@ -17,10 +17,11 @@ use Workerman\Connection\TcpConnection;
 use Workerman\Protocols\Http\Request;
 use Workerman\Timer;
 use Workerman\Worker;
+use function array_all;
 use function clearstatcache;
-use function extension_loaded;
 use function filemtime;
 use function fopen;
+use function function_exists;
 use function ini_set;
 use function max;
 use function microtime;
@@ -37,6 +38,8 @@ use const STDERR;
 final class NodePush extends Command
 {
     private const LISTEN = '127.0.0.1:8076';
+    // Workerman 用到的
+    private const NEEDED = ['pcntl_signal', 'pcntl_signal_dispatch', 'pcntl_alarm', 'pcntl_fork', 'pcntl_wait'];
     // 到期、手工改的库，没有人来说
     private const COMPARE_EVERY = 60;
     // 短于 NodeService::ALIVE_WINDOW
@@ -65,8 +68,8 @@ EOL;
 
     public function boot(): void
     {
-        if (! extension_loaded('pcntl')) {
-            echo '命令行的 PHP 没有 pcntl 扩展，节点推送起不来' . PHP_EOL;
+        if (! array_all(self::NEEDED, static fn (string $function): bool => function_exists($function))) {
+            echo '命令行的 PHP 没有 pcntl 扩展，或者它的函数被 disable_functions 关掉了，节点推送起不来' . PHP_EOL;
             exit(1);
         }
 

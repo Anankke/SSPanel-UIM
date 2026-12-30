@@ -32,6 +32,8 @@ final class Ticket extends Model
         'open_wait_admin' => '进行中',
     ];
 
+    public bool $isUserTold = true;
+
     protected $connection = 'default';
     protected $table = 'ticket';
     protected $attributes = [

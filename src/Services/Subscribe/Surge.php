@@ -48,6 +48,11 @@ final class Surge extends SurgeProfile
         };
     }
 
+    protected function smartSince(): ?int
+    {
+        return Client::hasSmartGroupsLocked() ? null : self::IOS_5_11;
+    }
+
     protected function transport(array $proxy): ?array
     {
         $network = $proxy['type'] === 'vless' ? $proxy['network'] : '';

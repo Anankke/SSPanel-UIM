@@ -38,6 +38,8 @@ use function set_error_handler;
 use function shell_exec;
 use function sprintf;
 use function str_contains;
+use function str_replace;
+use function strtolower;
 use function tempnam;
 use function trim;
 use function unlink;
@@ -50,11 +52,7 @@ use const PHP_EOL;
 use const TOKEN_PARSE;
 
 /**
- * The subscription templates: the defaults of config/appprofile.example.php, and what a site changes in config/appprofile.php.
- *
- * A statement of such a file comes with the $_ENV key that it assigns, if it does.
- *
- * @phpstan-type Statement array{text: string, variable: string|null}
+ * @phpstan-type Statement array{text: string, code: string, variable: string|null}
  */
 final class AppProfile
 {
@@ -71,6 +69,34 @@ final class AppProfile
     private const OWN = '/config/appprofile.php';
     /** The Docker image has no git: its build puts all versions of the defaults here. */
     private const HISTORY = '/config/appprofile.history';
+    private const BLOCKS = [
+        T_IF, T_ELSE, T_ELSEIF, T_FOR, T_FOREACH, T_WHILE, T_DO, T_SWITCH, T_TRY, T_CATCH, T_FINALLY, T_DECLARE,
+        T_FUNCTION, T_ABSTRACT, T_FINAL, T_READONLY, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM,
+    ];
+    private const BODIES = [T_FUNCTION, T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM];
+    private const RUNTIME = [
+        T_VARIABLE, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE,
+        T_NEW, T_FN, T_FUNCTION, T_EVAL, T_EXIT, T_STRING_VARNAME,
+    ];
+    private const NEXT_BLOCKS = [T_ELSE, T_ELSEIF, T_CATCH, T_FINALLY];
+    private const UNSURE = [
+        T_ENDIF, T_ENDFOR, T_ENDFOREACH, T_ENDWHILE, T_ENDSWITCH, T_ENDDECLARE,
+        T_NAMESPACE, T_HALT_COMPILER, T_OPEN_TAG_WITH_ECHO, T_GOTO,
+    ];
+    private const STRICT = 'declare(strict_types=1);';
+    private const RUN = <<<'PHP'
+[, $app, $file, $result] = $argv;
+require $app . '/app/predefine.php';
+require $app . '/vendor/autoload.php';
+$_ENV = unserialize(stream_get_contents(STDIN));
+App\Services\Boot::setTime();
+App\Services\DB::init();
+set_error_handler(static fn (): bool => true);
+(static function () use ($file, $result): void {
+    $returned = (static fn (): mixed => require $file)();
+    file_put_contents($result, serialize([$returned, $_ENV]));
+})();
+PHP;
     private const HEADER = <<<'PHP'
 <?php
 
@@ -134,7 +160,7 @@ PHP;
         }
 
         $statements = $this->statements($source);
-        $on_defaults = str_contains($source, 'appprofile.example.php');
+        $on_defaults = str_contains(implode(array_column($statements, 'code')), 'appprofile.example.php');
         $assigned = array_column($statements, 'variable');
         $parts = $on_defaults
             ? array_filter(self::PARTS, static fn (array $variables): bool => array_intersect($variables, $assigned) !== [])
@@ -144,37 +170,51 @@ PHP;
             return null;
         }
 
-        $site = $this->evaluate($statements)
-            ?? throw new RuntimeException('config/appprofile.php 运行出错，没有改动它');
+        [$site, $loaded] = $this->run($this->code($statements));
+
+        if ($site === null || $loaded === null) {
+            throw new RuntimeException('config/appprofile.php 运行出错，没有改动它');
+        }
+
         $kept = $parts;
-        $shipped = [];
+        $shipped = $shipped_code = [];
 
         foreach ($this->shippedVersions() as $version) {
             $version = $this->statements($version);
             $values = $this->evaluate($version) ?? [];
             $shipped = [...$shipped, ...array_map(static fn (array $statement): string => trim($statement['text']), $version)];
+            $shipped_code = [...$shipped_code, ...array_column($version, 'code')];
 
             foreach ($kept as $name => $variables) {
                 $own = array_intersect_key($site, array_flip($variables));
+                $is_set_elsewhere = ! $on_defaults && array_diff_key(array_intersect_key($loaded, array_flip($variables)), $own) !== [];
 
-                if ($own === array_intersect_key($values, $own)) {
+                if (! $is_set_elsewhere && $own === array_intersect_key($values, $own)) {
                     unset($kept[$name]);
                 }
             }
         }
 
+        $kept = array_filter(
+            $parts,
+            fn (array $variables, string $name): bool => isset($kept[$name]) || $this->dependsOnRequest($statements, $variables, $shipped_code),
+            ARRAY_FILTER_USE_BOTH
+        );
         $followed = array_diff_key($parts, $kept);
 
         if ($followed === []) {
             return null;
         }
 
-        $variables = array_merge([], ...array_values($kept));
-        $shrunk = ($on_defaults ? '<?php' . PHP_EOL : $this->header())
-            . $this->withoutShipped($statements, array_merge(...array_values($followed)), $variables, $shipped);
-        $own = array_intersect_key($site, array_flip($variables));
+        if (! $this->isPlain($source)) {
+            throw new RuntimeException('config/appprofile.php 里有 endif、endforeach、namespace、函数以外的 return 或者 PHP 之外的内容，看不准哪些能去掉，没有改动它');
+        }
 
-        if (array_intersect_key($this->evaluate($this->statements($shrunk)) ?? [], $own) !== $own) {
+        $variables = array_merge(...array_values($followed));
+        $remaining = $this->withoutShipped($statements, $variables, $shipped, $on_defaults);
+        $shrunk = ($on_defaults ? '<?php' . PHP_EOL : $this->header()) . rtrim(implode(array_column($remaining, 'text'))) . PHP_EOL;
+
+        if (! $this->isSame($statements, $remaining, $shrunk, $variables, $on_defaults ? null : $loaded)) {
             throw new RuntimeException('没能把 config/appprofile.php 收拾成只剩改动，没有改动它');
         }
 
@@ -246,7 +286,7 @@ PHP;
     {
         $before = $this->evaluate($this->statements($this->shippedAt('ORIG_HEAD'))) ?? [];
         $after = $this->evaluate($this->statements($this->shippedAt('HEAD'))) ?? [];
-        $own = $this->evaluate($this->statements($this->own())) ?? [];
+        $own = $this->run($this->code($this->statements($this->own())))[0] ?? [];
 
         return array_keys(array_filter(self::PARTS, static function (array $variables) use ($before, $after, $own): bool {
             $variables = array_flip($variables);
@@ -337,52 +377,175 @@ PHP;
      */
     private function statements(string $source): array
     {
-        $statements = [];
+        $tokens = array_values(array_filter(
+            PhpToken::tokenize($source),
+            static fn (PhpToken $token): bool => ! $token->is([T_OPEN_TAG, T_INLINE_HTML])
+        ));
+        $statements = $open = [];
         $text = $code = '';
-        $depth = 0;
+        $kind = null;
 
-        foreach (PhpToken::tokenize($source) as $token) {
-            if ($token->is([T_OPEN_TAG, T_CLOSE_TAG])) {
+        foreach ($tokens as $index => $token) {
+            if ($text === '' && $statements !== [] && $token->isIgnorable() && ! str_contains($token->text, "\n")) {
+                $last = array_pop($statements);
+                $statements[] = ['text' => $last['text'] . $token->text] + $last;
                 continue;
             }
 
-            $text .= $token->text;
-            $code .= $token->isIgnorable() ? '' : $token->text;
-            $depth += match (true) {
-                $token->is(['(', '[', '{', T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES, T_ATTRIBUTE]) => 1,
-                $token->is([')', ']', '}']) => -1,
-                default => 0,
-            };
+            if ($token->id === T_CLOSE_TAG) {
+                $token = new PhpToken(ord(';'), PHP_EOL . ($code === '' ? '' : ';' . PHP_EOL));
+            } elseif ($kind === null && $open === [] && ! $token->isIgnorable() && ! in_array($token->id, [T_ATTRIBUTE, ord(']')], true)) {
+                $kind = $token->id;
+            }
 
-            if ($depth === 0 && $token->is(';')) {
-                preg_match('/^\$_ENV\[\'(\w+)\'\]=(?!=)/', $code, $match);
-                $statements[] = ['text' => $text, 'variable' => $match[1] ?? null];
+            $text .= $token->text;
+            $code .= $token->isIgnorable() ? '' : trim($token->text, PHP_EOL);
+            $closed = null;
+
+            if (in_array($token->id, [ord('('), ord('['), ord('{'), T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES, T_ATTRIBUTE], true)) {
+                $open[] = $token->id;
+            } elseif (in_array($token->id, [ord(')'), ord(']'), ord('}')], true)) {
+                $closed = array_pop($open);
+            }
+
+            if ($code !== '' && $open === [] && ($token->id === ord(';')
+                || $closed === ord('{') && in_array($kind, [ord('{'), ...self::BLOCKS], true) && ! $this->goesOn($kind, $tokens, $index))
+            ) {
+                $statements[] = self::statement($text, $code);
                 $text = $code = '';
+                $kind = null;
             }
         }
 
-        return $statements;
+        return trim($text) === '' ? $statements : [...$statements, self::statement($text, $code)];
+    }
+
+    /**
+     * @param list<PhpToken> $tokens
+     */
+    private function goesOn(int $kind, array $tokens, int $index): bool
+    {
+        do {
+            $index++;
+        } while (isset($tokens[$index]) && $tokens[$index]->isIgnorable());
+
+        return isset($tokens[$index]) && $tokens[$index]->is($kind === T_DO ? T_WHILE : self::NEXT_BLOCKS);
+    }
+
+    /**
+     * @return Statement
+     */
+    private static function statement(string $text, string $code): array
+    {
+        preg_match('/^\$_ENV\[([\'"])(\w+)\1\]=(?!=)/', $code, $match);
+
+        return ['text' => $text, 'code' => $code, 'variable' => $match[2] ?? null];
+    }
+
+    private function isPlain(string $source): bool
+    {
+        return ! $this->returnsEarly($source) && ! array_any(
+            PhpToken::tokenize($source),
+            static fn (PhpToken $token): bool => $token->is(self::UNSURE) || $token->id === T_INLINE_HTML && trim($token->text) !== ''
+        );
+    }
+
+    private function returnsEarly(string $source): bool
+    {
+        $open = [];
+        $has_body = false;
+
+        foreach (PhpToken::tokenize($source) as $token) {
+            if ($token->is(self::BODIES) || $token->id === ord(';')) {
+                $has_body = $token->id !== ord(';');
+            } elseif ($token->is([ord('{'), T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES])) {
+                $open[] = $has_body && $token->id === ord('{');
+                $has_body = $has_body && $token->id !== ord('{');
+            } elseif ($token->id === ord('}')) {
+                array_pop($open);
+            } elseif ($token->id === T_RETURN && ! in_array(true, $open, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<Statement> $statements
+     * @param list<string> $variables
+     * @param list<string> $shipped
+     */
+    private function dependsOnRequest(array $statements, array $variables, array $shipped): bool
+    {
+        $parts = array_merge(...array_values(self::PARTS));
+        $is_own = static fn (array $statement): bool => ! in_array($statement['code'], $shipped, true);
+        $own = implode(array_column(array_filter(
+            $statements,
+            static fn (array $statement): bool => $is_own($statement) && ! in_array($statement['variable'], $parts, true)
+        ), 'code'));
+        preg_match_all('/\$(?!_[A-Z]+\b)\w+|\$_ENV\[.\w+.\](?=(?:\[[^\]]*\])*[-+.*\/%&|^?]{0,3}=(?![=>]))/', $own, $changed);
+
+        return array_any($statements, function (array $statement) use ($variables, $is_own, $changed): bool {
+            preg_match_all('/\$(?!_[A-Z]+\b)\w+|\$_ENV\[.(?!' . implode('|', $variables) . ')\w+.\]/', $statement['code'], $used);
+
+            return in_array($statement['variable'], $variables, true)
+                && ($is_own($statement) && $this->isRuntime($statement['text'])
+                    || array_intersect(str_replace('"', "'", $used[0]), str_replace('"', "'", $changed[0])) !== []);
+        });
+    }
+
+    private function isRuntime(string $assignment): bool
+    {
+        $found = array_filter(
+            PhpToken::tokenize('<?php ' . $assignment),
+            static fn (PhpToken $token): bool => $token->is(self::RUNTIME) || $token->id === ord('`')
+                || $token->id === T_STRING && ! in_array(strtolower($token->text), ['true', 'false', 'null'], true)
+        );
+
+        return count($found) > 1;
+    }
+
+    /**
+     * @param list<Statement> $before
+     * @param list<Statement> $remaining
+     * @param list<string> $followed
+     * @param array<string, mixed>|null $loaded
+     */
+    private function isSame(array $before, array $remaining, string $shrunk, array $followed, ?array $loaded): bool
+    {
+        $defaults = $this->evaluate($this->statements((string) file_get_contents($this->root . '/' . self::DEFAULTS))) ?? [];
+        $assign = static fn (string $variable): string => PHP_EOL . "\$_ENV['{$variable}'] = " . var_export($defaults[$variable] ?? null, true) . ';';
+        $code = $loaded === null ? '' : implode(array_map($assign, array_keys(array_diff_key($defaults, $loaded))));
+
+        foreach ($before as $statement) {
+            $code .= in_array($statement['variable'], $followed, true) ? $assign($statement['variable']) : $statement['text'];
+        }
+
+        $strict = str_contains($code, self::STRICT) ? self::STRICT : '';
+        [, $expected] = $this->run('<?php ' . $strict . str_replace(self::STRICT, '', $code));
+        [, $actual] = $this->run($shrunk);
+
+        if ($expected === null || $actual === null) {
+            return false;
+        }
+
+        $gone = array_diff(array_column($before, 'variable'), array_column($remaining, 'variable'), array_keys($defaults));
+        $expected = array_diff_key($expected, array_flip(array_filter($gone, is_string(...))));
+        ksort($expected);
+        ksort($actual);
+
+        return $expected === $actual;
     }
 
     /**
      * @param list<Statement> $statements
      *
-     * @return array<string, mixed>|null what each assignment set, null if the code fails
+     * @return array<string, mixed>|null
      */
     private function evaluate(array $statements): ?array
     {
-        $code = '<?php ';
-
-        foreach ($statements as $statement) {
-            $code .= $statement['text'] . PHP_EOL;
-
-            if ($statement['variable'] !== null) {
-                $code .= "\$set['{$statement['variable']}'] = \$_ENV['{$statement['variable']}'];" . PHP_EOL;
-            }
-        }
-
-        $file = tempnam(dirname($this->path()), 'appprofile');
-        file_put_contents($file, $code . 'return $set ?? [];');
+        $file = $this->temporary($this->code($statements));
         $env = $_ENV;
         $_ENV = [...$_ENV, ...$this->parameters()];
         // Old versions read settings that no longer exist.
@@ -400,33 +563,110 @@ PHP;
     }
 
     /**
-     * @param list<Statement> $statements
-     * @param list<string> $followed variables that get their default back
-     * @param list<string> $kept variables that stay as the site has them
-     * @param list<string> $shipped texts of all statements that ever were part of the defaults
+     * @return array{array<string, mixed>|null, array<string, mixed>|null}
      */
-    private function withoutShipped(array $statements, array $followed, array $kept, array $shipped): string
+    private function run(string $code): array
     {
-        $own = '';
+        $file = $this->temporary($code);
+        $result = $this->temporary('');
+
+        try {
+            $process = proc_open(
+                [PHP_BINARY, '-r', self::RUN, '--', BASE_PATH, $file, $result],
+                [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
+                $pipes
+            );
+
+            if ($process === false) {
+                return [null, null];
+            }
+
+            $env = array_diff_key([...$_ENV, ...$this->parameters()], array_flip(array_merge(...array_values(self::PARTS))));
+            fwrite($pipes[0], serialize($env));
+            fclose($pipes[0]);
+            proc_close($process);
+            $answer = (string) file_get_contents($result);
+            [$returned, $loaded] = $answer === '' ? [null, null] : unserialize($answer);
+
+            return [is_array($returned) ? $returned : null, $loaded];
+        } catch (Throwable) {
+            return [null, null];
+        } finally {
+            unlink($file);
+            unlink($result);
+        }
+    }
+
+    private function temporary(string $content): string
+    {
+        $file = tempnam(dirname($this->path()), 'appprofile');
+        file_put_contents($file, $content);
+
+        return $file;
+    }
+
+    /**
+     * @param list<Statement> $statements
+     */
+    private function code(array $statements): string
+    {
+        $code = '<?php ';
 
         foreach ($statements as $statement) {
-            if (in_array($statement['variable'], $kept)
-                || ! in_array($statement['variable'], $followed) && ! in_array(trim($statement['text']), $shipped)
-            ) {
-                $own .= $statement['text'];
+            $code .= $statement['text'];
+
+            if ($statement['variable'] !== null) {
+                $code .= PHP_EOL . "\$assigned_here['{$statement['variable']}'] = \$_ENV['{$statement['variable']}'];" . PHP_EOL;
             }
         }
 
-        foreach ($statements as $statement) {
-            if (preg_match('/^(\$\w+)\s*=(?!=)/m', $statement['text'], $match) === 1
-                && $match[1] !== '$_ENV'
-                && str_contains($own, $match[1])
-                && ! str_contains($own, $statement['text'])
+        return $code . PHP_EOL . 'return $assigned_here ?? [];';
+    }
+
+    /**
+     * @param list<Statement> $statements
+     * @param list<string> $followed
+     * @param list<string> $shipped
+     *
+     * @return list<Statement>
+     */
+    private function withoutShipped(array $statements, array $followed, array $shipped, bool $on_defaults): array
+    {
+        $kept = [];
+        $variables = static fn (string $code): array => preg_match_all('/\$(?!_ENV\b|_SERVER\b|_GET\b)\w+/', $code, $match) > 0 ? $match[0] : [];
+
+        foreach ($statements as $index => $statement) {
+            if (! $on_defaults && $statement['code'] === self::STRICT) {
+                $statement['text'] = trim(str_replace(self::STRICT, '', $statement['text']));
+                $statement['text'] = $statement['text'] === '' ? '' : $statement['text'] . PHP_EOL;
+                $kept[$index] = $statement;
+            } elseif (! in_array($statement['variable'], $followed, true)
+                && ($statement['code'] === self::STRICT || in_array($statement['variable'], array_merge(...array_values(self::PARTS)), true)
+                    || ! in_array(trim($statement['text']), $shipped, true))
             ) {
-                $own = $statement['text'] . $own;
+                $kept[$index] = $statement;
             }
         }
 
-        return $own === '' ? '' : $own . PHP_EOL;
+        do {
+            $count = count($kept);
+            $used = $variables(implode(array_column($kept, 'code')));
+
+            foreach ($statements as $index => $statement) {
+                if ($statement['variable'] === null && array_intersect($variables($statement['code']), $used) !== []) {
+                    $kept[$index] ??= $statement;
+                }
+            }
+        } while (count($kept) > $count);
+
+        ksort($kept);
+
+        foreach ($kept as $index => $statement) {
+            if ($index > 0 && ! isset($kept[$index - 1]) && preg_match('/^\R/', $statement['text']) !== 1) {
+                $kept[$index]['text'] = PHP_EOL . $statement['text'];
+            }
+        }
+
+        return array_values($kept);
     }
 }

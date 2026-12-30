@@ -5,28 +5,23 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Models\Config;
 use App\Models\Paylist;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\LLM;
 use App\Services\LLMFailed;
-use App\Services\Mail;
-use App\Services\Notification;
+use App\Services\TicketNotice;
 use App\Services\TicketRefused;
 use App\Services\Tickets;
+use App\Services\TicketSupport;
 use App\Utils\DataTable;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
-use GuzzleHttp\Exception\GuzzleException;
-use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Smarty\Exception;
-use Telegram\Bot\Exceptions\TelegramSDKException;
 use function array_keys;
-use function error_log;
 use function json_decode;
 use function sprintf;
 
@@ -40,7 +35,7 @@ final class TicketController extends BaseController
                 'title' => '主题',
                 'status' => '工单状态',
                 'type' => '工单类型',
-                'userid' => '提交用户',
+                'userid' => '用户',
                 'datetime' => '创建时间',
             ],
         ];
@@ -53,27 +48,38 @@ final class TicketController extends BaseController
         return $response->write(
             $this->view()
                 ->assign('details', self::$details)
+                ->assign('types', Ticket::TYPES)
+                ->assign('ticket_user', self::input($request, 'user'))
                 ->fetch('admin/ticket/index.tpl')
         );
     }
 
-    public function reply(ServerRequest $request, Response $response, array $args): ResponseInterface
+    public function add(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $comment = $request->getParam('comment') ?? '';
-
-        if ($comment === '') {
-            return ResponseHelper::error($response, '请输入评论内容');
-        }
-
         try {
-            $ticket = Tickets::replyAsAdmin((int) $args['id'], $comment);
+            $ticket = TicketSupport::open(
+                TicketSupport::user(self::input($request, 'user')),
+                self::input($request, 'title'),
+                $request->getParam('type') === null ? 'other' : self::input($request, 'type'),
+                self::input($request, 'comment'),
+                self::notice($request)
+            );
         } catch (TicketRefused $e) {
             return ResponseHelper::error($response, $e->getMessage());
         }
 
-        self::tellUser($ticket, '有人');
+        return $response->withHeader('HX-Redirect', self::page($ticket));
+    }
 
-        return $response->withHeader('HX-Refresh', 'true');
+    public function reply(ServerRequest $request, Response $response, array $args): ResponseInterface
+    {
+        try {
+            $ticket = TicketSupport::reply((int) $args['id'], self::input($request, 'comment'), self::notice($request));
+        } catch (TicketRefused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
+        }
+
+        return self::showReply($response, $ticket);
     }
 
     public function llmReply(ServerRequest $request, Response $response, array $args): ResponseInterface
@@ -101,15 +107,12 @@ final class TicketController extends BaseController
         }
 
         try {
-            $answer = LLM::genTextResponseWithContext($context);
-            $ticket = Tickets::replyAsAssistant($ticket->id, $answer);
+            $ticket = TicketSupport::replyAsAssistant($ticket->id, LLM::genTextResponseWithContext($context));
         } catch (LLMFailed|TicketRefused $e) {
             return ResponseHelper::error($response, $e->getMessage());
         }
 
-        self::tellUser($ticket, 'AI助理');
-
-        return $response->withHeader('HX-Refresh', 'true');
+        return self::showReply($response, $ticket);
     }
 
     /**
@@ -141,6 +144,7 @@ final class TicketController extends BaseController
                 ->assign('comments', $comments)
                 ->assign('ticket_user', $ticket_user)
                 ->assign('paid', sprintf('%.2F', $paid))
+                ->assign('untold', self::input($request, 'untold') === '' ? '' : TicketSupport::UNTOLD)
                 ->fetch('admin/ticket/view.tpl')
         );
     }
@@ -221,23 +225,20 @@ final class TicketController extends BaseController
         ]);
     }
 
-    private static function tellUser(Ticket $ticket, string $who): void
+    private static function page(Ticket $ticket): string
     {
-        $user = (new User())->find($ticket->userid);
+        return '/admin/ticket/' . $ticket->id . '/view' . ($ticket->isUserTold ? '' : '?untold=1');
+    }
 
-        // The tickets of a deleted user stay.
-        if ($user === null) {
-            return;
-        }
+    private static function showReply(Response $response, Ticket $ticket): ResponseInterface
+    {
+        return $ticket->isUserTold
+            ? $response->withHeader('HX-Refresh', 'true')
+            : $response->withHeader('HX-Redirect', self::page($ticket));
+    }
 
-        try {
-            Notification::notifyUser(
-                $user,
-                Config::obtain('appName') . '-工单被回复',
-                '你好，' . $who . '回复了<a href="' . Mail::siteUrl() . '/user/ticket/' . $ticket->id . '/view">工单</a>，请你查看。'
-            );
-        } catch (TelegramSDKException|GuzzleException|ClientExceptionInterface $e) {
-            error_log($e->getMessage());
-        }
+    private static function notice(ServerRequest $request): TicketNotice
+    {
+        return TicketNotice::tryFrom(self::input($request, 'notice')) ?? TicketNotice::Link;
     }
 }

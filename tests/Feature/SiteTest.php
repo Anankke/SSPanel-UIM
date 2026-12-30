@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Cache;
 use Psr\Http\Message\ResponseInterface;
 use Tests\Fixtures\Site;
 
@@ -124,6 +125,35 @@ it('takes the profile of Surge from local/, or else from config/', function () {
 
     expect($get('surge'))->toBe('Mine = select, HK $proxy_group');
 });
+
+it('takes the logo and the icon of the tab from local/', function (string $theme) {
+    $this->site = new Site();
+    $this->site->install();
+    $this->site->db->table('config')->where('item', 'theme')->update(['value' => $theme]);
+    (new Cache())->initRedis()->setex('password_reset:site-test', 60, 'site@example.com');
+    $signedIn = $this->site->request('POST', '/auth/register', ['json' => [
+        'tos' => 'true', 'email' => 'site@example.com', 'name' => 'site', 'password' => 'correct horse battery',
+        'confirm_password' => 'correct horse battery', 'invite_code' => '',
+    ]]);
+    $this->site->db->table('user')->update(['is_admin' => 1]);
+    $cookie = implode('; ', array_map(static fn (string $line): string => strtok($line, ';'), array_slice($signedIn->getHeader('Set-Cookie'), 6)));
+    $dir = $this->site->path . '/local/views/' . $theme;
+    mkdir($dir, 0700, true);
+    file_put_contents($dir . '/logo.tpl', '<img src="/local/own-logo.png">');
+    file_put_contents($dir . '/favicon.tpl', '<link href="/local/own-icon.png" rel="icon">');
+
+    foreach (['/auth/login', '/auth/register', '/password/reset', '/password/token/site-test', '/user/announcement', '/admin/announcement'] as $page) {
+        $guest = preg_match('~^/(user|admin)/~', $page) === 0;
+        $response = $this->site->request('GET', $page, [
+            'headers' => ['Host' => 'test.example.com', 'User-Agent' => 'pest'] + ($guest ? [] : ['Cookie' => $cookie]),
+        ]);
+        $body = (string) $response->getBody();
+
+        expect($response->getStatusCode())->toBe(200, $page)
+            ->and($body)->toContain('<link href="/local/own-icon.png" rel="icon">')->not->toContain('favicon.ico')->not->toContain('uim-logo')
+            ->and(str_contains($body, '<img src="/local/own-logo.png">'))->toBe($theme === 'tabler' || $guest, $page);
+    }
+})->with(['tabler', 'material']);
 
 it('takes Telegram commands from local/extension.php', function () {
     $this->site = new Site(['local/extension.php']);

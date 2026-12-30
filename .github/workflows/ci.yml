@@ -86,6 +86,9 @@ jobs:
         coverage: pcov  # Much faster than xdebug
         tools: composer:v2
     
+    - name: Install the MariaDB client
+      run: sudo apt-get update && sudo apt-get install -y mariadb-client
+    
     - name: Validate composer.json
       run: composer validate --strict
     
@@ -197,6 +200,10 @@ jobs:
         ini-values: pdo_odbc.connection_pooling=off
         coverage: none
         tools: composer:v2
+
+    - name: Install the MariaDB client
+      if: matrix.driver == 'mariadb'
+      run: sudo apt-get update && sudo apt-get install -y mariadb-client
 
     # The backup tests skip themselves when pg_dump is older than the server. The one in /usr/bin
     # picks the version of the image's own cluster, so the new one goes on the path by itself.

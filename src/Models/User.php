@@ -8,6 +8,7 @@ use App\Services\DB;
 use App\Services\IM;
 use App\Services\IM\ImType;
 use App\Services\IM\Telegram;
+use App\Services\NoticeLink;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
@@ -17,6 +18,7 @@ use function date;
 use function error_log;
 use function hash;
 use function in_array;
+use function nl2br;
 use function round;
 use const PHP_EOL;
 
@@ -303,14 +305,6 @@ final class User extends Model
     }
 
     /**
-     * 删除用户的邀请码
-     */
-    public function removeInvite(): void
-    {
-        (new InviteCode())->where('user_id', $this->id)->delete();
-    }
-
-    /**
      * 销户
      */
     public function kill(): bool
@@ -385,6 +379,7 @@ final class User extends Model
         $enable_traffic = $this->enableTraffic();
         $used_traffic = $this->usedTraffic();
         $unused_traffic = $this->unusedTraffic();
+        $link = NoticeLink::to('/user', '查看流量');
 
         if ($this->daily_mail_enable === 1) {
             echo 'Sending daily mail to user: ' . $this->id . PHP_EOL;
@@ -400,6 +395,7 @@ final class User extends Model
                     'enable_traffic' => $enable_traffic,
                     'used_traffic' => $used_traffic,
                     'unused_traffic' => $unused_traffic,
+                    ...$link->forMail(),
                 ]
             );
         } elseif ($this->daily_mail_enable === 2 && $this->im_value !== '') {
@@ -412,7 +408,7 @@ final class User extends Model
             $text .= '今日使用：' . $lastday_traffic;
 
             try {
-                IM::send($this->im_value, $text, $this->im_type);
+                IM::sendHtml($this->im_value, $link->forChat(nl2br($text)), $this->im_type);
             } catch (GuzzleException|TelegramSDKException $e) {
                 echo $e->getMessage() . PHP_EOL;
             }

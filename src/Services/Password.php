@@ -30,14 +30,15 @@ final class Password
 
         $site = Config::obtain('appName');
         $subject = (is_string($site) ? $site : '') . '-重置密码';
-        $resetUrl = Mail::siteUrl() . '/password/token/' . $token;
+        $link = NoticeLink::to('/password/token/' . $token, '重置密码');
 
         Mail::send(
             $email,
             $subject,
             'password_reset.tpl',
             [
-                'resetUrl' => $resetUrl,
+                'resetUrl' => $link->url,
+                ...$link->forMail(),
             ],
             'auth'
         );

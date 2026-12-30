@@ -12,6 +12,7 @@ use App\Models\Node;
 use App\Models\OnlineLog;
 use App\Models\User;
 use App\Services\AccountStanding;
+use App\Services\ById;
 use App\Services\DB;
 use App\Services\DynamicRate;
 use App\Services\Extension;
@@ -26,7 +27,6 @@ use function array_chunk;
 use function array_column;
 use function array_count_values;
 use function array_filter;
-use function array_flip;
 use function array_keys;
 use function array_map;
 use function array_unique;
@@ -240,7 +240,11 @@ final class NodeService
         $is_traffic_log = Config::obtain('traffic_log');
 
         $ran_out = DB::connection()->transaction(static function () use ($node, $deltas, $report_id, $draining, $rate, $is_traffic_log): bool {
-            $deltas = self::lockUsers($deltas);
+            $left = self::lockUsers(self::userIds($deltas));
+            $deltas = array_filter(
+                $deltas,
+                static fn (TrafficDelta $delta): bool => $delta->user_id === 0 || isset($left[$delta->user_id])
+            );
 
             if ($report_id !== null && ! self::claimReport($node, $report_id)) {
                 return false;
@@ -251,7 +255,6 @@ final class NodeService
             $billed = [];
             $used = [];
             $usage = [];
-            $left = self::trafficLeft(self::userIds($deltas));
             $ran_out = false;
 
             foreach ($deltas as $delta) {
@@ -450,37 +453,23 @@ final class NodeService
         return $node->type === Node::OFF || $node->node_bandwidth_limit !== 0 && $node->node_bandwidth_limit <= $node->node_bandwidth;
     }
 
-    /**
-     * 必须是事务里的第一条语句：按 id 升序加锁，两个节点同时上报同一批用户时不会互锁；
-     * HourlyUsage 的读改写靠这把锁排队，锁之前不能有普通读。
-     * 只取 id：多取一列，MariaDB 11 锁的行就可能比 addUsed() 扫到的少，几份上报会互锁
-     *
-     * @param array<int, TrafficDelta> $deltas
-     *
-     * @return array<int, TrafficDelta> 去掉不存在的用户
-     */
-    private static function lockUsers(array $deltas): array
-    {
-        $ids = self::userIds($deltas);
-        $locked = $ids === [] ? [] : array_flip(
-            User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->pluck('id')->all()
-        );
-
-        return array_filter(
-            $deltas,
-            static fn (TrafficDelta $delta): bool => $delta->user_id === 0 || isset($locked[$delta->user_id])
-        );
-    }
-
+    // 必须是事务里的第一条语句，列一次取齐：之前有普通读，HourlyUsage 会读到旧数；之后再读 user，SQL Server 会互锁
     /**
      * @param array<int, int> $user_ids
      *
-     * @return array<int, int|float> 用户 ID => 还剩多少流量
+     * @return array<int, int|float>
      */
-    private static function trafficLeft(array $user_ids): array
+    private static function lockUsers(array $user_ids): array
     {
-        return $user_ids === [] ? [] : User::query()->toBase()->whereIn('id', $user_ids)->get(['id', 'transfer_enable', 'u', 'd'])
-            ->mapWithKeys(static fn (stdClass $user): array => [$user->id => $user->transfer_enable - $user->u - $user->d])->all();
+        $left = [];
+
+        foreach (User::lockedById($user_ids) as $query) {
+            foreach ($query->toBase()->get(['id', 'transfer_enable', 'u', 'd']) as $user) {
+                $left[$user->id] = $user->transfer_enable - $user->u - $user->d;
+            }
+        }
+
+        return $left;
     }
 
     /**
@@ -497,8 +486,7 @@ final class NodeService
                 $values[$column] = PerRow::add($column, array_map(static fn (array $more): int|float => $more[$column], $chunk));
             }
 
-            // 没有 limit，MariaDB 会扫全表，去等别的上报锁着的行，互锁
-            User::query()->whereIn('id', array_keys($chunk))->limit(count($chunk))->update($values);
+            User::query()->from(new ById('user'))->whereIn('id', array_keys($chunk))->update($values);
         }
     }
 

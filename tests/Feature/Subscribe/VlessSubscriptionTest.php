@@ -19,7 +19,7 @@ function vlessSubCreateUser(): User
     $user = new User();
     $user->email = "vlesssub{$suffix}@example.invalid";
     $user->user_name = "vlesssub{$suffix}";
-    $user->pass = password_hash('password', PASSWORD_DEFAULT);
+    $user->pass = quickPasswordHash('password');
     $user->api_token = bin2hex(random_bytes(32));
     $user->port = random_int(20000, 60000);
     $user->passwd = bin2hex(random_bytes(16));

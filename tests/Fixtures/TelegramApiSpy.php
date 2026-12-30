@@ -28,6 +28,11 @@ final class TelegramApiSpy
      */
     public static array $calls;
 
+    /**
+     * @var list<array<string, mixed>>
+     */
+    public static array $messages;
+
     public function __construct(private readonly string $token)
     {
     }
@@ -44,6 +49,7 @@ final class TelegramApiSpy
         self::$webhookUrl = '';
         self::$webhookSecret = null;
         self::$calls = [];
+        self::$messages = [];
     }
 
     public function setConnectTimeOut(int $seconds): self
@@ -81,6 +87,12 @@ final class TelegramApiSpy
         return [];
     }
 
+    public function sendMessage(array $params): void
+    {
+        $this->answer('sendMessage');
+        self::$messages[] = $params;
+    }
+
     public function setWebhook(array $params): bool
     {
         $this->answer('setWebhook');
@@ -93,6 +105,54 @@ final class TelegramApiSpy
         self::$webhookSecret = $params['secret_token'] ?? null;
 
         return true;
+    }
+
+    /**
+     * @return list<array{string, list<array{string, string}>}>
+     */
+    public static function shown(): array
+    {
+        return array_map(self::show(...), self::$messages);
+    }
+
+    /**
+     * @return array{string, list<array{string, string}>}
+     */
+    private static function show(array $message): array
+    {
+        $units = mb_convert_encoding($message['text'], 'UTF-16LE', 'UTF-8');
+        $length = intdiv(strlen($units), 2);
+        $formats = [];
+        $taken = [];
+        expect($message)->not->toHaveKey('parse_mode')
+            ->and(mb_check_encoding($message['text'], 'UTF-8'))->toBeTrue()
+            ->and($length)->toBeGreaterThan(0)->toBeLessThanOrEqual(4096);
+
+        foreach (json_decode($message['entities'], true, flags: JSON_THROW_ON_ERROR) as $entity) {
+            [$start, $end] = [$entity['offset'], $entity['offset'] + $entity['length']];
+            $part = mb_convert_encoding(substr($units, $start * 2, $entity['length'] * 2), 'UTF-8', 'UTF-16LE');
+            expect($entity['type'])->toBeIn(['bold', 'italic', 'underline', 'strikethrough', 'code', 'text_link'])
+                ->and($start)->toBeGreaterThanOrEqual(0)
+                ->and($entity['length'])->toBeGreaterThan(0)
+                ->and($end)->toBeLessThanOrEqual($length)
+                ->and($message['text'])->toContain($part);
+
+            foreach ($taken as [$type, $from, $to]) {
+                if ($start < $to && $from < $end) {
+                    expect(($start >= $from && $end <= $to) || ($from >= $start && $to <= $end))->toBeTrue()
+                        ->and([$type, $entity['type']])->not->toContain('code');
+                }
+            }
+
+            if ($entity['type'] === 'text_link') {
+                expect(filter_var($entity['url'], FILTER_VALIDATE_URL))->toMatch('~^https?://~');
+            }
+
+            $taken[] = [$entity['type'], $start, $end];
+            $formats[] = [$entity['type'] . (isset($entity['url']) ? ' ' . $entity['url'] : ''), $part];
+        }
+
+        return [$message['text'], $formats];
     }
 
     private function answer(string $method): void

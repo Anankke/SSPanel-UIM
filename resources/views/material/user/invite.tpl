@@ -13,10 +13,7 @@
                     <div class="card margin-bottom-no">
                         <div class="card-main">
                             <div class="card-inner">
-                                <p class="card-heading">邀请规则</p>
-                                <p>邀请注册的用户在账单确认后，你可获得其账单金额的 <code>{$invite_reward_rate}%</code> 作为返利。</p>
-                                <p>部分商品的返利比例可能不遵循上面的比例。</p>
-                                <p>已获得返利：<code>{$paybacks_sum}</code> 元</p>
+                                {include file='user/invite_rules.tpl'}
                             </div>
                         </div>
                     </div>
@@ -25,26 +22,40 @@
                     <div class="card margin-bottom-no">
                         <div class="card-main">
                             <div class="card-inner">
-                                <div class="cardbtn-edit">
-                                    <div class="card-heading">邀请链接</div>
-                                    {if $invite_refusal === ''}
-                                        <div class="account-flex">
-                                            <span>重置链接</span>
-                                            <button class="btn btn-flat" type="button" aria-label="重置链接"
-                                                    hx-post="/user/invite/reset" hx-swap="none"
-                                                    hx-disabled-elt="this"><i class="icon icon-lg">autorenew</i></button>
-                                        </div>
-                                    {/if}
-                                </div>
-                                {if $invite_refusal === ''}
-                                    <div class="invite-link margin-top-sm">
-                                        <input class="form-control cust-link" id="invite-url" type="text"
-                                               aria-label="邀请链接" value="{$invite_url}" readonly>
+                                <p class="card-heading">邀请链接</p>
+                                {foreach $invite_codes as $code}
+                                    <details class="invite-note">
+                                        <summary{if $code->note === ''} class="text-black-hint"{/if}>{$code->note|default:'加备注'} <i class="icon">edit</i>
+                                            <small class="text-black-hint">{$code->code}</small></summary>
+                                        <form class="invite-row" hx-post="/user/invite/code/{$code->id}"
+                                              hx-swap="none" hx-disabled-elt="find button">
+                                            <input class="form-control" name="note" type="text" value="{$code->note}"
+                                                   maxlength="{$longest_note}" aria-label="备注" placeholder="备注">
+                                            <button class="btn btn-flat btn-brand" type="submit">保存</button>
+                                        </form>
+                                    </details>
+                                    <div class="invite-row">
+                                        <input class="form-control cust-link" type="text" aria-label="邀请链接"
+                                               value="{$invite_link_start}{$code->code}" readonly>
                                         <button class="copy btn btn-subscription" type="button"
-                                                data-clipboard-text="{$invite_url}">点击复制</button>
+                                                data-clipboard-text="{$invite_link_start}{$code->code}">复制</button>
+                                        <button class="btn btn-flat" type="button" title="删除" aria-label="删除"
+                                                hx-delete="/user/invite/code/{$code->id}" hx-swap="none" hx-disabled-elt="this"
+                                                hx-confirm="这条链接马上失效，已经用它注册的人不受影响。{if $code@total === 1}删掉后会自动换一条新的。{/if}确定要删除吗？"><i class="icon icon-lg">delete</i></button>
                                     </div>
-                                {else}
-                                    <p class="margin-top-sm">{$invite_refusal}</p>
+                                {foreachelse}
+                                    <p>{$invite_refusal}</p>
+                                {/foreach}
+                                {if $invite_refusal === '' && $invite_limit > 1}
+                                    {if count($invite_codes) < $invite_limit}
+                                        <form class="invite-row" hx-post="/user/invite/code"
+                                              hx-swap="none" hx-disabled-elt="find button">
+                                            <input class="form-control" name="note" type="text" maxlength="{$longest_note}"
+                                                   aria-label="新链接的备注" placeholder="发在哪里（可不填）">
+                                            <button class="btn btn-flat btn-brand" type="submit">新建链接</button>
+                                        </form>
+                                    {/if}
+                                    <p class="text-black-hint">已建 {count($invite_codes)} 条，最多 {$invite_limit} 条{if count($invite_codes) >= $invite_limit}，删掉不用的才能再建{/if}</p>
                                 {/if}
                             </div>
                         </div>
@@ -181,11 +192,3 @@
 </main>
 
 {include file='user/footer.tpl'}
-
-{if $invite_refusal === ''}{literal}
-    <script>
-        htmx.on('htmx:afterRequest', () => {
-            document.querySelector('.copy').dataset.clipboardText = document.getElementById('invite-url').value;
-        });
-    </script>
-{/literal}{/if}

@@ -28,14 +28,12 @@ final class Tickets
 
     public static function open(User $user, string $title, string $type, string $comment): Ticket
     {
-        return Ticket::query()->create([
-            'title' => $title,
-            'content' => self::withComment('[]', 'user', $user->user_name, $comment),
-            'userid' => $user->id,
-            'datetime' => time(),
-            'status' => self::WAITS_FOR_ADMIN,
-            'type' => $type,
-        ]);
+        return self::create($user, $title, $type, self::WAITS_FOR_ADMIN, 'user', $user->user_name, $comment);
+    }
+
+    public static function openAsAdmin(User $user, string $title, string $type, string $comment): Ticket
+    {
+        return self::create($user, $title, $type, self::WAITS_FOR_USER, 'admin', 'Admin', $comment);
     }
 
     /**
@@ -111,6 +109,25 @@ final class Tickets
     public static function delete(int $id): void
     {
         Ticket::query()->where('id', $id)->delete();
+    }
+
+    private static function create(
+        User $owner,
+        string $title,
+        string $type,
+        string $status,
+        string $commenter_type,
+        string $commenter_name,
+        string $comment
+    ): Ticket {
+        return Ticket::query()->create([
+            'title' => $title,
+            'content' => self::withComment('[]', $commenter_type, $commenter_name, $comment),
+            'userid' => $owner->id,
+            'datetime' => time(),
+            'status' => $status,
+            'type' => $type,
+        ]);
     }
 
     private static function closeOneUnanswered(int $id, int $since): bool

@@ -149,7 +149,7 @@ it('takes a reply to the ticket of a deleted user', function (string $path) {
     $ticket->save();
     $deleted->delete();
 
-    expect($this->post(sprintf($path, $ticket->id), ['comment' => 'second'])->hasHeader('HX-Refresh'))->toBeTrue()
+    expect($this->post(sprintf($path, $ticket->id), ['comment' => 'second'])->getHeaderLine('HX-Redirect'))->toBe(sprintf('/admin/ticket/%d/view?untold=1', $ticket->id))
         ->and($ticket->fresh()->status)->toBe('open_wait_user');
 })->with(['/admin/ticket/%d', '/admin/ticket/%d/llm_reply']);
 

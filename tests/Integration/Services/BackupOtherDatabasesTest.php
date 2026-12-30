@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\Backup;
 use App\Services\DB;
+use App\Services\TableLocks;
 use Illuminate\Database\Schema\Blueprint;
 use Tests\Fixtures\LabDatabase;
 
@@ -105,6 +106,25 @@ it('leaves the database alone when the backup cannot be loaded', function () {
 
     expect(fn () => $this->backup->restore($path))->toThrow(RuntimeException::class)
         ->and(backupOtherRows())->toBe($before);
+});
+
+it('leaves the database alone when another connection has a table', function () {
+    $before = backupOtherRows();
+    $path = $this->backup->create();
+    TableLocks::$seconds = 1;
+    $other = LabDatabase::connect(BACKUP_OTHER_LAB);
+    $other->beginTransaction();
+    $other->table('user')->update(['user_name' => 'held']);
+
+    try {
+        expect(fn () => $this->backup->restore($path))->toThrow(RuntimeException::class);
+    } finally {
+        $other->rollBack();
+        $other->disconnect();
+        TableLocks::$seconds = 10;
+    }
+
+    expect(backupOtherRows())->toBe($before);
 });
 
 it('leaves the database alone when the backup is of another kind of database', function () {

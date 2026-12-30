@@ -12,6 +12,7 @@ use Psr\Http\Client\ClientExceptionInterface;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function array_keys;
 use function error_log;
+use function htmlspecialchars;
 use function implode;
 use function is_string;
 
@@ -40,7 +41,7 @@ final class TicketDesk
         }
 
         $ticket = Tickets::open($user, $title, $type, $comment);
-        self::tellAdmins('新工单被开启', '管理员，有人开启了新的工单，请你及时处理。');
+        self::tellAdmins('新工单被开启', $user, '开启了新的', $ticket);
 
         return $ticket;
     }
@@ -59,12 +60,7 @@ final class TicketDesk
         }
 
         $ticket = Tickets::replyAsUser($id, $user, $comment);
-        self::tellAdmins(
-            '工单被回复',
-            '管理员，有人回复了 <a href="' .
-            $_ENV['baseUrl'] . '/admin/ticket/' . $ticket->id . '/view">#' . $ticket->id .
-            '</a> 工单，请你及时处理。'
-        );
+        self::tellAdmins('工单被回复', $user, '回复了', $ticket);
     }
 
     /**
@@ -82,16 +78,21 @@ final class TicketDesk
     /**
      * By now the ticket is saved, so a notice that cannot be sent is no failure for the user.
      */
-    private static function tellAdmins(string $title, string $text): void
+    private static function tellAdmins(string $title, User $user, string $did, Ticket $ticket): void
     {
         if (! Config::obtain('mail_ticket')) {
             return;
         }
 
         $site = Config::obtain('appName');
+        $who = '用户 #' . $user->id . ($user->user_name === '' ? '' : '（' . $user->user_name . '）');
 
         try {
-            Notification::notifyAdmin((is_string($site) ? $site : '') . '-' . $title, $text);
+            Notification::notifyAdmin(
+                (is_string($site) ? $site : '') . '-' . $title,
+                '管理员，' . htmlspecialchars($who) . $did . '工单 #' . $ticket->id . '「' . htmlspecialchars($ticket->title) . '」，请你及时处理。',
+                link: NoticeLink::to('/admin/ticket/' . $ticket->id . '/view', '查看工单')
+            );
         } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
             error_log($e->getMessage());
         }

@@ -1332,6 +1332,15 @@
         "mark": "邀请人至少几级"
     },
     {
+        "item": "invite_code_limit",
+        "value": "10",
+        "class": "ref",
+        "is_public": 0,
+        "type": "int",
+        "default": "10",
+        "mark": "每人最多建几条邀请链接"
+    },
+    {
         "item": "invite_reg_money_reward",
         "value": "0",
         "class": "ref",
@@ -2014,6 +2023,24 @@
         "type": "string",
         "default": "SSPanel-UIM",
         "mark": "站点名称"
+    },
+    {
+        "item": "site_logo",
+        "value": "",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "LOGO 的地址，以 https://、http:// 或 / 开头，空着用自带的图"
+    },
+    {
+        "item": "site_icon",
+        "value": "",
+        "class": "site",
+        "is_public": 0,
+        "type": "string",
+        "default": "",
+        "mark": "浏览器标签图标的地址，以 https://、http:// 或 / 开头，空着用自带的图"
     },
     {
         "item": "theme",
