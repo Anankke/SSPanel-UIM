@@ -69,27 +69,12 @@
 
 <script>
     $("#save").click(function () {
-        $.ajax({
-            url: '/admin/announcement/' + {$ann->id},
-            type: 'PUT',
-            dataType: "json",
-            data: {
-                {foreach $update_field as $key}
-                {$key}: $('#{$key}').val(),
-                {/foreach}
-                content: tinyMCE.activeEditor.getContent(),
-            },
-            success: function (data) {
-                if (data.ret === 1) {
-                    $('#success-message').text(data.msg);
-                    successDialog.show();
-                    window.setTimeout("location.href=top.document.referrer", {$config['jump_delay']});
-                } else {
-                    $('#fail-message').text(data.msg);
-                    failDialog.show();
-                }
-            }
-        })
+        request('PUT', '/admin/announcement/' + {$ann->id}, {
+            {foreach $update_field as $key}
+            {$key}: $('#{$key}').val(),
+            {/foreach}
+            content: tinyMCE.activeEditor.getContent(),
+        }, () => window.setTimeout("location.href=top.document.referrer", {$config['jump_delay']}));
     });
 </script>
 

@@ -182,3 +182,55 @@ it('gives Slack the formats next to the text', function () {
         ->and($plain['text'])->toBe('HK_01 *a* &lt;b&gt; &amp; c')
         ->and($plain['blocks'][0]['elements'][0]['elements'])->toBe([['type' => 'text', 'text' => 'HK_01 *a* <b> & c']]);
 });
+
+it('sends as much as a chat takes', function (string $client, int $limit, string $text) {
+    $history = [];
+    $http = imMockClient([new Response(200, [], '{"ok":true}'), new Response(200, [], '{"ok":true}')], $history);
+    $end = '<p>更多：<br><a href="https://example.com/a_b">https://example.com/a_b</a></p>';
+    (new $client($http))->sendHtml('1', '<p><b>题_目</b></p><p>' . $text . '</p>', $end, '……');
+    $body = json_decode((string) end($history)['request']->getBody(), true);
+    $sent = $body['content'] ?? $body['text'];
+
+    expect(intdiv(strlen(mb_convert_encoding($sent, 'UTF-16LE', 'UTF-8')), 2))->toBeLessThanOrEqual($limit)->toBeGreaterThan($limit - 10)
+        ->and($sent)->toContain('题')->toContain("……\n\n更多：\n")
+        ->and(str_ends_with($sent, 'https://example.com/a_b>'))->toBeTrue();
+})->with([
+    'Discord' => [Discord::class, 2000],
+    'Slack' => [Slack::class, 40000],
+])->with([
+    'plain' => [str_repeat('字', 50000)],
+    'signs' => [str_repeat('*_&amp;🎉', 20000)],
+    'bold' => ['<b>' . str_repeat('ab', 30000) . '</b>'],
+]);
+
+it('counts the lines that a chat does not take', function (int $rows) {
+    $history = [];
+    $html = '共 ' . $rows . ' 笔<br><br><table><tr><td>金额</td><td>用户</td></tr>'
+        . implode('', array_map(static fn (int $row): string => "<tr><td>{$row}</td><td>a_{$row}</td></tr>", range(1, $rows))) . '</table>';
+    (new Discord(imMockClient([new Response(200), new Response(200, [], '{}')], $history)))->sendHtml('1', $html, '<p>更多</p>', '还有 {count} 笔没列');
+    $lines = explode("\n", json_decode((string) $history[1]['request']->getBody(), true)['content']);
+    $shown = count(preg_grep('/^\d+ \\\\\| a\\\\_\d+$/', $lines));
+
+    expect($lines[0])->toBe("共 {$rows} 笔")
+        ->and($shown)->toBeGreaterThan(50)
+        ->and(end($lines))->toBe('更多')
+        ->and(array_slice($lines, 3 + $shown))->toBe($shown === $rows ? ['', '更多'] : ['还有 ' . ($rows - $shown) . ' 笔没列', '', '更多']);
+})->with(['fits' => [100], 'too long' => [1000]]);
+
+it('sends a link in full or not at all', function (int $before, int $after, bool $has_link) {
+    $history = [];
+    $address = 'https://example.com/' . str_repeat('a', 80);
+    $html = str_repeat('字', $before) . '<a href="' . $address . '">' . $address . '</a>' . str_repeat('文', $after);
+    (new Discord(imMockClient([new Response(200), new Response(200, [], '{}')], $history)))->sendHtml('1', $html);
+    $sent = json_decode((string) $history[1]['request']->getBody(), true)['content'];
+
+    expect(mb_strlen($sent))->toBe($has_link ? 2000 : $before + 2)
+        ->and($sent)->toStartWith(str_repeat('字', $before) . ($has_link ? '<' . $address . '>文' : '……'));
+})->with(['fits' => [1830, 1870, true], 'does not fit' => [1950, 1870, false]]);
+
+it('cuts a message of any length', function () {
+    $history = [];
+    (new Discord(imMockClient([new Response(200), new Response(200, [], '{}')], $history)))->sendHtml('1', str_repeat('字 ', 600000));
+
+    expect(json_decode((string) $history[1]['request']->getBody(), true)['content'])->toEndWith('……');
+});

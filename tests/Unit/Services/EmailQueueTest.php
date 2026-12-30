@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\EmailQueue;
 use App\Services\DB;
 use Tests\Fixtures\LabDatabase;
 use Tests\Fixtures\MailLab;
@@ -284,6 +285,19 @@ it('drops and logs malformed addresses', function () {
         ->and($outcome['queue'])->toBe([])
         ->and($outcome['log'])->toHaveCount(1)
         ->and($outcome['log'][0]['message'])->toContain('no-at-sign');
+});
+
+it('lets one process have a mail', function () {
+    DB::init();
+    $mail = new EmailQueue();
+    $mail->add('one@example.com', 'Lab', 'test.tpl', ['text' => '字']);
+
+    try {
+        expect(race(array_fill(0, RACERS, ['hold', 0, $mail->id, $mail->array])))->toBe(1)
+            ->and($mail->refresh()->due())->toBeGreaterThan(time());
+    } finally {
+        $mail->delete();
+    }
 });
 
 describe('several processes on one queue', function () {

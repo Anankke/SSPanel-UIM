@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\IM\Base;
 use App\Services\IM\Discord;
 use App\Services\IM\ImType;
 use App\Services\IM\Slack;
@@ -34,8 +35,8 @@ final class IM
         self::getClient($type)->send($to, $msg);
     }
 
-    public static function sendHtml(string $to, string $html, int $type): void
+    public static function sendHtml(string $to, string $html, int $type, string $end = '', string $cut = Base::CUT): void
     {
-        self::getClient($type)->sendHtml($to, $html);
+        self::getClient($type)->sendHtml($to, $html, $end, $cut);
     }
 }

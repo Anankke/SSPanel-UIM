@@ -8,7 +8,9 @@ use App\Models\Config;
 use Exception;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use function array_column;
 use function array_map;
+use function implode;
 use function json_decode;
 use function max;
 use function preg_match;
@@ -24,6 +26,8 @@ use const VERSION;
 
 final class Discord extends Base
 {
+    private const int MAX_LENGTH = 2000;
+
     private string $token;
     private Client $client;
 
@@ -81,6 +85,12 @@ final class Discord extends Base
         if ($msg_response->getStatusCode() !== 200) {
             throw new Exception($msg_response->getBody()->getContents());
         }
+    }
+
+    protected function fits(array $spans): bool
+    {
+        return self::utf16Length(implode('', array_column($spans, 'text'))) <= self::MAX_LENGTH
+            && self::utf16Length(self::markdown($spans)) <= self::MAX_LENGTH;
     }
 
     /**

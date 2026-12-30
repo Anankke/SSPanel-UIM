@@ -12,6 +12,7 @@ use App\Controllers\User\InvoiceController;
 use App\Controllers\User\MoneyController;
 use App\Controllers\User\OrderController;
 use App\Controllers\User\TicketController;
+use App\Models\EmailQueue;
 use App\Models\Node;
 use App\Models\Paylist;
 use App\Models\User;
@@ -108,6 +109,7 @@ $result = match ($action) {
     'pay' => (new WithdrawalController())->pay($request, $response, ['id' => $target]),
     'reject' => (new WithdrawalController())->reject($request, $response, ['id' => $target]),
     'ban' => AccountStanding::ban((int) $user_id, $target),
+    'hold' => (new EmailQueue())->forceFill(['id' => $target, 'array' => $text])->hold(time() + 120) ? null : $response,
 };
 
 ob_end_clean();

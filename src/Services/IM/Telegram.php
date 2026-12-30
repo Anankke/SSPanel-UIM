@@ -8,16 +8,17 @@ use App\Models\Config;
 use App\Services\Bot\Telegram\HttpClient;
 use Telegram\Bot\Api;
 use Telegram\Bot\Exceptions\TelegramSDKException;
+use function array_column;
 use function array_filter;
 use function array_keys;
 use function array_map;
-use function intdiv;
+use function implode;
 use function json_encode;
-use function mb_convert_encoding;
-use function strlen;
 
 final class Telegram extends Base
 {
+    private const int MAX_LENGTH = 4096;
+
     private Api $bot;
 
     /**
@@ -62,7 +63,7 @@ final class Telegram extends Base
         $offset = 0;
 
         foreach ($spans as $span) {
-            $length = intdiv(strlen(mb_convert_encoding($span->text, 'UTF-16LE', 'UTF-8')), 2);
+            $length = self::utf16Length($span->text);
 
             foreach (self::formats($span) as $format) {
                 $entities[] = $format + ['offset' => $offset, 'length' => $length];
@@ -80,6 +81,11 @@ final class Telegram extends Base
             'reply_to_message_id' => null,
             'reply_markup' => null,
         ]);
+    }
+
+    protected function fits(array $spans): bool
+    {
+        return self::utf16Length(implode('', array_column($spans, 'text'))) <= self::MAX_LENGTH;
     }
 
     private static function formats(Span $span): array

@@ -3,10 +3,13 @@
     'use strict';
 
     const byId = (id) => document.getElementById(id);
+    const waiting = new Set();
     let watched;
 
     function showFailure(status) {
-        window.showResult(false, status === 0 ? '网络连接失败，请稍后再试' : '发生错误：' + status);
+        const reasons = { 0: '网络连接失败，请稍后再试', 413: '内容太大，服务器没有收下' };
+
+        window.showResult(false, reasons[status] ?? '发生错误：' + status);
     }
 
     // The server redirects to a page, such as the login page, when the session cannot make the request.
@@ -142,7 +145,16 @@
     };
 
     window.request = async function (method, url, data, onSuccess) {
-        const result = await fetchJson(url, { method: method, body: encode(data) });
+        const body = encode(data);
+        const name = [method, url, body].join(' ');
+
+        if (waiting.has(name)) {
+            return;
+        }
+
+        waiting.add(name);
+        const result = await fetchJson(url, { method: method, body: body });
+        waiting.delete(name);
 
         if (result === null) {
             return;

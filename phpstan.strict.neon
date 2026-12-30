@@ -27,6 +27,7 @@ parameters:
         - src/Services/Account
         - src/Services/AccountStanding.php
         - src/Services/AccountStandingRefused.php
+        - src/Services/AnnContent.php
         - src/Services/AppProfile.php
         - src/Services/AssetVersion.php
         - src/Services/Backup.php

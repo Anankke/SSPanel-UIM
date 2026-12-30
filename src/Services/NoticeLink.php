@@ -23,7 +23,7 @@ final readonly class NoticeLink
         return ['link_url' => $this->url, 'link_label' => $this->label];
     }
 
-    public function forChat(string $html): string
+    public function forChat(string $html = ''): string
     {
         $url = htmlspecialchars($this->url);
 

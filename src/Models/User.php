@@ -408,7 +408,7 @@ final class User extends Model
             $text .= '今日使用：' . $lastday_traffic;
 
             try {
-                IM::sendHtml($this->im_value, $link->forChat(nl2br($text)), $this->im_type);
+                IM::sendHtml($this->im_value, nl2br($text), $this->im_type, $link->forChat());
             } catch (GuzzleException|TelegramSDKException $e) {
                 echo $e->getMessage() . PHP_EOL;
             }

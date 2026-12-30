@@ -204,11 +204,7 @@ final class Cron
         // From the start of the cron run, so that slow jobs before the queue do not delay a retry.
         $run = (int) $_SERVER['REQUEST_TIME'];
         $settings_changed = (int) Config::obtain('mail_settings_changed_at');
-        $ids = (new EmailQueue())->select(['id', 'array'])
-            ->lazyById()
-            ->filter(static fn (EmailQueue $email): bool => $email->isReady($run, $settings_changed))
-            ->pluck('id')
-            ->all();
+        $ids = (new EmailQueue())->orderBy('id')->pluck('id')->all();
 
         if ($ids === []) {
             echo Tools::toDateTime(time()) . ' 邮件队列里没有要发的邮件' . PHP_EOL;
@@ -410,7 +406,8 @@ final class Cron
 
         if (count($paylists) > 0) {
             $names = User::query()->whereIn('id', $paylists->pluck('userid')->unique())->pluck('user_name', 'id');
-            $text_html = '<table><tr><td>金额</td><td>用户ID</td><td>用户名</td><td>充值时间</td></tr>';
+            $text_html = '昨日总收入笔数：' . count($paylists) . '<br>昨日总收入金额：' . $paylists->sum('total') . '<br><br>';
+            $text_html .= '<table><tr><td>金额</td><td>用户ID</td><td>用户名</td><td>充值时间</td></tr>';
 
             foreach ($paylists as $paylist) {
                 $text_html .= '<tr>';
@@ -422,7 +419,6 @@ final class Cron
             }
 
             $text_html .= '</table>';
-            $text_html .= '<br>昨日总收入笔数：' . count($paylists) . '<br>昨日总收入金额：' . $paylists->sum('total');
 
             $text_html = str_replace([
                 '<table>',
@@ -441,7 +437,8 @@ final class Cron
                     '财务日报',
                     $text_html,
                     'finance.tpl',
-                    NoticeLink::to('/admin/gateway', '查看网关记录')
+                    NoticeLink::to('/admin/gateway', '查看网关记录'),
+                    '……还有 {count} 笔没列'
                 );
             } catch (GuzzleException|ClientExceptionInterface|TelegramSDKException $e) {
                 echo $e->getMessage() . PHP_EOL;
@@ -565,7 +562,7 @@ final class Cron
         if ($ann_latest_raw === null) {
             $ann_latest = '<br><br>';
         } else {
-            $ann_latest = $ann_latest_raw->content . '<br><br>';
+            $ann_latest = AnnContent::forMail($ann_latest_raw->content) . '<br><br>';
         }
 
         foreach ($users as $user) {
@@ -643,7 +640,7 @@ final class Cron
         $expired = (new EmailQueue())->where('time', '<', time() - 86400)->pluck('id')->all();
         $dropped = [];
 
-        foreach (array_chunk($expired, 1000) as $ids) {
+        foreach (array_chunk($expired, 20) as $ids) {
             $emails = DB::connection()->transaction(static function () use ($ids): array {
                 $emails = (new EmailQueue())->whereIn('id', $ids)->lockForUpdate()->get(['id', 'to_email', 'array']);
                 (new EmailQueue())->whereIn('id', $emails->pluck('id'))->delete();
