@@ -16,10 +16,12 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Ramsey\Uuid\Uuid;
+use Tests\Fixtures\TelegramApiSpy;
 
 require_once __DIR__ . '/../../../app/predefine.php';
 
 beforeEach(function () {
+    TelegramApiSpy::install();
     DB::init();
     DB::connection()->beginTransaction();
 

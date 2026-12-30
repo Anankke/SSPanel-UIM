@@ -38,7 +38,7 @@ beforeEach(function () {
 
 afterEach(function () {
     DB::table('node_traffic_report')->delete();
-    $this->node->delete();
+    Node::where('name', 'Traffic Validation Node')->delete();
     User::where('email', 'LIKE', 'traffic-validation-%@example.com')->delete();
 });
 

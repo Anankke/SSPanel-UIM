@@ -9,6 +9,7 @@ use App\Services\AccountStanding;
 use App\Services\DB;
 
 beforeEach(function () {
+    $this->env = $_ENV;
     \App\Services\AppProfile::get('Clash_Config');
     DB::connection()->beginTransaction();
     importTestSettings();
@@ -34,6 +35,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    $_ENV = $this->env;
     $_SERVER['REMOTE_ADDR'] = $this->previousAddress;
     DB::connection()->rollBack();
 });
@@ -73,6 +75,7 @@ it('answers a subscription with its content type and the usage of the user', fun
 ]);
 
 it('finds the format for a link without one', function (string $client, string $format, string $flag = '') {
+    unset($_ENV['Stash_Config'], $_ENV['Stash_Group_Indexes'], $_ENV['Stash_Group_Config']);
     $response = $this->get('/sub/' . $this->token . $flag, ['User-Agent' => $client]);
 
     expect($response->getStatusCode())->toBe(200)

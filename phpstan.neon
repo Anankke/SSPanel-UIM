@@ -32,6 +32,9 @@ parameters:
         -
             identifier: sspanel.rawSql
             path: src/Services/DB.php
+        -
+            identifier: sspanel.rawSql
+            path: tests/Fixtures/LabDatabase.php
     disallowedMethodCalls:
         -
             method:

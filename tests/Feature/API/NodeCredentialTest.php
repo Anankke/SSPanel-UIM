@@ -50,6 +50,7 @@ function credentialKey(int $node_id, string $deployment, string $purpose = 'node
 }
 
 beforeEach(function () {
+    DB::connection()->beginTransaction();
     $this->node = credentialNode();
     $this->other = credentialNode();
     $this->ask = fn (string $path, string $key, ?int $node_id = null): array => (function ($response): array {
@@ -58,9 +59,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    DB::table('node_credential')->delete();
-    $this->node->delete();
-    $this->other->delete();
+    DB::connection()->rollBack();
 });
 
 it('lets a node use its own key, for itself only', function () {
@@ -182,7 +181,9 @@ it('lets a deployment use its key for several nodes', function () {
 });
 
 it('limits the refused requests of an address', function () {
-    shippedSettings(['checkNodeIp' => '0', 'enable_rate_limit' => '1', 'rate_limit_webapi_ip' => '3']);
+    siteSetting('checkNodeIp', false);
+    siteSetting('enable_rate_limit', true);
+    siteSetting('rate_limit_webapi_ip', 3);
     [$ip, $elsewhere] = ['2001:db8::1:' . bin2hex(random_bytes(2)), '2001:db8::2:' . bin2hex(random_bytes(2))];
     $ask = fn (string $ip, string $key): int => $this->app->handle($this->createRequest(
         'GET',

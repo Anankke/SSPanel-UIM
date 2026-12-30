@@ -8,13 +8,13 @@ declare(strict_types=1);
  * @group api
  */
 
-use App\Models\Config;
 use App\Models\HourlyUsage;
 use App\Models\Node;
 use App\Models\User;
+use App\Services\DB;
 
 beforeEach(function () {
-    // Clear previous test data
+    DB::connection()->beginTransaction();
     Node::where('name', 'Test Node')->delete();
     User::where('email', 'LIKE', 'test%@example.com')->delete();
     
@@ -31,10 +31,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    if (isset($this->node)) {
-        $this->node->delete();
-    }
-    User::where('email', 'LIKE', 'test%@example.com')->delete();
+    DB::connection()->rollBack();
 });
 
 describe('UserController API - Trojan Node', function () {
@@ -172,7 +169,6 @@ it('serves class 0 users whose class expired only when the site allows it', func
     $ids = array_column(getJsonData($response)['data'], 'id');
 
     expect([in_array($free->id, $ids, true), in_array($paid->id, $ids, true)])->toBe($served);
-    paymentSetting('free_node_access', '0');
 })->with([['0', [false, false]], ['1', [true, false]]]);
 
 describe('UserController API Authentication', function () {
@@ -221,43 +217,10 @@ describe('UserController API Traffic Reporting', function () {
 
     describe('with hourly traffic log enabled', function () {
         beforeEach(function () {
-            $this->usageUserIds = [];
-            $this->trafficLogCreated = false;
-
-            $row = Config::where('item', 'traffic_log')->first();
-
-            if ($row === null) {
-                $this->trafficLogCreated = true;
-                $this->trafficLogOriginal = '0';
-                (new Config())->create([
-                    'item' => 'traffic_log',
-                    'value' => '1',
-                    'class' => 'feature',
-                    'is_public' => 1,
-                    'type' => 'bool',
-                    'default' => '0',
-                    'mark' => '',
-                ]);
-            } else {
-                $this->trafficLogOriginal = (string) $row->value;
-                Config::where('item', 'traffic_log')->update(['value' => '1']);
-            }
-
+            siteSetting('traffic_log', true);
             $this->node->traffic_rate = 1;
             $this->node->is_dynamic_rate = 0;
             $this->node->save();
-        });
-
-        afterEach(function () {
-            if ($this->trafficLogCreated) {
-                Config::where('item', 'traffic_log')->delete();
-            } else {
-                Config::where('item', 'traffic_log')->update(['value' => $this->trafficLogOriginal]);
-            }
-
-            if ($this->usageUserIds !== []) {
-                HourlyUsage::whereIn('user_id', $this->usageUserIds)->delete();
-            }
         });
 
         it('ignores entries for users that do not exist', function () {

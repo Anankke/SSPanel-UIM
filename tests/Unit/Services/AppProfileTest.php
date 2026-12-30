@@ -33,8 +33,12 @@ function appProfile(string $singBox, string $rule, string $port = '7890'): strin
         PHP;
 }
 
+const APP_PROFILE_TEMPLATES = ['V2RayJson_Config', 'SingBox_Config', 'Clash_Config', 'Clash_Group_Indexes', 'Clash_Group_Config'];
+
 beforeEach(function () {
     DB::init();
+    $this->env = $_ENV;
+    $_ENV = array_diff_key($_ENV, array_flip(APP_PROFILE_TEMPLATES));
     $this->root = sys_get_temp_dir() . '/uim-profile-' . bin2hex(random_bytes(6));
     mkdir($this->root . '/config', 0700, true);
     $_ENV['dns_select'] = 'google';
@@ -62,6 +66,7 @@ beforeEach(function () {
 });
 
 afterEach(function () {
+    $_ENV = $this->env;
     exec('rm -rf ' . escapeshellarg($this->root));
 });
 

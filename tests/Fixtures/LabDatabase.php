@@ -38,7 +38,13 @@ final class LabDatabase
     {
         self::onSqlite()
             ? array_map(unlink(...), glob(self::name($name) . '*'))
-            : self::insist(static fn () => self::server()->getSchemaBuilder()->dropDatabaseIfExists($name));
+            : self::insist(static function () use ($name): void {
+                if (self::server()->getDriverName() === 'sqlsrv') {
+                    self::server()->unprepared("IF DB_ID('{$name}') IS NOT NULL ALTER DATABASE [{$name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+                }
+
+                self::server()->getSchemaBuilder()->dropDatabaseIfExists($name);
+            });
     }
 
     public static function connect(string $name): Connection
