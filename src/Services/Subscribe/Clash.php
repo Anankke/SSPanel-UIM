@@ -6,6 +6,7 @@ namespace App\Services\Subscribe;
 
 use App\Models\User;
 use App\Services\AppProfile;
+use App\Services\Extension;
 use App\Services\Node\NodeSpec;
 use function array_column;
 use function array_diff;
@@ -21,6 +22,7 @@ use function in_array;
 use function is_array;
 use function substr;
 use function yaml_emit;
+use const ARRAY_FILTER_USE_KEY;
 use const YAML_UTF8_ENCODING;
 
 final class Clash extends Base
@@ -66,6 +68,12 @@ final class Clash extends Base
             static fn (array $proxy): bool => ! in_array($proxy['type'] ?? '', self::NO_NODE, true)
         );
         $smart_members = [...array_column($own_nodes, 'name'), ...$names];
+        $of_site = Extension::get()->clashGroups($clash_group_config, $user, $this->nodes($user)->intersectByKeys($nodes)->values());
+
+        if ($of_site !== $clash_group_config) {
+            [$clash_group_config, $clash_group_indexes] = self::changed($clash_group_config, $of_site, $clash_group_indexes);
+        }
+
         $providers = $clash_group_config['proxy-providers'] ?? $clash_config['proxy-providers'] ?? [];
 
         if ($this->askedByLink()->hasNone($nodes, [...$own_nodes, ...$providers])) {
@@ -447,6 +455,55 @@ final class Clash extends Base
         }
 
         return $nodes;
+    }
+
+    /**
+     * @param array<string, mixed> $template
+     * @param array<string, mixed> $config
+     * @param array<mixed> $indexes
+     *
+     * @return array{array<string, mixed>, list<int>}
+     */
+    private static function changed(array $template, array $config, array $indexes): array
+    {
+        $names = array_column(array_filter(
+            $template['proxy-groups'] ?? [],
+            static fn (int|string $index): bool => in_array($index, $indexes, true),
+            ARRAY_FILTER_USE_KEY
+        ), 'name');
+        $config = self::withLists($config, ['proxy-groups', 'rules']);
+        $indexes = [];
+
+        foreach ($config['proxy-groups'] ?? [] as $index => $group) {
+            $group = self::withLists($group, ['proxies', 'use']);
+
+            if (in_array($group['name'] ?? null, $names, true)) {
+                $indexes[] = $index;
+            } elseif (($group['proxies'] ?? []) === [] && ! self::hasOtherMembers($group)) {
+                $group['proxies'] = ['REJECT'];
+            }
+
+            $config['proxy-groups'][$index] = $group;
+        }
+
+        return [$config, $indexes];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     * @param list<string> $keys
+     *
+     * @return array<string, mixed>
+     */
+    private static function withLists(array $config, array $keys): array
+    {
+        foreach ($keys as $key) {
+            if (is_array($config[$key] ?? null)) {
+                $config[$key] = array_values($config[$key]);
+            }
+        }
+
+        return $config;
     }
 
     /**

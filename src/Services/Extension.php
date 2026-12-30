@@ -11,6 +11,7 @@ use App\Services\Node\AliveIp;
 use App\Services\Node\TrafficDelta;
 use App\Services\Schedule\Job;
 use App\Services\Subscribe\Base;
+use Illuminate\Support\Collection;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\App;
@@ -127,6 +128,19 @@ class Extension
     public function subscribeFormats(): array
     {
         return [];
+    }
+
+    /**
+     * Clash_Group_Config, or Stash_Group_Config, for one user, before {nodes} become the nodes that the client can use.
+     *
+     * @param array<string, mixed> $config
+     * @param Collection<int, Node> $nodes
+     *
+     * @return array<string, mixed>
+     */
+    public function clashGroups(array $config, User $user, Collection $nodes): array
+    {
+        return $config;
     }
 
     /**
