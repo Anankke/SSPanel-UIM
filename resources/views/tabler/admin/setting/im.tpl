@@ -194,7 +194,7 @@
                                         </div>
                                         <div class="form-group mb-3 row">
                                             <label class="form-label col-3 col-form-label">
-                                                System Dairy
+                                                System Diary
                                             </label>
                                             <div class="col">
                                                 <select id="im_bot_group_notify_diary" class="col form-select"
