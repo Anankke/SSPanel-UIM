@@ -27,7 +27,7 @@ final class PassportController extends Base
     public function login(ServerRequest $request, Response $response): ResponseInterface
     {
         $email = self::email($request);
-        self::limitLogins($_SERVER['REMOTE_ADDR'], hash('sha256', $email));
+        self::limitLogins(RateLimit::source($_SERVER['REMOTE_ADDR']), hash('sha256', $email));
         $user = Login::byPassword($email, self::input($request, 'password'));
 
         if ($user->checkMfaStatus()['require']) {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Services\DB;
-use App\Services\MFA\FIDO;
 use App\Services\MFA\WebAuthn;
 use Tests\Fixtures\SoftwareSecurityKey;
 
@@ -84,24 +83,36 @@ it('asks for the address when the form to reset a password has none', function (
     }
 });
 
-it('refuses an incomplete answer of a security key', function (Closure $assert) {
-    $answer = (new SoftwareSecurityKey())->sign(['rpId' => 'test.example.com', 'challenge' => 'AAAA'], 'https://test.example.com');
-    $fields = [
-        ['id'], ['rawId'], ['type'], ['response'], ['response', 'clientDataJSON'], ['response', 'authenticatorData'],
-        ['response', 'signature'], ['response', 'userHandle'], ['response', 'attestationObject'],
+it('refuses an incomplete answer of a security key', function (string $type, Closure $ask, Closure $assert) {
+    $user = paymentUser('0');
+    $key = new SoftwareSecurityKey();
+    $origin = 'https://test.example.com';
+    WebAuthn::registerHandle($user, $type, $key->register(WebAuthn::registerRequest($user, $type), $origin, 'key'));
+    $answer = static fn (): array => $key->sign($ask($user), $origin);
+    $required = [
+        ['id'], ['rawId'], ['type'], ['response'], ['response', 'clientDataJSON'], ['response', 'authenticatorData'], ['response', 'signature'],
     ];
 
-    foreach ($fields as $field) {
-        foreach (incompleteForms($answer, ...$field) as $form) {
-            expect($assert($form)['ret'])->toBe(0);
+    expect($assert($user, $answer())['ret'])->toBe(1);
+
+    foreach ($required as $field) {
+        for ($i = 0; $i < 3; $i++) {
+            expect($assert($user, incompleteForms($answer(), ...$field)[$i]))->toMatchArray(['ret' => 0])->not->toHaveKey('expired');
         }
     }
-})->with([
-    'second factor' => static fn (array $answer): array => FIDO::assertHandle(new User(), 'no such token', $answer),
-    'passkey' => static function (array $answer): array {
-        $token = bin2hex(random_bytes(32));
-        WebAuthn::assertRequest($token);
 
-        return WebAuthn::assertHandle($token, $answer);
-    },
+    foreach ([['response', 'userHandle'], ['response', 'attestationObject']] as $field) {
+        expect($assert($user, incompleteForms($answer(), ...$field)[2]))->toHaveKey('ret')->not->toHaveKey('expired');
+    }
+})->with([
+    'second factor' => [
+        'fido',
+        static fn (User $user): array => WebAuthn::assertRequest($user, 'incomplete'),
+        static fn (User $user, array $answer): array => WebAuthn::assertHandle($user, 'incomplete', $answer),
+    ],
+    'passkey' => [
+        'passkey',
+        static fn (): array => WebAuthn::loginRequest('incomplete'),
+        static fn (User $user, array $answer): array => WebAuthn::loginHandle('incomplete', $answer),
+    ],
 ]);

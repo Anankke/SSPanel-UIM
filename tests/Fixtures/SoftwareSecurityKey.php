@@ -12,16 +12,20 @@ final class SoftwareSecurityKey
     private const FLAG_USER_VERIFIED = 0x04;
     private const FLAG_ATTESTED_DATA = 0x40;
 
-    private OpenSSLAsymmetricKey $key;
+    private OpenSSLAsymmetricKey|string $key;
 
     private string $id;
 
     private int $counter = 0;
 
-    public function __construct()
+    public function __construct(private int $algorithm = -7, private bool $verifiesUser = true, int $idLength = 32)
     {
-        $this->key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        $this->id = random_bytes(32);
+        $this->key = match ($algorithm) {
+            -8 => sodium_crypto_sign_keypair(),
+            -7 => openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']),
+            -257 => openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]),
+        };
+        $this->id = random_bytes($idLength);
     }
 
     public static function encode(string $bytes): string
@@ -31,13 +35,9 @@ final class SoftwareSecurityKey
 
     public function register(array $options, string $origin, string $name): array
     {
-        $point = openssl_pkey_get_details($this->key)['ec'];
-        $coseKey = "\xa5\x01\x02\x03\x26\x20\x01"
-            . "\x21\x58\x20" . str_pad($point['x'], 32, "\0", STR_PAD_LEFT)
-            . "\x22\x58\x20" . str_pad($point['y'], 32, "\0", STR_PAD_LEFT);
         $authData = $this->authenticatorData($options['rp']['id'], self::FLAG_ATTESTED_DATA)
-            . str_repeat("\0", 16) . pack('n', strlen($this->id)) . $this->id . $coseKey;
-        $attestationObject = "\xa3\x63fmt\x64none\x67attStmt\xa0\x68authData\x58" . chr(strlen($authData)) . $authData;
+            . str_repeat("\0", 16) . pack('n', strlen($this->id)) . $this->id . $this->publicKey();
+        $attestationObject = "\xa3\x63fmt\x64none\x67attStmt\xa0\x68authData\x59" . pack('n', strlen($authData)) . $authData;
 
         return [
             'id' => self::encode($this->id),
@@ -58,7 +58,13 @@ final class SoftwareSecurityKey
         $this->counter++;
         $authData = $this->authenticatorData($options['rpId']);
         $clientData = $this->clientData('webauthn.get', $options, $origin);
-        openssl_sign($authData . hash('sha256', $clientData, true), $signature, $this->key, OPENSSL_ALGO_SHA256);
+        $signed = $authData . hash('sha256', $clientData, true);
+
+        if ($this->algorithm === -8) {
+            $signature = sodium_crypto_sign_detached($signed, sodium_crypto_sign_secretkey($this->key));
+        } else {
+            openssl_sign($signed, $signature, $this->key, OPENSSL_ALGO_SHA256);
+        }
 
         return [
             'id' => self::encode($this->id),
@@ -73,10 +79,26 @@ final class SoftwareSecurityKey
         ];
     }
 
+    private function publicKey(): string
+    {
+        if ($this->algorithm === -8) {
+            return "\xa4\x01\x01\x03\x27\x20\x06\x21\x58\x20" . sodium_crypto_sign_publickey($this->key);
+        }
+
+        $key = openssl_pkey_get_details($this->key);
+
+        return $this->algorithm === -7
+            ? "\xa5\x01\x02\x03\x26\x20\x01"
+                . "\x21\x58\x20" . str_pad($key['ec']['x'], 32, "\0", STR_PAD_LEFT)
+                . "\x22\x58\x20" . str_pad($key['ec']['y'], 32, "\0", STR_PAD_LEFT)
+            : "\xa4\x01\x03\x03\x39\x01\x00\x20\x59" . pack('n', strlen($key['rsa']['n'])) . $key['rsa']['n']
+                . "\x21\x43" . $key['rsa']['e'];
+    }
+
     private function authenticatorData(string $rpId, int $flags = 0): string
     {
         return hash('sha256', $rpId, true)
-            . chr($flags | self::FLAG_USER_PRESENT | self::FLAG_USER_VERIFIED)
+            . chr($flags | self::FLAG_USER_PRESENT | ($this->verifiesUser ? self::FLAG_USER_VERIFIED : 0))
             . pack('N', $this->counter);
     }
 

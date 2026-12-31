@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Models\Config;
-use App\Models\LoginIp;
 use App\Models\User;
 use App\Services\Account\EmailCode;
 use App\Services\Account\Login;
@@ -13,7 +12,6 @@ use App\Services\Account\SignUp;
 use App\Services\Auth;
 use App\Services\Captcha;
 use App\Services\Extension;
-use App\Services\MFA\FIDO;
 use App\Services\MFA\PendingLogin;
 use App\Services\MFA\TOTP;
 use App\Services\MFA\WebAuthn;
@@ -25,8 +23,9 @@ use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Slim\Http\Response;
 use Slim\Http\ServerRequest;
+use function hash;
+use function hash_equals;
 use function strtolower;
-use function time;
 use function trim;
 
 final class AuthController extends BaseController
@@ -69,11 +68,10 @@ final class AuthController extends BaseController
             return ResponseHelper::error($response, $e->getMessage());
         }
 
-        $mfaStatus = $user->checkMfaStatus();
-        if ($mfaStatus['require']) {
+        if ($user->checkMfaStatus()['require']) {
             PendingLogin::create(Cookie::setToken(self::MFA_COOKIE, PendingLogin::TTL), [
                 'userid' => $user->id,
-                'method' => $mfaStatus,
+                'password' => hash('sha256', $user->pass),
                 'redir' => $this->pageAfterLogin(),
                 'remember_me' => $rememberMe,
             ]);
@@ -96,15 +94,16 @@ final class AuthController extends BaseController
 
     public function mfaPage(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        $login = PendingLogin::find(Cookie::getToken(self::MFA_COOKIE));
-        if ($login === null) {
+        $method = self::pendingUser(PendingLogin::find(Cookie::getToken(self::MFA_COOKIE)))?->checkMfaStatus();
+        if ($method === null || ! $method['require']) {
             Cookie::forget(self::MFA_COOKIE);
             return $response->withStatus(302)->withHeader('Location', '/auth/login');
         }
         return $response->write(
             $this->view()
                 ->assign('base_url', $_ENV['baseUrl'])
-                ->assign('method', $login['method'])
+                ->assign('method', $method)
+                ->assign('none_here', WebAuthn::NONE_HERE)
                 ->fetch('auth/mfa.tpl')
         );
     }
@@ -197,13 +196,13 @@ final class AuthController extends BaseController
 
     public function webauthnRequest(ServerRequest $request, Response $response, $next): ResponseInterface
     {
-        if (Config::obtain('enable_rate_limit') && ! (new RateLimit())->checkRateLimit('webauthn_ip', $_SERVER['REMOTE_ADDR'])) {
+        if (Config::obtain('enable_rate_limit') && ! (new RateLimit())->checkRateLimit('webauthn_ip', RateLimit::source($_SERVER['REMOTE_ADDR']))) {
             return $response->withJson(['ret' => 0, 'msg' => '请求过于频繁，请稍后再试']);
         }
 
         $token = Cookie::setToken(self::WEBAUTHN_COOKIE, WebAuthn::CHALLENGE_TTL);
 
-        return $response->withJson(WebAuthn::assertRequest($token));
+        return $response->withJson(WebAuthn::loginRequest($token));
     }
 
     public function webauthnHandle(ServerRequest $request, Response $response, $next): ResponseInterface
@@ -211,29 +210,19 @@ final class AuthController extends BaseController
         $data = $this->antiXss->xss_clean((array) $request->getParsedBody());
         $token = Cookie::getToken(self::WEBAUTHN_COOKIE);
         Cookie::forget(self::WEBAUTHN_COOKIE);
-        $result = WebAuthn::assertHandle($token, $data);
-        if ($result['ret'] === 1) {
-            $user = $result['user'];
-            if ($user === null) {
-                return $response->withJson([
-                    'ret' => 0,
-                    'msg' => '用户不存在',
-                ]);
-            }
-            $rememberMe = $request->getParam('remember_me') === 'true';
-            $time = $rememberMe ? 86400 * Config::obtain('rememberMeDuration') : 3600;
-            Auth::login($user->id, $time);
-            $loginIp = new LoginIp();
-            $loginIp->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
-            $user->last_login_time = time();
-            $user->save();
-            return $response->withJson([
-                'ret' => 1,
-                'msg' => '登录成功',
-                'redir' => $this->pageAfterLogin(),
-            ]);
+        $result = WebAuthn::loginHandle($token, $data);
+        if ($result['ret'] !== 1) {
+            return $response->withJson($result);
         }
-        return $response->withJson($result);
+        $rememberMe = $request->getParam('remember_me') === 'true';
+        $time = $rememberMe ? 86400 * Config::obtain('rememberMeDuration') : 3600;
+        Auth::login($result['user']->id, $time);
+        Login::succeeded($result['user']);
+        return $response->withJson([
+            'ret' => 1,
+            'msg' => '登录成功',
+            'redir' => $this->pageAfterLogin(),
+        ]);
     }
 
     public function totpHandle(ServerRequest $request, Response $response, $next): ResponseInterface
@@ -246,12 +235,11 @@ final class AuthController extends BaseController
     public function fidoRequest(ServerRequest $request, Response $response, $next): ResponseInterface
     {
         $token = Cookie::getToken(self::MFA_COOKIE);
-        $login = PendingLogin::find($token);
-        $user = $login === null ? null : (new User())->where('id', $login['userid'])->first();
+        $user = self::pendingUser(PendingLogin::find($token));
         if ($user === null) {
             return $this->loginExpired($response);
         }
-        return $response->withJson(FIDO::assertRequest($user, $token));
+        return $response->withJson(WebAuthn::assertRequest($user, PendingLogin::purpose($token)));
     }
 
     public function fidoHandle(ServerRequest $request, Response $response, $next): ResponseInterface
@@ -260,15 +248,29 @@ final class AuthController extends BaseController
 
         return $this->finishLogin(
             $response,
-            static fn (User $user, string $token): array => FIDO::assertHandle($user, $token, $data)
+            static fn (User $user, string $token): array => WebAuthn::assertHandle($user, PendingLogin::purpose($token), $data)
         );
+    }
+
+    // Null as well when the password has changed or no second step is needed any more.
+    private static function pendingUser(?array $login): ?User
+    {
+        $user = $login === null ? null : (new User())->where('id', $login['userid'])->first();
+
+        if ($user === null || ! $user->checkMfaStatus()['require']) {
+            return null;
+        }
+
+        $password = hash('sha256', $user->pass);
+
+        return hash_equals($login['password'] ?? $password, $password) ? $user : null;
     }
 
     private function finishLogin(Response $response, callable $assert): ResponseInterface
     {
         $token = Cookie::getToken(self::MFA_COOKIE);
         $login = PendingLogin::find($token);
-        $user = $login === null ? null : (new User())->where('id', $login['userid'])->first();
+        $user = self::pendingUser($login);
 
         try {
             if ($user !== null) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Account\SignUp;
 use App\Services\AccountStanding;
@@ -236,7 +237,7 @@ final class UserController extends BaseController
             $this->view()
                 ->assign('update_field', self::$update_field)
                 ->assign('edit_user', $user)
-                ->assign('mfa_enabled', $user->checkMfaStatus()['require'])
+                ->assign('mfa_enabled', MFADevice::query()->where('userid', $user->id)->exists())
                 ->assign('ss_methods', Tools::getSsMethod())
                 ->assign('locales', I18n::getLocaleList())
                 ->fetch('admin/user/edit.tpl')
@@ -356,7 +357,7 @@ final class UserController extends BaseController
 
         return $response->withJson([
             'ret' => 1,
-            'msg' => '已关闭两步验证',
+            'msg' => '已清掉全部验证方式',
         ]);
     }
 

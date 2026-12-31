@@ -9,7 +9,7 @@ $_ENV['salt'] = '';            // bcrypt/argon2i/argon2id 会忽略此项
 
 $_ENV['debug'] = false;                   // debug模式开关，生产环境请保持为false
 $_ENV['timeZone'] = 'Asia/Shanghai';      // PHP 支持的时区名
-$_ENV['baseUrl'] = 'https://example.com'; // 站点地址，必须以https://开头，不要以/结尾
+$_ENV['baseUrl'] = 'https://example.com'; // 站点地址，必须以https://开头，不要以/结尾；换域名以后跑一次 php xcat Tool forgetPasskeys 旧域名
 $_ENV['subUrl'] = $_ENV['baseUrl'];       // 订阅地址，默认同站点地址
 $_ENV['callbackUrl'] = $_ENV['baseUrl'];  // 支付网关和 Telegram 回调的地址，它们访问不到站点地址时才改
 $_ENV['mailUrl'] = $_ENV['baseUrl'];      // 邮件和通知里链接的地址，用户打不开站点地址时才改

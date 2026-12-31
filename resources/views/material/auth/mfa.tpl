@@ -20,7 +20,7 @@
                         <div class="form-group-label auth-row row-login">
                             <label class="floating-label" for="code">二步验证码</label>
                             <input class="form-control maxwidth-auth" id="code" type="text" inputmode="numeric"
-                                   maxlength="6" autocomplete="one-time-code">
+                                   autocomplete="one-time-code">
                         </div>
                     </div>
                     <div class="btn-auth auth-row row-login">
@@ -31,11 +31,15 @@
                         </button>
                     </div>
                 {/if}
-                {if $method['fido']}
+                {if $method['elsewhere']}
+                    <div class="btn-auth auth-row row-login">
+                        <p>{$none_here}</p>
+                    </div>
+                {elseif $method['fido']}
                     <div class="btn-auth auth-row row-login">
                         <button id="webauthnLogin" type="button" class="btn-reg btn btn-block btn-brand"
                                 onclick="authenticate('/auth/fido')">
-                            使用 FIDO2 验证
+                            使用通行密钥或安全密钥
                         </button>
                     </div>
                 {/if}

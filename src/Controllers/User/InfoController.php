@@ -9,6 +9,8 @@ use App\Models\Config;
 use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Account\EmailCode;
+use App\Services\Account\Identity;
+use App\Services\Account\Login;
 use App\Services\Auth;
 use App\Services\Cache;
 use App\Services\Extension;
@@ -18,7 +20,6 @@ use App\Services\Password;
 use App\Services\Refused;
 use App\Services\Subscribe;
 use App\Utils\Cookie;
-use App\Utils\Hash;
 use App\Utils\ResponseHelper;
 use App\Utils\Tools;
 use Exception;
@@ -41,9 +42,12 @@ final class InfoController extends BaseController
     {
         $themes = Tools::getDir(BASE_PATH . '/resources/views');
         $methods = Tools::getSsMethod();
-        $webauthnDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'passkey')->get()->toArray());
-        $totpDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'totp')->get()->toArray());
-        $fidoDevices = array_map(static fn ($item) => (object) $item, (new MFADevice())->where('userid', $this->user->id)->where('type', 'fido')->get()->toArray());
+        $devices = MFADevice::query()->where('userid', $this->user->id)->orderBy('id')->get()->map(
+            static fn (MFADevice $device): object => (object) [...$device->toArray(), 'is_second_factor' => $device->isSecondFactor()]
+        );
+        $totpDevices = $devices->where('type', 'totp')->all();
+        $webauthnDevices = $devices->where('type', 'passkey')->unique('rawid');
+        $fidoDevices = $devices->where('type', 'fido')->unique('rawid')->whereNotIn('rawid', $webauthnDevices->pluck('rawid'))->all();
         $im_services = $this->user->im_type === ImType::None->value ? array_column(ImType::configured(), 'name') : [];
         $telegram_code = in_array(ImType::Telegram->name, $im_services, true) ? $this->newTelegramCode() : null;
 
@@ -60,8 +64,10 @@ final class InfoController extends BaseController
                 ->assign('telegram_code', $telegram_code)
                 ->assign('subscription_link', Subscribe::getUniversalSubLink($this->user))
                 ->assign('methods', $methods)
-                ->assign('webauthnDevices', $webauthnDevices)
+                ->assign('webauthnDevices', $webauthnDevices->all())
                 ->assign('totpDevices', $totpDevices)
+                ->assign('method', $this->user->checkMfaStatus())
+                ->assign('none_here', Identity::NONE_HERE)
                 ->assign('fidoDevices', $fidoDevices)
                 ->fetch('user/edit.tpl')
         );
@@ -94,6 +100,8 @@ final class InfoController extends BaseController
         }
 
         try {
+            Identity::check($user, (array) $request->getParsedBody());
+
             if (Config::obtain('reg_email_verify')) {
                 EmailCode::takeForNewAddress($new_email, trim((string) $request->getParam('emailcode')));
             }
@@ -365,10 +373,11 @@ final class InfoController extends BaseController
     public function sendToGulag(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $user = $this->user;
-        $password = $request->getParam('password');
 
-        if ($password === '' || ! Hash::checkPassword($user->pass, $password)) {
-            return ResponseHelper::error($response, '密码错误');
+        try {
+            Login::checkPassword($user, self::input($request, 'password'), '密码错误');
+        } catch (Refused $e) {
+            return ResponseHelper::error($response, $e->getMessage());
         }
 
         if (Config::obtain('enable_kill')) {

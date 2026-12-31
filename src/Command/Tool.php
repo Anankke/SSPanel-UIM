@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Models\Config;
 use App\Models\Link;
+use App\Models\MFADevice;
 use App\Models\Node;
 use App\Models\User as ModelsUser;
 use App\Services\AppProfile;
@@ -17,6 +18,7 @@ use App\Services\ImageUpgrade;
 use App\Services\LegacyConfigFile;
 use App\Services\LegacyUpgrade;
 use App\Services\Node\PushNotice;
+use App\Services\Password;
 use App\Services\TableLocks;
 use App\Services\ThemedSmarty;
 use App\Utils\Hash;
@@ -65,7 +67,8 @@ final class Tool extends Command
 │ ├─ setTheme            - 换站点的默认主题，所有用户都跟着换
 │ ├─ setLocale           - 为所有用户设置新的语言
 │ ├─ createAdmin         - 创建管理员帐号
-│ ├─ disableMfa <邮箱>   - 关闭这个用户的两步验证
+│ ├─ disableMfa <邮箱>   - 清掉这个用户的全部验证方式，含通行密钥
+│ ├─ forgetPasskeys <旧域名> - 换域名后删掉绑在旧域名上的通行密钥和安全密钥
 │ ├─ updateGeoIP2        - 更新 GeoIP2 数据库
 │ └─ updateAppProfile    - 去掉 config/appprofile.php 里从没改过的默认模板
 
@@ -251,9 +254,7 @@ EOL;
     public function resetPassword(): void
     {
         foreach (ModelsUser::query()->lazyById() as $user) {
-            $user->pass = Hash::passwordHash(Tools::genRandomChar(32));
-            $user->api_token = Tools::genRandomChar(32);
-            $user->save();
+            Password::store($user, Tools::genRandomChar(32));
         }
 
         echo '已重置所有用户登录密码' . PHP_EOL;
@@ -414,7 +415,46 @@ EOL;
 
         $user->disableMfa();
 
-        echo '已关闭 ' . $email . ' 的两步验证，用密码就能登录' . PHP_EOL;
+        echo '已清掉 ' . $email . ' 的全部验证方式，用密码就能登录' . PHP_EOL;
+    }
+
+    public function forgetPasskeys(): void
+    {
+        $domain = strtolower(trim($this->argv[3] ?? ''));
+
+        if ($domain === '' || $domain === strtolower(Tools::getSiteDomain())) {
+            echo ($domain === '' ? '用法：php xcat Tool forgetPasskeys <旧域名>' : $domain . ' 是现在的 baseUrl，不能删') . PHP_EOL;
+            exit(1);
+        }
+
+        $keys = MFADevice::query()->whereIn('type', MFADevice::KEYS)->lazyById()
+            ->filter(static fn (MFADevice $key): bool => strtolower((string) $key->rpId()) === $domain)
+            ->collect();
+
+        if ($keys->isEmpty()) {
+            echo '没有绑在 ' . $domain . ' 上的密钥' . PHP_EOL;
+            return;
+        }
+
+        $owners = $keys->pluck('userid')->unique();
+        $password_only = $owners->reject(static fn (int $id): bool => MFADevice::query()->where('userid', $id)->get()->contains(
+            static fn (MFADevice $device): bool => $device->isSecondFactor() && ! $keys->contains('id', $device->id)
+        ));
+
+        echo '绑在 ' . $domain . ' 上的密钥有 ' . $keys->unique('rawid')->count() . ' 把，属于 ' . $owners->count()
+            . ' 个人，其中 ' . $password_only->count() . ' 个人删完就只剩密码。' . PHP_EOL;
+        fwrite(STDOUT, '按 Y 或 y 确认删除: ');
+
+        if (strtolower(trim((string) fgets(STDIN))) !== 'y') {
+            echo '没有删除' . PHP_EOL;
+            return;
+        }
+
+        foreach ($keys->pluck('id')->chunk(500) as $ids) {
+            MFADevice::query()->whereIn('id', $ids)->delete();
+        }
+
+        echo '已删除' . PHP_EOL;
     }
 
     public function updateGeoIP2(): void

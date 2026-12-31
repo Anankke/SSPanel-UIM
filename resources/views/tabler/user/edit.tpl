@@ -82,18 +82,11 @@
                                                                 hx-vals='js:{ email: document.getElementById("new-email").value }'>
                                                             获取验证码
                                                         </button>
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/email" hx-swap="none"
-                                                                hx-vals='js:{
-                                                                    newemail: document.getElementById("new-email").value,
-                                                                    emailcode: document.getElementById("email-code").value
-                                                                }'>
+                                                        <button class="btn btn-primary ms-auto" onclick="changeEmail()">
                                                             修改
                                                         </button>
                                                         {elseif $config['enable_change_email']}
-                                                        <button class="btn btn-primary ms-auto"
-                                                                hx-post="/user/edit/email" hx-swap="none"
-                                                                hx-vals='js:{ newemail: document.getElementById("new-email").value }'>
+                                                        <button class="btn btn-primary ms-auto" onclick="changeEmail()">
                                                             修改
                                                         </button>
                                                         {else}
@@ -235,9 +228,7 @@
                                                     <div class="d-flex">
                                                         {if $totpDevices}
                                                             <button class="btn btn-red ms-auto"
-                                                                    hx-delete="/user/totp"
-                                                                    hx-confirm="确认禁用TOTP？"
-                                                                    hx-swap="none">
+                                                                    onclick="deleteDevice('/user/totp', '禁用 TOTP')">
                                                                 禁用
                                                             </button>
                                                         {else}
@@ -252,80 +243,44 @@
                                         <div class="col-sm-12 col-md-12">
                                             <div class="card">
                                                 <div class="card-body">
-                                                    <h3 class="card-title">Passkey</h3>
-                                                    <p class="card-subtitle">Passkey
-                                                        是一种新的身份验证标准，使用生物识别或者安全密钥进行身份验证以取代传统密码。</p>
+                                                    <h3 class="card-title">通行密钥</h3>
+                                                    <p class="card-subtitle">可以直接登录，也当密码登录的第二步。</p>
+                                                    {if ($webauthnDevices || $fidoDevices) && ! $totpDevices}
+                                                        <div class="alert alert-warning">请再启用 TOTP，换设备、换网址时用它登录。</div>
+                                                    {/if}
                                                     <div class="row row-cols-1 row-cols-md-4 g-4">
-                                                        {foreach $webauthnDevices as $device}
+                                                        {foreach ['webauthn' => $webauthnDevices, 'fido' => $fidoDevices] as $path => $devices}
+                                                        {foreach $devices as $device}
                                                             <div class="col">
                                                                 <div class="card">
                                                                     <div class="card-body">
                                                                         <h5 class="card-title">{$device->name|default:'未命名'}</h5>
+                                                                        {if $path === 'fido'}
+                                                                            <p class="card-text">安全密钥，不能直接登录</p>
+                                                                        {elseif ! $device->is_second_factor}
+                                                                            <p class="card-text">用它登录过一次，才当第二步</p>
+                                                                        {/if}
                                                                         <p class="card-text">
                                                                             添加时间: {$device->created_at}</p>
                                                                         <p class="card-text">
                                                                             上次使用: {$device->used_at|default:'从未使用'}</p>
-                                                                        <button class="btn btn-danger"
-                                                                                hx-delete="/user/webauthn/{$device->id}"
-                                                                                hx-swap="none"
-                                                                                hx-confirm="确认删除此设备？"
-                                                                        >删除
+                                                                        <button class="btn btn-danger" data-title="删除「{$device->name|default:'未命名'}」"
+                                                                                onclick="deleteDevice('/user/{$path}/{$device->id}', this.dataset.title)">删除
                                                                         </button>
                                                                     </div>
                                                                 </div>
                                                             </div>
                                                         {/foreach}
+                                                        {/foreach}
                                                     </div>
                                                 </div>
                                                 <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto" id="webauthnReg">
-                                                            注册 Passkey 设备
+                                                    <div class="d-flex flex-wrap">
+                                                        <button class="btn btn-link" id="fidoReg">
+                                                            添加老式安全密钥
                                                         </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="col-sm-12 col-md-12">
-                                            <div class="card">
-                                                <div class="card-body">
-                                                    <h3 class="card-title">FIDO
-                                                        {if $fidoDevices}
-                                                            <span class="badge bg-green text-green-fg">已启用</span>
-                                                        {else}
-                                                            <span class="badge bg-red text-red-fg">未启用</span>
-                                                        {/if}
-                                                    </h3>
-                                                    <p class="card-subtitle">FIDO2
-                                                        是一种基于公钥加密的身份验证标准，可以提供更安全的登录方式。支持Yubikey等硬件安全密钥。</p>
-                                                    {if $fidoDevices}
-                                                        <div class="row row-cols-1 row-cols-md-4 g-4">
-                                                            {foreach $fidoDevices as $device}
-                                                                <div class="col">
-                                                                    <div class="card">
-                                                                        <div class="card-body">
-                                                                            <h5 class="card-title">{$device->name|default:'未命名'}</h5>
-                                                                            <p class="card-text">
-                                                                                添加时间: {$device->created_at}</p>
-                                                                            <p class="card-text">
-                                                                                上次使用: {$device->used_at|default:'从未使用'}</p>
-                                                                            <button class="btn btn-danger"
-                                                                                    hx-delete="/user/fido/{$device->id}"
-                                                                                    hx-swap="none"
-                                                                                    hx-confirm="确认删除此设备？"
-                                                                            >删除
-                                                                            </button>
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            {/foreach}
-                                                        </div>
-                                                    {/if}
-                                                </div>
-                                                <div class="card-footer">
-                                                    <div class="d-flex">
-                                                        <button class="btn btn-primary ms-auto" id="fidoReg">
-                                                            注册 FIDO 设备
+                                                        <button class="btn btn-primary ms-auto" id="webauthnReg">
+                                                            添加通行密钥
                                                         </button>
                                                     </div>
                                                 </div>
@@ -673,6 +628,40 @@
     </div>
     {/if}
 
+    <div class="modal modal-blur fade" id="identity-dialog" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="identity-title"></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="identity-form">
+                        {if ! $method['require']}
+                            <label class="form-label" for="identity_password">登录密码</label>
+                            <input id="identity_password" type="password" class="form-control" autocomplete="current-password" required>
+                        {elseif $method['elsewhere']}
+                            {$none_here}
+                        {else}
+                            {if $method['totp']}
+                                <label class="form-label" for="identity_code">TOTP 验证码</label>
+                                <input id="identity_code" type="text" class="form-control mb-3" inputmode="numeric" autocomplete="one-time-code" required>
+                            {/if}
+                            {if $method['fido']}
+                                <button type="button" class="btn w-100" id="identity-key">用通行密钥或安全密钥验证本人</button>
+                            {/if}
+                        {/if}
+                    </form>
+                    <button type="button" class="btn btn-primary w-100" id="identity-next" hidden>已验证，点这里添加</button>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn me-auto" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary" id="identity-submit" form="identity-form">确认</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal" id="totpModal">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -717,6 +706,8 @@
         {if $telegram_code !== null}
         renewTelegramCode();
         {/if}
+
+        window.identityDialog = tabler.bootstrap.Modal.getOrCreateInstance(document.getElementById('identity-dialog'));
 
         {if not $totpDevices}
         const totpModal = () => tabler.bootstrap.Modal.getOrCreateInstance(document.getElementById('totpModal'), {

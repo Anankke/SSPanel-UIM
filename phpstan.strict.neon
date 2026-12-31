@@ -49,6 +49,7 @@ parameters:
         - src/Services/LegacyConfigFile.php
         - src/Services/LegacyDatabase.php
         - src/Services/LegacyUpgrade.php
+        - src/Services/MFA
         - src/Services/Maintenance.php
         - src/Services/Migrations.php
         - src/Services/Node/NodeConfig.php

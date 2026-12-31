@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Config;
 use App\Models\User;
 use App\Services\Account\AccountRefused;
+use App\Services\Account\Login;
 use App\Services\Mail\MailException;
 use App\Utils\Hash;
 use App\Utils\Tools;
@@ -52,9 +53,7 @@ final class Password
         #[SensitiveParameter]
         string $new
     ): void {
-        if (! Hash::checkPassword($user->pass, $old)) {
-            throw new AccountRefused('旧密码错误');
-        }
+        Login::checkPassword($user, $old, '旧密码错误');
 
         if (strlen($new) < 8) {
             throw new AccountRefused('密码太短啦');
@@ -75,12 +74,18 @@ final class Password
 
     public static function change(User $user, #[SensitiveParameter] string $password): void
     {
-        $user->pass = Hash::passwordHash($password);
-        $user->api_token = (string) Tools::genRandomChar(32);
-        $user->save();
+        self::store($user, $password);
 
         if (Config::obtain('enable_forced_replacement')) {
             $user->removeLink();
         }
+    }
+
+    public static function store(User $user, #[SensitiveParameter] string $password): void
+    {
+        $user->pass = Hash::passwordHash($password);
+        $user->api_token = (string) Tools::genRandomChar(32);
+        $user->save();
+        (new RateLimit())->forgetWrongCodes($user->id);
     }
 }

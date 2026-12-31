@@ -8,6 +8,10 @@ require_once __DIR__ . '/../../app/predefine.php';
 ini_set('display_errors', '0');
 $_ENV['baseUrl'] = 'https://test.example.com';
 
+if (isset($_SERVER['HTTP_X_TEST_TIME'])) {
+    Symfony\Component\Clock\Clock::set(new Symfony\Component\Clock\MockClock('@' . $_SERVER['HTTP_X_TEST_TIME']));
+}
+
 App\Services\Boot::setTime();
 App\Services\Boot::bootDb();
 

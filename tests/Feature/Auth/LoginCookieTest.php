@@ -114,7 +114,7 @@ it('keeps a user who changes the address signed in for as long as before', funct
         $before = $cookies($site->request('POST', '/auth/login', ['form_params' => [
             'email' => 'old@example.com', 'password' => 'correct horse battery', 'remember_me' => 'true',
         ]]));
-        $after = $cookies($site->request('POST', '/user/edit/email', $as($before) + ['form_params' => ['newemail' => 'new@example.com']]));
+        $after = $cookies($site->request('POST', '/user/edit/email', $as($before) + ['form_params' => ['newemail' => 'new@example.com', 'identity_password' => 'correct horse battery']]));
         $status = $site->request('GET', '/user/profile', $as($after))->getStatusCode();
     } finally {
         $site->remove();

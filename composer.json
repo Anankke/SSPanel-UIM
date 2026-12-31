@@ -52,13 +52,13 @@
         "slim/http": "^1",
         "slim/slim": "^4",
         "smarty/smarty": "^5",
+        "spomky-labs/otphp": "^11.6",
         "srmklive/paypal": "^3",
         "stripe/stripe-php": "^23",
         "symfony/http-client": "^7",
         "symfony/translation": "^7",
-        "vectorface/googleauthenticator": "^3",
         "voku/anti-xss": "^4",
-        "web-auth/webauthn-framework": "^5.2",
+        "web-auth/webauthn-lib": "^5.4",
         "workerman/workerman": "^5"
     },
     "autoload": {

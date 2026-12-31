@@ -25,7 +25,9 @@ use App\Services\Cron;
 use App\Services\DB;
 use App\Services\Extension;
 use App\Services\IM\ImType;
+use App\Services\MFA\WebAuthn;
 use App\Services\View;
+use Tests\Fixtures\SoftwareSecurityKey;
 
 require_once dirname(__DIR__, 2) . '/app/predefine.php';
 
@@ -449,20 +451,28 @@ it('asks before the key or the traffic of a node is reset', function (string $th
         ->toContain('确定把这个节点的已用流量清零？')->toContain('确定重置这个节点的通讯密钥？');
 })->with('themes');
 
-it('offers to turn off the second factor of a user who has one', function (string $theme) {
+it('offers to clear the devices of a user who has any', function (string $theme, string $type) {
     $GLOBALS['user'] = themeUser($theme);
     $id = $GLOBALS['user']->id;
     $page = fn (): string => (string) $this->get('/admin/user/' . $id . '/edit')->getBody();
-    $device = static fn (string $type): int => themeSave(MFADevice::class, [
-        'userid' => $id, 'name' => $type, 'rawid' => $type, 'body' => '{}', 'type' => $type, 'created_at' => '2026-01-01 00:00:00',
-    ]);
 
-    $device('passkey');
-    expect($page())->toContain('</html>')->not->toContain('关闭两步验证');
+    expect($page())->toContain('</html>')->not->toContain('清掉全部验证方式');
 
-    $device('fido');
-    expect($page())->toContain('hx-delete="/admin/user/' . $id . '/mfa"');
-})->with('themes');
+    if ($type === 'totp') {
+        themeSave(MFADevice::class, [
+            'userid' => $id, 'name' => $type, 'rawid' => $type, 'body' => '{}', 'type' => $type, 'created_at' => '2026-01-01 00:00:00',
+        ]);
+    } else {
+        $options = WebAuthn::registerRequest($GLOBALS['user'], $type);
+        WebAuthn::registerHandle($GLOBALS['user'], $type, (new SoftwareSecurityKey())->register($options, 'https://test.example.com', 'key'));
+        $device = MFADevice::query()->where('userid', $id)->sole();
+        $device->update(['body' => json_encode(array_diff_key(json_decode($device->body, true), ['rpId' => '']))]);
+
+        expect($GLOBALS['user']->checkMfaStatus()['require'])->toBe($type === 'fido');
+    }
+
+    expect($page())->toContain('hx-delete="/admin/user/' . $id . '/mfa"')->toContain('清掉全部验证方式');
+})->with('themes')->with(['totp', 'passkey', 'fido']);
 
 it('shows who opened a ticket until that user is deleted', function (string $theme) {
     $GLOBALS['user'] = themeUser($theme);

@@ -19,6 +19,7 @@ use App\Services\Bot\Telegram\Callback;
 use App\Services\Cron;
 use App\Services\DB;
 use App\Services\Gateway\Epay;
+use App\Services\MFA\TOTP;
 use App\Services\Node\AuditHit;
 use App\Services\Node\NodeService;
 use App\Services\Node\TrafficDelta;
@@ -107,6 +108,9 @@ $result = match ($action) {
     'pay' => (new WithdrawalController())->pay($request, $response, ['id' => $target]),
     'reject' => (new WithdrawalController())->reject($request, $response, ['id' => $target]),
     'ban' => AccountStanding::ban((int) $user_id, $target),
+    'code' => TOTP::assertHandle($GLOBALS['user'], $text)['ret'] === 1 ? null : $response,
+    'wrong-code' => TOTP::assertHandle($GLOBALS['user'], $text)['msg'] === '验证码错误' ? null : $response,
+    'add-code' => TOTP::registerHandle($GLOBALS['user'], $text)['ret'] === 1 ? null : $response,
     'hold' => (new EmailQueue())->forceFill(['id' => $target, 'array' => $text])->hold(time() + 120) ? null : $response,
 };
 

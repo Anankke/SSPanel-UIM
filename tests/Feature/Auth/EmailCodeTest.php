@@ -86,14 +86,16 @@ it('registers the address that the code was sent to and no other', function () {
 
 it('changes an account to the address that the code was sent to and no other', function () {
     $user = paymentUser('0');
+    $user->update(['pass' => quickPasswordHash('correct horse battery')]);
     $user->isLogin = true;
     $GLOBALS['user'] = $user;
+    $proof = ['identity_password' => 'correct horse battery'];
     [$old, $sent] = [$user->email, 'New-' . emailCodeAddress()];
     $code = ($this->code)('/user/edit/send', $sent);
 
-    expect(($this->send)('/user/edit/email', ['newemail' => emailCodeAddress(), 'emailcode' => $code]))->toBe(EMAIL_CODE_WRONG)
+    expect(($this->send)('/user/edit/email', $proof + ['newemail' => emailCodeAddress(), 'emailcode' => $code]))->toBe(EMAIL_CODE_WRONG)
         ->and((new User())->find($user->id)->email)->toBe($old)
-        ->and(emailCodeSignIn(fn () => ($this->send)('/user/edit/email', ['newemail' => $sent, 'emailcode' => $code]))['ret'])->toBe(1)
+        ->and(emailCodeSignIn(fn () => ($this->send)('/user/edit/email', $proof + ['newemail' => $sent, 'emailcode' => $code]))['ret'])->toBe(1)
         ->and((new User())->find($user->id)->email)->toBe(strtolower($sent));
 });
 

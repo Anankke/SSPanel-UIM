@@ -11,7 +11,7 @@ use function json_encode;
 
 final class PendingLogin
 {
-    public const TTL = 300;
+    public const TTL = 600;
 
     private const MAX_ATTEMPTS = 5;
 
@@ -23,6 +23,7 @@ final class PendingLogin
         return redis.call('HINCRBY', KEYS[1], 'attempts', 1)
         LUA;
 
+    /** @param array<string, mixed> $login */
     public static function create(string $token, array $login): void
     {
         $key = self::getKey($token);
@@ -33,6 +34,7 @@ final class PendingLogin
             ->exec();
     }
 
+    /** @return array<string, mixed>|null */
     public static function find(?string $token): ?array
     {
         if ($token === null) {
@@ -55,10 +57,14 @@ final class PendingLogin
     // True for only one of several parallel requests.
     public static function end(string $token): bool
     {
-        $redis = (new Cache())->initRedis();
-        $redis->del(FIDO::getAssertionKey($token));
+        WebAuthn::forgetChallenge(self::purpose($token));
 
-        return $redis->del(self::getKey($token)) === 1;
+        return (new Cache())->initRedis()->del(self::getKey($token)) === 1;
+    }
+
+    public static function purpose(string $token): string
+    {
+        return 'second_factor:' . $token;
     }
 
     private static function getKey(string $token): string

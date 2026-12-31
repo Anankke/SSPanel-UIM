@@ -19,11 +19,13 @@ use App\Models\Withdrawal;
 use App\Services\AccountStanding;
 use App\Services\Cache;
 use App\Services\DB;
+use App\Services\MFA\WebAuthn;
 use App\Services\Subscribe\Links;
 use App\Utils\Hash;
 use GuzzleHttp\Psr7\Utils;
 use Psr\Http\Message\ResponseInterface;
 use Tests\Fixtures\MailLab;
+use Tests\Fixtures\SoftwareSecurityKey;
 
 const V2BOARD_PASSWORD = 'correct horse battery';
 const V2BOARD_EXPIRED = '未登录或登陆已过期';
@@ -194,7 +196,7 @@ describe('login', function () {
             'account_standing' => 'banned_detect',
             'banned_reason' => 'DetectBan',
         ]), [], '账号已被封禁：触发审计规则'],
-        'second factor' => [static function (User $user): void {
+        'authenticator app' => [static function (User $user): void {
             $device = new MFADevice();
             $device->userid = $user->id;
             $device->name = 'totp';
@@ -202,7 +204,11 @@ describe('login', function () {
             $device->type = 'totp';
             $device->created_at = date('Y-m-d H:i:s');
             $device->save();
-        }, [], '此账号开启了二步认证'],
+        }, [], '此账号开启了二步认证，请到网页登录：https://test.example.com'],
+        'passkey' => [static function (User $user): void {
+            $options = WebAuthn::registerRequest($user, 'passkey');
+            WebAuthn::registerHandle($user, 'passkey', (new SoftwareSecurityKey())->register($options, 'https://test.example.com', 'key'));
+        }, [], '此账号开启了二步认证，请到网页登录：https://test.example.com'],
     ]);
 
     it('limits the tries of an address over all accounts, and of an account over all addresses', function () {

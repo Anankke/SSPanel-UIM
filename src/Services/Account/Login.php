@@ -38,10 +38,22 @@ final class Login
     }
 
     /** @throws AccountRefused */
+    public static function checkPassword(User $user, #[SensitiveParameter] string $password, string $refusal): void
+    {
+        self::takeAttempt($user->id);
+
+        if (! Hash::checkPassword($user->pass, $password)) {
+            throw new AccountRefused($refusal);
+        }
+
+        self::forgetAttempts($user);
+    }
+
+    /** @throws AccountRefused */
     public static function takeAttempt(int|string $account): void
     {
         if (Config::obtain('enable_rate_limit') &&
-            ! (new RateLimit())->checkRateLimit('login', $account . '|' . $_SERVER['REMOTE_ADDR'])
+            ! (new RateLimit())->checkRateLimit('login', $account . '|' . RateLimit::source($_SERVER['REMOTE_ADDR']))
         ) {
             throw new AccountRefused('登录失败次数过多，请十分钟后再试');
         }
@@ -49,9 +61,14 @@ final class Login
 
     public static function succeeded(User $user): void
     {
-        (new RateLimit())->forgetLoginAttempts($user->id . '|' . $_SERVER['REMOTE_ADDR']);
+        self::forgetAttempts($user);
         (new LoginIp())->collectLoginIP($_SERVER['REMOTE_ADDR'], 0, $user->id);
         $user->last_login_time = time();
         $user->save();
+    }
+
+    private static function forgetAttempts(User $user): void
+    {
+        (new RateLimit())->forgetLoginAttempts($user->id . '|' . RateLimit::source($_SERVER['REMOTE_ADDR']));
     }
 }

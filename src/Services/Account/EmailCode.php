@@ -112,7 +112,7 @@ final class EmailCode
     {
         $limit = new RateLimit();
 
-        if (! $limit->checkRateLimit('email_request_ip', $ip) ||
+        if (! $limit->checkRateLimit('email_request_ip', RateLimit::source($ip)) ||
             ! $limit->checkRateLimit('email_request_address', $email)
         ) {
             throw new AccountRefused('你的请求过于频繁，请稍后再试');

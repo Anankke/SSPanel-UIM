@@ -197,7 +197,7 @@
                             <div class="form-group" id="mfa">
                                 <button class="btn btn-red" type="button"
                                         hx-delete="/admin/user/{$edit_user->id}/mfa" hx-target="#mfa" hx-swap="delete" hx-disabled-elt="this"
-                                        hx-confirm="确认关闭此用户的两步验证？关闭后只用密码就能登录。">关闭两步验证</button>
+                                        hx-confirm="确认清掉此用户的全部验证方式，含通行密钥？清掉后只用密码就能登录。">清掉全部验证方式</button>
                             </div>
                         {/if}
                         <div class="form-group form-group-label">

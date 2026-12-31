@@ -14,7 +14,7 @@ use ParagonIE\ConstantTime\Base64UrlSafe;
 use Redis;
 use Tests\Fixtures\WebAuthnV524Fixture;
 use Tests\TestCase;
-use Webauthn\PublicKeyCredentialSource;
+use Webauthn\CredentialRecord;
 
 final class WebAuthnCompatibilityTest extends TestCase
 {
@@ -64,8 +64,7 @@ final class WebAuthnCompatibilityTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->redis->del('webauthn_register_101');
-        $this->redis->del('webauthn_assertion_' . $this->token);
+        $this->redis->del('webauthn_challenge:register:passkey:101', 'webauthn_challenge:' . $this->token, 'webauthn_challenge:login:' . $this->token);
 
         if ($this->hadBaseUrl) {
             $_ENV['baseUrl'] = $this->originalBaseUrl;
@@ -78,10 +77,10 @@ final class WebAuthnCompatibilityTest extends TestCase
 
     public function testLegacyCredentialJsonRoundTripsThroughTheCandidateSerializer(): void
     {
-        $serializer = WebAuthn::getSerializer();
+        $serializer = WebAuthn::serializer();
         $credential = $serializer->deserialize(
             WebAuthnV524Fixture::LEGACY_CREDENTIAL_SOURCE_JSON,
-            PublicKeyCredentialSource::class,
+            CredentialRecord::class,
             'json'
         );
 
@@ -100,10 +99,7 @@ final class WebAuthnCompatibilityTest extends TestCase
         $user->email = 'admin@example.com';
         $user->uuid = '101';
         $user->save();
-        $this->redis->set(
-            'webauthn_register_101',
-            WebAuthnV524Fixture::REGISTRATION_OPTIONS_JSON
-        );
+        $this->redis->set('webauthn_challenge:register:passkey:101', self::challenge(WebAuthnV524Fixture::REGISTRATION_OPTIONS_JSON));
         $response = json_decode(
             WebAuthnV524Fixture::REGISTRATION_RESPONSE_JSON,
             true,
@@ -111,30 +107,31 @@ final class WebAuthnCompatibilityTest extends TestCase
         );
         $response['name'] = 'Compatibility key';
 
-        $result = WebAuthn::registerHandle($user, $response);
+        $result = WebAuthn::registerHandle($user, 'passkey', $response);
 
         self::assertSame(1, $result['ret']);
         $stored = (new MFADevice())->where('userid', 101)->where('type', 'passkey')->firstOrFail();
         self::assertSame(WebAuthnV524Fixture::REGISTRATION_CREDENTIAL_ID, $stored->rawid);
         self::assertSame('Compatibility key', $stored->name);
-        $storedCredential = WebAuthn::getSerializer()->deserialize(
+        $storedCredential = WebAuthn::serializer()->deserialize(
             $stored->body,
-            PublicKeyCredentialSource::class,
+            CredentialRecord::class,
             'json'
         );
         self::assertSame(
             WebAuthnV524Fixture::REGISTRATION_CREDENTIAL_ID,
             Base64UrlSafe::encodeUnpadded($storedCredential->publicKeyCredentialId)
         );
+        self::assertSame(WebAuthnV524Fixture::REGISTRATION_RP_ID, $storedCredential->rpId);
     }
 
-    public function testPasswordlessAssertionUpdatesTheLegacyCredentialAndConsumesItsChallenge(): void
+    public function testAssertionUpdatesTheLegacyCredentialAndConsumesItsChallenge(): void
     {
         $credential = $this->createLegacyCredential();
-        $challengeKey = 'webauthn_assertion_' . $this->token;
-        $this->redis->set($challengeKey, WebAuthnV524Fixture::ASSERTION_REQUEST_OPTIONS_JSON);
+        $challengeKey = 'webauthn_challenge:' . $this->token;
+        $this->redis->set($challengeKey, self::challenge(WebAuthnV524Fixture::ASSERTION_REQUEST_OPTIONS_JSON));
 
-        $result = WebAuthn::assertHandle($this->token, json_decode(
+        $result = WebAuthn::assertHandle((new User())->findOrFail(1), $this->token, json_decode(
             WebAuthnV524Fixture::ASSERTION_RESPONSE_JSON,
             true,
             flags: JSON_THROW_ON_ERROR
@@ -143,26 +140,39 @@ final class WebAuthnCompatibilityTest extends TestCase
         self::assertSame(1, $result['ret']);
         self::assertSame(1, $result['user']->id);
         $stored = (new MFADevice())->findOrFail($credential->id);
-        $source = WebAuthn::getSerializer()->deserialize(
+        $source = WebAuthn::serializer()->deserialize(
             $stored->body,
-            PublicKeyCredentialSource::class,
+            CredentialRecord::class,
             'json'
         );
         self::assertSame(123, $source->counter);
+        self::assertSame('localhost', $source->rpId);
         self::assertNotNull($stored->used_at);
         self::assertFalse($this->redis->get($challengeKey));
+    }
+
+    public function testPasswordlessAssertionNeedsAnUnlockedDevice(): void
+    {
+        $credential = $this->createLegacyCredential();
+        $this->redis->set('webauthn_challenge:login:' . $this->token, self::challenge(WebAuthnV524Fixture::ASSERTION_REQUEST_OPTIONS_JSON));
+
+        $result = WebAuthn::loginHandle($this->token, json_decode(
+            WebAuthnV524Fixture::ASSERTION_RESPONSE_JSON,
+            true,
+            flags: JSON_THROW_ON_ERROR
+        ));
+
+        self::assertSame(0, $result['ret']);
+        self::assertNull((new MFADevice())->findOrFail($credential->id)->used_at);
     }
 
     public function testWrongChallengeRejectsWithoutMutatingTheCredential(): void
     {
         $credential = $this->createLegacyCredential();
-        $challengeKey = 'webauthn_assertion_' . $this->token;
-        $this->redis->set(
-            $challengeKey,
-            WebAuthnV524Fixture::WRONG_CHALLENGE_REQUEST_OPTIONS_JSON
-        );
+        $challengeKey = 'webauthn_challenge:' . $this->token;
+        $this->redis->set($challengeKey, self::challenge(WebAuthnV524Fixture::WRONG_CHALLENGE_REQUEST_OPTIONS_JSON));
 
-        $result = WebAuthn::assertHandle($this->token, json_decode(
+        $result = WebAuthn::assertHandle((new User())->findOrFail(1), $this->token, json_decode(
             WebAuthnV524Fixture::ASSERTION_RESPONSE_JSON,
             true,
             flags: JSON_THROW_ON_ERROR
@@ -173,6 +183,11 @@ final class WebAuthnCompatibilityTest extends TestCase
         self::assertSame(WebAuthnV524Fixture::LEGACY_CREDENTIAL_SOURCE_JSON, $stored->body);
         self::assertNull($stored->used_at);
         self::assertFalse($this->redis->get($challengeKey));
+    }
+
+    private static function challenge(string $options): string
+    {
+        return Base64UrlSafe::decodeNoPadding(json_decode($options, true, flags: JSON_THROW_ON_ERROR)['challenge']);
     }
 
     private function createLegacyCredential(): MFADevice

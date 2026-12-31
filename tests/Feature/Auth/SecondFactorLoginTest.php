@@ -7,228 +7,13 @@ use App\Models\MFADevice;
 use App\Models\User;
 use App\Services\Cache;
 use App\Services\MFA\PendingLogin;
-use App\Services\MFA\WebAuthn;
 use Ramsey\Uuid\Uuid;
 use Tests\Fixtures\SoftwareSecurityKey;
-use Vectorface\GoogleAuthenticator;
 
-const SECOND_FACTOR_EMAIL_PATTERN = 'secondfactor%@example.invalid';
-const SECOND_FACTOR_ORIGIN = 'https://test.example.com';
-const SECOND_FACTOR_PASSWORD = 'correct horse battery';
+require_once __DIR__ . '/../../Fixtures/second-factor.php';
 
-function secondFactorServer(): array
-{
-    for ($attempt = 0; $attempt < 10; $attempt++) {
-        // Below the ephemeral ports: connecting to one of those that nobody listens on can end up at itself.
-        $port = random_int(20000, 32767);
-        $null = ['file', '/dev/null', 'w'];
-        $process = proc_open(
-            [PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/../../Fixtures/panel-router.php'],
-            [0 => ['file', '/dev/null', 'r'], 1 => $null, 2 => $null],
-            $pipes
-        );
-
-        for ($i = 0; $i < 60 && proc_get_status($process)['running']; $i++) {
-            $socket = secondFactorConnect($port);
-
-            if ($socket !== false) {
-                fclose($socket);
-                // If another server had the port and answered, this one exits now.
-                usleep(50000);
-
-                if (proc_get_status($process)['running']) {
-                    return [$process, $port];
-                }
-            }
-
-            usleep(50000);
-        }
-
-        proc_terminate($process);
-        proc_close($process);
-    }
-
-    throw new RuntimeException('could not start the PHP built-in server');
-}
-
-function secondFactorConnect(int $port)
-{
-    set_error_handler(static fn (): bool => true);
-
-    try {
-        return fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
-    } finally {
-        restore_error_handler();
-    }
-}
-
-// The panel only sets Secure cookies, which curl does not send back over HTTP.
-function secondFactorRequest(array &$jar, string $method, string $path, ?array $body = null): array
-{
-    $headers = ['Host: test.example.com', 'User-Agent: pest'];
-
-    if ($jar !== []) {
-        $headers[] = 'Cookie: ' . implode('; ', array_map(
-            static fn (string $name, string $value): string => $name . '=' . $value,
-            array_keys($jar),
-            $jar
-        ));
-    }
-
-    $curl = curl_init('http://127.0.0.1:' . test()->secondFactorPort . $path);
-    curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true]);
-
-    if ($body !== null) {
-        $headers[] = 'Content-Type: application/json';
-        curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
-    }
-
-    curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
-    $answer = curl_exec($curl);
-
-    if ($answer === false) {
-        throw new RuntimeException("{$method} {$path}: " . curl_error($curl));
-    }
-
-    [$head, $content] = explode("\r\n\r\n", $answer, 2) + ['', ''];
-    $response = [
-        'status' => curl_getinfo($curl, CURLINFO_HTTP_CODE),
-        'location' => null,
-        'redirect' => null,
-        'cookies' => [],
-        'body' => $content,
-        'json' => json_decode($content, true),
-    ];
-
-    foreach (explode("\r\n", $head) as $line) {
-        [$name, $value] = explode(': ', $line, 2) + ['', ''];
-
-        if (strcasecmp($name, 'Location') === 0) {
-            $response['location'] = $value;
-        } elseif (strcasecmp($name, 'HX-Redirect') === 0) {
-            $response['redirect'] = $value;
-        } elseif (strcasecmp($name, 'Set-Cookie') === 0) {
-            [$pair] = explode(';', $value, 2);
-            [$cookie, $content] = explode('=', $pair, 2);
-            $response['cookies'][$cookie] = $value;
-
-            if ($content === '' || $content === 'deleted') {
-                unset($jar[$cookie]);
-            } else {
-                $jar[$cookie] = $content;
-            }
-        }
-    }
-
-    return $response;
-}
-
-function secondFactorUser(): User
-{
-    $user = new User();
-    $user->email = 'secondfactor' . bin2hex(random_bytes(6)) . '@example.invalid';
-    $user->user_name = 'secondfactor';
-    $user->pass = quickPasswordHash(SECOND_FACTOR_PASSWORD);
-    $user->api_token = bin2hex(random_bytes(32));
-    $user->port = random_int(20000, 60000);
-    $user->passwd = bin2hex(random_bytes(16));
-    $user->uuid = Uuid::uuid4()->toString();
-    $user->class_expire = date('Y-m-d H:i:s', strtotime('+1 year'));
-    $user->theme = 'tabler';
-    $user->locale = 'zh_CN';
-    $user->save();
-
-    return $user;
-}
-
-function secondFactorDevice(User $user, string $type, array $body): void
-{
-    $device = new MFADevice();
-    $device->userid = $user->id;
-    $device->name = strtoupper($type);
-    $device->rawid = strtoupper($type);
-    $device->body = json_encode($body);
-    $device->type = $type;
-    $device->created_at = date('Y-m-d H:i:s');
-    $device->save();
-}
-
-function secondFactorTotp(User $user): string
-{
-    $secret = (new GoogleAuthenticator())->createSecret(32);
-    secondFactorDevice($user, 'totp', ['token' => $secret]);
-
-    return $secret;
-}
-
-function secondFactorCode(string $secret): string
-{
-    return (new GoogleAuthenticator())->getCode($secret);
-}
-
-function secondFactorWrongCode(string $secret): string
-{
-    $slice = intdiv(time(), 30);
-    $valid = array_map(
-        static fn (int $offset): string => (new GoogleAuthenticator())->getCode($secret, $slice + $offset),
-        range(-2, 3)
-    );
-
-    for ($code = 0; in_array(sprintf('%06d', $code), $valid, true); $code++);
-
-    return sprintf('%06d', $code);
-}
-
-function secondFactorPassword(array &$jar, User $user): array
-{
-    return secondFactorRequest($jar, 'POST', '/auth/login', [
-        'email' => $user->email,
-        'password' => SECOND_FACTOR_PASSWORD,
-        'remember_me' => 'false',
-    ]);
-}
-
-function secondFactorIsLoggedIn(array $jar, User $user): bool
-{
-    $response = secondFactorRequest($jar, 'GET', '/user/profile');
-
-    return $response['status'] === 200 && ($jar['uid'] ?? null) === (string) $user->id;
-}
-
-function secondFactorKeys(): array
-{
-    $redis = (new Cache())->initRedis();
-
-    return array_merge($redis->keys('mfa_login_*'), $redis->keys('fido_assertion_*'), $redis->keys('webauthn_assertion_*'));
-}
-
-function secondFactorRegisterKey(User $user, SoftwareSecurityKey $key, string $path): array
-{
-    $jar = [];
-    secondFactorPassword($jar, $user);
-    $options = secondFactorRequest($jar, 'GET', $path)['json'];
-
-    return secondFactorRequest($jar, 'POST', $path, $key->register($options, SECOND_FACTOR_ORIGIN, 'test key'));
-}
-
-beforeEach(function () {
-    $keys = secondFactorKeys();
-
-    if ($keys !== []) {
-        (new Cache())->initRedis()->del($keys);
-    }
-
-    [$this->secondFactorProcess, $this->secondFactorPort] = secondFactorServer();
-});
-
-afterEach(function () {
-    proc_terminate($this->secondFactorProcess);
-    proc_close($this->secondFactorProcess);
-
-    $users = (new User())->where('email', 'like', SECOND_FACTOR_EMAIL_PATTERN);
-    (new MFADevice())->whereIn('userid', $users->pluck('id'))->delete();
-    $users->delete();
-});
+beforeEach(fn () => secondFactorStart());
+afterEach(fn () => secondFactorStop());
 
 describe('second factor of a login', function () {
     it('keeps the logins of two visitors apart', function () {
@@ -431,7 +216,7 @@ describe('second factor of a login', function () {
         $pending = $jar;
         secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)]);
 
-        expect(strtotime($expires[1] ?? ''))->toBeBetween($before + 300, $after + 300)
+        expect(strtotime($expires[1] ?? ''))->toBeBetween($before + 600, $after + 600)
             ->and(strtolower($issued))->toContain('httponly')->toContain('secure')->toContain('samesite=lax')
             ->and(secondFactorIsLoggedIn($jar, $user))->toBeTrue()
             ->and($jar)->not->toHaveKey('mfa_login')
@@ -453,7 +238,7 @@ describe('second factor turned off by an administrator', function () {
         }
     });
 
-    it('is off for that user only and leaves the passkey', function () use ($types) {
+    it('is off for that user only', function () use ($types) {
         $admin = secondFactorUser();
         $admin->is_admin = 1;
         $admin->save();
@@ -462,8 +247,8 @@ describe('second factor turned off by an administrator', function () {
 
         expect(secondFactorPassword($before, $this->alice)['redirect'])->toBe('/auth/mfa')
             ->and(secondFactorRequest($adminJar, 'DELETE', '/admin/user/' . $this->alice->id . '/mfa')['json'])
-            ->toBe(['ret' => 1, 'msg' => '已关闭两步验证'])
-            ->and($types($this->alice))->toBe(['passkey'])
+            ->toBe(['ret' => 1, 'msg' => '已清掉全部验证方式'])
+            ->and($types($this->alice))->toBe([])
             ->and($types($this->bob))->toBe(['fido', 'passkey', 'totp'])
             ->and(secondFactorPassword($after, $this->alice)['redirect'])->toBe('/user')
             ->and(secondFactorIsLoggedIn($after, $this->alice))->toBeTrue();
@@ -474,7 +259,7 @@ describe('second factor turned off by an administrator', function () {
         (new Tool(['xcat', 'Tool', 'disableMfa', ' ' . strtoupper($this->alice->email)]))->boot();
         ob_end_clean();
 
-        expect($types($this->alice))->toBe(['passkey'])
+        expect($types($this->alice))->toBe([])
             ->and($types($this->bob))->toBe(['fido', 'passkey', 'totp']);
     });
 
@@ -546,6 +331,7 @@ describe('failed logins', function () {
 
         for ($i = 1; $i <= 6; $i++) {
             $jar = [];
+            $this->secondFactorTime += 30;
             secondFactorPassword($jar, $user);
             expect(secondFactorRequest($jar, 'POST', '/auth/totp', ['code' => secondFactorCode($secret)])['json']['ret'])->toBe(1);
         }
@@ -558,8 +344,7 @@ describe('passkey login', function () {
         [$aliceKey, $bobKey] = [new SoftwareSecurityKey(), new SoftwareSecurityKey()];
 
         foreach ([[$alice, $aliceKey], [$bob, $bobKey]] as [$user, $key]) {
-            $options = WebAuthn::registerRequest($user);
-            expect(WebAuthn::registerHandle($user, $key->register($options, SECOND_FACTOR_ORIGIN, 'passkey'))['ret'])->toBe(1);
+            expect(secondFactorRegisterKey($user, $key, '/user/webauthn')['json']['ret'])->toBe(1);
         }
 
         [$aliceJar, $bobJar] = [[], []];
@@ -658,8 +443,8 @@ describe('registering a second factor', function () {
         [$aliceJar, $bobJar] = [[], []];
         secondFactorPassword($aliceJar, $alice);
         secondFactorPassword($bobJar, $bob);
-        $aliceSecret = secondFactorRequest($aliceJar, 'GET', '/user/totp')['json']['token'];
-        $bobSecret = secondFactorRequest($bobJar, 'GET', '/user/totp')['json']['token'];
+        $aliceSecret = secondFactorStartTotp($aliceJar)['token'];
+        $bobSecret = secondFactorStartTotp($bobJar)['token'];
 
         expect(secondFactorRequest($aliceJar, 'POST', '/user/totp', ['code' => secondFactorCode($aliceSecret)])['json']['ret'])->toBe(1)
             ->and(secondFactorRequest($bobJar, 'POST', '/user/totp', ['code' => secondFactorCode($bobSecret)])['json']['ret'])->toBe(1);
@@ -668,13 +453,13 @@ describe('registering a second factor', function () {
     it('takes a code that is no text for a wrong one', function () {
         [$user, $jar] = [secondFactorUser(), []];
         secondFactorPassword($jar, $user);
-        secondFactorRequest($jar, 'GET', '/user/totp');
+        secondFactorStartTotp($jar);
 
         expect(secondFactorRequest($jar, 'POST', '/user/totp', ['code' => ['1']])['json'])
             ->toBe(['ret' => 0, 'msg' => '验证码错误']);
     });
 
-    it('explains a request that has expired', function (string $path) {
+    it('explains a request that has expired', function (string $path, array $answer) {
         $user = secondFactorUser();
         $jar = [];
         secondFactorPassword($jar, $user);
@@ -683,6 +468,10 @@ describe('registering a second factor', function () {
         $response = secondFactorRequest($jar, 'POST', $path, (new SoftwareSecurityKey())->register($options, SECOND_FACTOR_ORIGIN, 'late'));
 
         expect($response['status'])->toBe(200)
-            ->and($response['json'])->toBe(['ret' => 0, 'msg' => '注册请求已过期，请重试', 'expired' => true]);
-    })->with(['/user/totp', '/user/fido', '/user/webauthn']);
+            ->and($response['json'])->toBe($answer);
+    })->with([
+        ['/user/totp', ['ret' => 0, 'msg' => '二维码已过期，请重新启用', 'expired' => true]],
+        ['/user/fido', ['ret' => 0, 'msg' => '注册请求已过期，请重新添加']],
+        ['/user/webauthn', ['ret' => 0, 'msg' => '注册请求已过期，请重新添加']],
+    ]);
 });

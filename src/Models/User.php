@@ -9,6 +9,7 @@ use App\Services\IM;
 use App\Services\IM\ImType;
 use App\Services\IM\Telegram;
 use App\Services\NoticeLink;
+use App\Services\RateLimit;
 use App\Utils\Tools;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Query\Builder;
@@ -310,9 +311,12 @@ final class User extends Model
         (new Link())->where('userid', $uid)->delete();
         (new LoginIp())->where('userid', $uid)->delete();
         (new SubscribeLog())->where('user_id', $uid)->delete();
+
+        $deleted = $this->delete();
+        // After the user, whose row the registration of a device locks.
         (new MFADevice())->where('userid', $uid)->delete();
 
-        return $this->delete();
+        return $deleted;
     }
 
     public function bindIM(ImType $type, string $value): bool
@@ -404,19 +408,23 @@ final class User extends Model
 
     public function checkMfaStatus(): array
     {
-        $fido = (new MFADevice())->where('userid', $this->id)->where('type', 'fido')->first();
-        $totp = (new MFADevice())->where('userid', $this->id)->where('type', 'totp')->first();
-        $hasFido = $fido !== null;
-        $hasTotp = $totp !== null;
-        if (! $hasFido && ! $hasTotp) {
-            return ['require' => false];
-        }
-        return ['require' => true, 'fido' => $hasFido, 'totp' => $hasTotp];
+        $devices = MFADevice::query()->where('userid', $this->id)->get();
+        $totp = $devices->contains('type', 'totp');
+        $key = $devices->contains(static fn (MFADevice $device): bool => $device->isKeyForThisSite());
+
+        // Templates that do not know elsewhere show the button, whose answer explains it.
+        return [
+            'require' => $devices->contains(static fn (MFADevice $device): bool => $device->isSecondFactor()),
+            'totp' => $totp,
+            'fido' => $key || ! $totp,
+            'elsewhere' => ! $key && ! $totp,
+        ];
     }
 
     public function disableMfa(): void
     {
-        (new MFADevice())->where('userid', $this->id)->whereIn('type', ['totp', 'fido'])->delete();
+        (new MFADevice())->where('userid', $this->id)->delete();
+        (new RateLimit())->forgetWrongCodes($this->id);
     }
 
     protected static function isSeenByNodes(string $column): bool

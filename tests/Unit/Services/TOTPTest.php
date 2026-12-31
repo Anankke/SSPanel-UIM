@@ -1,44 +1,31 @@
 <?php
 
+use App\Models\User;
 use App\Services\DB;
 use App\Services\MFA\TOTP;
-use App\Models\User;
 
 beforeEach(function () {
     DB::init();
     DB::connection()->beginTransaction();
-    $this->originalEnv = $_ENV;
 });
 
-afterEach(function () {
-    $_ENV = $this->originalEnv;
-    DB::connection()->rollBack();
-});
+afterEach(fn () => DB::connection()->rollBack());
 
-describe('TOTP::generateGaToken', function () {
-    it('generates valid token string', function () {
-        $token = TOTP::generateGaToken();
+it('names the site and the account in the address of the QR code', function (string $site, string $label, ?string $issuer) {
+    siteSetting('appName', $site);
+    $user = new User();
+    $user->email = 'test@example.com';
+    $url = parse_url(TOTP::url($user, 'JBSWY3DPEHPK3PXP'));
+    parse_str($url['query'], $query);
 
-        expect($token)
-            ->toBeString()
-            ->and(strlen($token))->toBeGreaterThan(0)
-            ->and(strlen($token))->toBe(32);
-    });
-});
-
-describe('TOTP::getGaUrl', function () {
-    it('generates valid Google Authenticator URL', function () {
-        siteSetting('appName', 'Test');
-        $user = new User();
-        $user->email = 'test@example.com';
-        $token = 'SECRET';
-        
-        $url = TOTP::getGaUrl($user, $token);
-
-        expect($url)
-            ->toContain('otpauth://totp/')
-            ->toContain('Test:' . rawurlencode($user->email))
-            ->toContain('issuer=' . rawurlencode('Test'))
-            ->toContain('secret=' . $token);
-    });
-});
+    expect($url['scheme'] . '://' . $url['host'])->toBe('otpauth://totp')
+        ->and(rawurldecode(ltrim($url['path'], '/')))->toBe($label)
+        ->and($query['secret'])->toBe('JBSWY3DPEHPK3PXP')
+        ->and($query['issuer'] ?? null)->toBe($issuer);
+})->with([
+    ['Test', 'Test:test@example.com', 'Test'],
+    ['我的站', '我的站:test@example.com', '我的站'],
+    ['Test: one', 'Test  one:test@example.com', 'Test  one'],
+    ['', 'test@example.com', null],
+    [':', 'test@example.com', null],
+]);

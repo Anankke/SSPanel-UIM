@@ -4,6 +4,10 @@
     src: url(../fonts/material-icons.woff2?v=5243aa0c) format('woff2');
 }
 
+[hidden] {
+    display: none !important;
+}
+
 .material-icons {
     font-family: 'Material Icons';
     font-size: 24px;

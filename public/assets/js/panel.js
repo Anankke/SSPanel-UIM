@@ -5,6 +5,7 @@
     const byId = (id) => document.getElementById(id);
     const waiting = new Set();
     let watched;
+    let asking = 0;
 
     function showFailure(status) {
         const reasons = { 0: '网络连接失败，请稍后再试', 413: '内容太大，服务器没有收下' };
@@ -83,6 +84,8 @@
                 return unfinished;
             case 'InvalidStateError':
                 return '这个设备已经添加过了';
+            case 'SecurityError':
+                return '这个网址用不了通行密钥，请换回本站的主网址';
             default:
                 console.error(error);
 
@@ -95,8 +98,8 @@
         new QRCode(id, { text: text, width: size, height: size });
     }
 
-    function reloadSoon() {
-        setTimeout(() => window.location.reload(), 1000);
+    function showDevicesSoon() {
+        setTimeout(() => window.location.replace('/user/edit?tab=login_security'), 1000);
     }
 
     window.setValue = function (id, value) {
@@ -166,30 +169,42 @@
         }
     };
 
-    window.authenticate = async function (url, again = false) {
+    async function askForKey(url) {
         const options = await fetchJson(url);
 
         if (options === null) {
-            return;
+            return null;
         }
 
         if (options.redir) {
             window.location.href = options.redir;
-            return;
+            return null;
         }
 
         if (options.ret === 0) {
             window.showResult(false, options.msg);
+            return null;
+        }
+
+        try {
+            return await SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: options });
+        } catch (error) {
+            window.showResult(false, explainKeyError(error, '验证没有完成：已取消，或者这台设备上没有本站的密钥', '验证没有成功，请重试'));
+            return null;
+        }
+    }
+
+    window.authenticate = async function (url, again = false) {
+        const assertion = await askForKey(url);
+
+        if (assertion === null) {
             return;
         }
 
-        let assertion;
+        const remember = byId('remember_me');
 
-        try {
-            assertion = await SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: options });
-        } catch (error) {
-            window.showResult(false, explainKeyError(error, '验证没有完成：已取消，或者这台设备上没有本站的密钥', '验证没有成功，请重试'));
-            return;
+        if (remember !== null) {
+            assertion.remember_me = String(remember.checked);
         }
 
         const result = await postJson(url, assertion);
@@ -212,13 +227,75 @@
         }
     };
 
-    window.registerDevice = async function (url, expired) {
-        const options = await fetchJson(url);
+    // perform() gets what proves it is the user and whether the dialog is still open, and tells whether it is done with the dialog.
+    async function askIdentity(title, perform) {
+        const form = byId('identity-form');
 
-        if (options === null) {
+        if (form === null) {
+            const refusal = await fetchJson('/user/totp');
+
+            if (refusal !== null) {
+                window.showResult(false, refusal.msg);
+            }
+
             return;
         }
 
+        const turn = ++asking;
+        const isOpen = () => turn === asking && form.offsetParent !== null;
+
+        async function prove(proof) {
+            byId('identity-submit').disabled = true;
+
+            if (await perform(proof, isOpen) && isOpen()) {
+                window.identityDialog.hide();
+            }
+
+            byId('identity-submit').disabled = false;
+        }
+
+        const input = byId('identity_password') ?? byId('identity_code');
+
+        byId('identity-title').textContent = title;
+        form.hidden = false;
+        byId('identity-submit').hidden = input === null;
+        byId('identity-submit').disabled = false;
+        byId('identity-next').hidden = true;
+        form.onsubmit = function (event) {
+            event.preventDefault();
+            prove({ [input.id]: input.value });
+        };
+
+        if (input !== null) {
+            input.value = '';
+        }
+
+        const key = byId('identity-key');
+
+        if (key !== null) {
+            key.onclick = async function () {
+                const assertion = await askForKey('/user/identity');
+
+                if (assertion !== null && isOpen()) {
+                    prove({ identity_key: JSON.stringify(assertion) });
+                }
+            };
+        }
+
+        window.identityDialog.show();
+    }
+
+    async function send(method, url, data) {
+        const result = await fetchJson(url, { method: method, body: encode(data) });
+
+        if (result !== null && result.ret === 0) {
+            window.showResult(false, result.msg);
+        }
+
+        return result === null || result.ret === 0 ? null : result;
+    }
+
+    async function createKey(url, options) {
         let device;
 
         try {
@@ -228,7 +305,7 @@
             return;
         }
 
-        device.name = expired ? expired.name : window.prompt('请输入设备名称:');
+        device.name = window.prompt('请输入设备名称:');
 
         const result = await postJson(url, device);
 
@@ -236,41 +313,88 @@
             return;
         }
 
-        if (result.expired && !expired) {
-            window.registerDevice(url, device);
-            return;
-        }
-
         window.showResult(result.ret === 1, result.msg);
 
         if (result.ret === 1) {
-            reloadSoon();
+            showDevicesSoon();
         }
-    };
-
-    async function drawTotp() {
-        const result = await fetchJson('/user/totp');
-
-        if (result === null) {
-            return false;
-        }
-
-        if (result.ret !== 1) {
-            window.showResult(false, result.msg);
-            return false;
-        }
-
-        drawQrCode('qrcode', result.url, 256);
-        window.setValue('totpSecret', result.token);
-        window.setValue('totpCode', '');
-
-        return true;
     }
 
-    window.startTotp = async function (showDialog) {
-        if (await drawTotp()) {
+    window.registerDevice = function (url) {
+        askIdentity(url === '/user/fido' ? '添加安全密钥' : '添加通行密钥', async function (proof, isOpen) {
+            const options = await send('POST', url + '/start', proof);
+
+            if (options === null || !isOpen()) {
+                return false;
+            }
+
+            if (!proof.identity_key) {
+                createKey(url, options);
+                return true;
+            }
+
+            // Safari opens one passkey dialog per click.
+            byId('identity-form').hidden = true;
+            byId('identity-submit').hidden = true;
+            byId('identity-next').hidden = false;
+            byId('identity-next').onclick = function () {
+                window.identityDialog.hide();
+                createKey(url, options);
+            };
+
+            return false;
+        });
+    };
+
+    window.deleteDevice = function (url, title) {
+        askIdentity(title, async function (proof) {
+            const result = await send('DELETE', url, proof);
+
+            if (result === null) {
+                return false;
+            }
+
+            window.showResult(true, result.msg);
+            showDevicesSoon();
+
+            return true;
+        });
+    };
+
+    window.changeEmail = function () {
+        askIdentity('修改邮箱', async function (proof) {
+            const result = await send('POST', '/user/edit/email', {
+                ...proof,
+                newemail: byId('new-email').value,
+                emailcode: byId('email-code')?.value,
+            });
+
+            if (result === null) {
+                return false;
+            }
+
+            window.setValue('email', result.data.email);
+            window.showResult(true, result.msg);
+
+            return true;
+        });
+    };
+
+    window.startTotp = function (showDialog) {
+        askIdentity('启用 TOTP', async function (proof, isOpen) {
+            const result = await send('POST', '/user/totp/start', proof);
+
+            if (result === null || !isOpen()) {
+                return false;
+            }
+
+            drawQrCode('qrcode', result.url, 256);
+            window.setValue('totpSecret', result.token);
+            window.setValue('totpCode', '');
             showDialog();
-        }
+
+            return true;
+        });
     };
 
     window.confirmTotp = async function (hideDialog) {
@@ -280,19 +404,14 @@
             return;
         }
 
-        if (result.expired) {
-            if (await drawTotp()) {
-                window.showResult(false, '刚才的二维码过期了，已经换成新的，请重新扫描');
-            }
-
-            return;
-        }
-
         window.showResult(result.ret === 1, result.msg);
 
-        if (result.ret === 1) {
+        if (result.ret === 1 || result.expired) {
             hideDialog();
-            reloadSoon();
+        }
+
+        if (result.ret === 1) {
+            showDevicesSoon();
         }
     };
 

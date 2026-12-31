@@ -94,15 +94,17 @@ return static function (Slim\App $app): void {
         // 发送验证邮件
         $group->post('/edit/send', App\Controllers\AuthController::class . ':sendVerify');
         // MFA
-        $group->get('/totp', App\Controllers\User\MFAController::class . ':totpRegisterRequest');
+        $group->get('/identity', App\Controllers\User\MFAController::class . ':identityRequest');
+        $group->get('/{type:totp|webauthn|fido}', App\Controllers\User\MFAController::class . ':registerRequest');
+        $group->post('/totp/start', App\Controllers\User\MFAController::class . ':totpRegisterRequest');
         $group->post('/totp', App\Controllers\User\MFAController::class . ':totpRegisterHandle');
         $group->delete('/totp', App\Controllers\User\MFAController::class . ':totpDelete');
-        $group->get('/webauthn', App\Controllers\User\MFAController::class . ':webauthnRegisterRequest');
+        $group->post('/webauthn/start', App\Controllers\User\MFAController::class . ':webauthnRegisterRequest');
         $group->post('/webauthn', App\Controllers\User\MFAController::class . ':webauthnRegisterHandle');
-        $group->delete('/webauthn/{id:[0-9]+}', App\Controllers\User\MFAController::class . ':webauthnDelete');
-        $group->get('/fido', App\Controllers\User\MFAController::class . ':fidoRegisterRequest');
+        $group->delete('/webauthn/{id:[0-9]+}', App\Controllers\User\MFAController::class . ':keyDelete');
+        $group->post('/fido/start', App\Controllers\User\MFAController::class . ':fidoRegisterRequest');
         $group->post('/fido', App\Controllers\User\MFAController::class . ':fidoRegisterHandle');
-        $group->delete('/fido/{id:[0-9]+}', App\Controllers\User\MFAController::class . ':fidoDelete');
+        $group->delete('/fido/{id:[0-9]+}', App\Controllers\User\MFAController::class . ':keyDelete');
         // 账户余额
         $group->get('/money', App\Controllers\User\MoneyController::class . ':index');
         $group->post('/giftcard', App\Controllers\User\MoneyController::class . ':applyGiftCard');

@@ -5,13 +5,13 @@
         <div class="cardbtn-edit">
             <p>
                 <strong>{$device->name|default:'未命名'}</strong><br>
+                {if $path === '/user/fido'}安全密钥，不能直接登录<br>{elseif ! $device->is_second_factor}用它登录过一次，才当第二步<br>{/if}
                 添加时间：{$device->created_at}<br>
                 上次使用：{$device->used_at|default:'从未使用'}
             </p>
             <div class="account-flex">
-                <button class="btn btn-flat" type="button" title="删除" aria-label="删除"
-                        hx-delete="{$path}/{$device->id}" hx-swap="none" hx-disabled-elt="this"
-                        hx-confirm="确认删除此设备？"><i class="icon icon-lg">delete</i></button>
+                <button class="btn btn-flat" type="button" title="删除" aria-label="删除" data-title="删除「{$device->name|default:'未命名'}」"
+                        onclick="deleteDevice('{$path}/{$device->id}', this.dataset.title)"><i class="icon icon-lg">delete</i></button>
             </div>
         </div>
     {/foreach}
@@ -281,13 +281,7 @@
                                 <div class="cardbtn-edit">
                                     <div class="card-heading">登录邮箱</div>
                                     {if $config['enable_change_email']}
-                                        <button class="btn btn-flat" type="button" title="修改邮箱" aria-label="修改邮箱"
-                                                hx-post="/user/edit/email" hx-swap="none" hx-disabled-elt="this" hx-vals='js:{
-                                                    {if $public_setting['reg_email_verify']}
-                                                        emailcode: document.getElementById("email-code").value,
-                                                    {/if}
-                                                    newemail: document.getElementById("new-email").value,
-                                                }'><span class="icon">check</span></button>
+                                        <button class="btn btn-flat" type="button" title="修改邮箱" aria-label="修改邮箱" onclick="changeEmail()"><span class="icon">check</span></button>
                                     {/if}
                                 </div>
                                 <p>当前邮箱：<code id="email">{$user->email}</code></p>
@@ -366,8 +360,7 @@
                                         <div class="account-flex">
                                             <span>禁用</span>
                                             <button class="btn btn-flat" type="button" aria-label="禁用 TOTP"
-                                                    hx-delete="/user/totp" hx-swap="none" hx-disabled-elt="this"
-                                                    hx-confirm="确认禁用TOTP？"><i class="icon icon-lg">not_interested</i></button>
+                                                    onclick="deleteDevice('/user/totp', '禁用 TOTP')"><i class="icon icon-lg">not_interested</i></button>
                                         </div>
                                     {else}
                                         <div class="text-nowrap">
@@ -386,27 +379,17 @@
                                 <div class="cardbtn-edit">
                                     <div class="card-heading">通行密钥</div>
                                     <div class="text-nowrap">
-                                        <span>注册</span>&nbsp;
-                                        <button class="btn btn-flat" type="button" aria-label="注册通行密钥" id="webauthnReg"><span class="icon">add</span></button>
+                                        <span>添加</span>&nbsp;
+                                        <button class="btn btn-flat" type="button" aria-label="添加通行密钥" id="webauthnReg"><span class="icon">add</span></button>
                                     </div>
                                 </div>
-                                <p>使用生物识别或者安全密钥登录，以取代传统密码。</p>
+                                <p>可以直接登录，也当密码登录的第二步。</p>
+                                {if ($webauthnDevices || $fidoDevices) && ! $totpDevices}
+                                    <p><strong>请再启用 TOTP，换设备、换网址时用它登录。</strong></p>
+                                {/if}
                                 {device_list devices=$webauthnDevices path='/user/webauthn'}
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card margin-bottom-no">
-                        <div class="card-main">
-                            <div class="card-inner">
-                                <div class="cardbtn-edit">
-                                    <div class="card-heading">FIDO <code class="card-tag {if $fidoDevices}tag-green{else}tag-red{/if}">{if $fidoDevices}已启用{else}未启用{/if}</code></div>
-                                    <div class="text-nowrap">
-                                        <span>注册</span>&nbsp;
-                                        <button class="btn btn-flat" type="button" aria-label="注册 FIDO 设备" id="fidoReg"><span class="icon">add</span></button>
-                                    </div>
-                                </div>
-                                <p>登录时需要再用 YubiKey 等硬件安全密钥验证。</p>
                                 {device_list devices=$fidoDevices path='/user/fido'}
+                                <button class="btn btn-flat" type="button" id="fidoReg">添加老式安全密钥</button>
                             </div>
                         </div>
                     </div>
@@ -459,6 +442,44 @@
     </dialog>
 {/if}
 
+<dialog class="modal-dialog modal-xs" id="identity-dialog">
+    <div class="modal-content">
+        <div class="modal-heading">
+            <a class="modal-close" data-dismiss="modal">×</a>
+            <h2 class="modal-title" id="identity-title"></h2>
+        </div>
+        <div class="modal-inner">
+            <form id="identity-form">
+                {if ! $method['require']}
+                    <div class="form-group form-group-label">
+                        <label class="floating-label" for="identity_password">登录密码</label>
+                        <input class="form-control maxwidth-edit" id="identity_password" type="password" autocomplete="current-password" required>
+                    </div>
+                {elseif $method['elsewhere']}
+                    <p>{$none_here}</p>
+                {else}
+                    {if $method['totp']}
+                        <div class="form-group form-group-label">
+                            <label class="floating-label" for="identity_code">TOTP 验证码</label>
+                            <input class="form-control maxwidth-edit" id="identity_code" type="text" inputmode="numeric" autocomplete="one-time-code" required>
+                        </div>
+                    {/if}
+                    {if $method['fido']}
+                        <button class="btn btn-block btn-brand" type="button" id="identity-key">用通行密钥或安全密钥验证本人</button>
+                    {/if}
+                {/if}
+            </form>
+            <button class="btn btn-block btn-brand" type="button" id="identity-next" hidden>已验证，点这里添加</button>
+        </div>
+        <div class="modal-footer">
+            <p class="text-right">
+                <button class="btn btn-flat" data-dismiss="modal" type="button">取消</button>
+                <button class="btn btn-flat btn-brand-accent" id="identity-submit" type="submit" form="identity-form">确认</button>
+            </p>
+        </div>
+    </div>
+</dialog>
+
 {if ! $totpDevices}
     <dialog class="modal-dialog modal-xs" id="totpModal" data-static>
         <div class="modal-content">
@@ -499,6 +520,8 @@
 {literal}
     <script>
         document.querySelector(`[data-tab="${CSS.escape(new URLSearchParams(location.search).get('tab'))}"]`)?.scrollIntoView({ block: 'center' });
+        const identity = document.getElementById('identity-dialog');
+        window.identityDialog = { show: () => identity.showModal(), hide: () => identity.close() };
         document.getElementById('webauthnReg').addEventListener('click', () => registerDevice('/user/webauthn'));
         document.getElementById('fidoReg').addEventListener('click', () => registerDevice('/user/fido'));
         document.getElementById('enableTotp')?.addEventListener('click', () => startTotp(() => document.getElementById('totpModal').showModal()));
