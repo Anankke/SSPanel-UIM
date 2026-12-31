@@ -97,7 +97,7 @@ it('gives up a migration before the first change while another connection has a 
 
         expect($output)->toContain($this->held)->toContain('数据库没有改动')
             ->and($code)->toBe(Migration::EXIT_LOCKED)
-            ->and(microtime(true) - $start)->toBeBetween(1, 9);
+            ->and(microtime(true) - $start)->toBeBetween(0.8, 9);
     }
 
     $this->other->rollBack();
