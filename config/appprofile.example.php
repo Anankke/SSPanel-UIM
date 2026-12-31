@@ -203,7 +203,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
             ],
             'auto_route' => true,
             'strict_route' => true,
-            'mtu' => 1400,
             'udp_timeout' => 60,
         ],
     ],

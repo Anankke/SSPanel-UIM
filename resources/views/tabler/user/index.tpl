@@ -210,7 +210,7 @@
                                 </p>
                             </div>
 
-                            {if $public_setting['display_clients']}
+                            {if $public_setting['display_clients']|default:true}
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 
@@ -231,8 +231,8 @@
                             
                             {/if}
 
-                            <div class="{if $public_setting['display_clients']}collapse {/if}mt-3" id="all-platforms">
-                                {if $public_setting['display_clients']}
+                            <div class="{if $public_setting['display_clients']|default:true}collapse {/if}mt-3" id="all-platforms">
+                                {if $public_setting['display_clients']|default:true}
                                 <div class="accordion" id="platform-accordion">
                                 </div>
                                 {/if}
