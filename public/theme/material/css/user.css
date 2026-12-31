@@ -411,6 +411,78 @@ button.btn-dl {
     margin: 0;
 }
 
+.node-choice {
+    margin-bottom: 24px;
+    scroll-margin-top: 72px;
+}
+
+.node-choice-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+@supports selector(::details-content) {
+    .node-choice-options details {
+        display: contents;
+    }
+
+    .node-choice-options details::details-content {
+        flex-basis: 100%;
+    }
+
+    .node-choice-options details:not([open])::details-content {
+        display: none;
+    }
+}
+
+.node-choice .btn-dl {
+    margin: 0;
+    padding: 8px 12px;
+    color: inherit;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.node-choice .btn-dl[aria-current],
+.node-choice .btn-dl:has(:checked) {
+    border-color: #399af2;
+    color: #399af2;
+}
+
+.node-choice .btn-dl:focus-visible,
+.node-choice .btn-dl:has(:focus-visible) {
+    outline: 2px solid #399af2;
+    outline-offset: 2px;
+}
+
+.node-choice .btn-dl input {
+    position: static;
+    margin: 0;
+    vertical-align: middle;
+    accent-color: #399af2;
+}
+
+.node-choice .btn-dl .icon {
+    top: 0;
+    font-size: 18px;
+}
+
+.node-choice fieldset {
+    margin: 16px 0;
+}
+
+.node-choice label.btn-dl {
+    margin: 4px 8px 4px 0;
+}
+
+.node-choice legend {
+    margin: 0;
+    border: 0;
+    font-size: 14px;
+}
+
 .payback-list {
     max-height: 520px;
     overflow-y: auto;

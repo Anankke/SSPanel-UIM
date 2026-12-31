@@ -17,9 +17,9 @@ use function preg_replace;
 use function trim;
 
 /**
- * @property int    $id         记录ID
- * @property string $code       邀请码
- * @property int    $user_id    用户ID
+ * @property int $id
+ * @property string $code
+ * @property int $user_id
  * @property string $note
  *
  * @mixin Builder
@@ -31,9 +31,6 @@ final class InviteCode extends Model
     protected $connection = 'default';
     protected $table = 'user_invite_code';
 
-    /**
-     * @return string why nobody can sign up with the code of this user now, '' if they can
-     */
     public static function refusal(User $inviter): string
     {
         $needed = (int) Config::obtain('invite_min_class');
@@ -59,9 +56,7 @@ final class InviteCode extends Model
         return self::query()->where('user_id', $user_id)->orderBy('id')->value('code');
     }
 
-    /**
-     * @return Collection<int, self>
-     */
+    /** @return Collection<int, self> */
     public static function allOf(int $user_id): Collection
     {
         $codes = self::query()->where('user_id', $user_id)->orderBy('id')->get();

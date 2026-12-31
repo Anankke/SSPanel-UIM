@@ -15,9 +15,6 @@ final class Auth
         self::getDriver()->login($uid, $time);
     }
 
-    /**
-     * Has the login of this request go on, when it would end soon.
-     */
     public static function renew(User $signed_in): void
     {
         self::getDriver()->renew($signed_in);
@@ -34,9 +31,6 @@ final class Auth
         return $user;
     }
 
-    /**
-     * For a request that shows whose it is by something else than the login cookies
-     */
     public static function setUser(User $signed_in): void
     {
         global $user;

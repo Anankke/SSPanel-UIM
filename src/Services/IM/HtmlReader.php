@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\IM;
 
-use App\Services\Mail;
+use App\Services\AnnContent;
 use Dom\Element;
 use Dom\HTMLDocument;
 use Dom\Node;
 use Dom\Text;
-use GuzzleHttp\Psr7\Exception\MalformedUriException;
-use GuzzleHttp\Psr7\Uri;
-use GuzzleHttp\Psr7\UriResolver;
 use function array_key_last;
 use function array_pop;
 use function in_array;
@@ -37,30 +34,23 @@ final class HtmlReader
         'header', 'li', 'main', 'nav', 'section', 'summary', 'tr',
     ];
     private const array BOLD = ['b', 'strong', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
-    private const string PAGE = '/user/announcement';
     private const array CODE = ['code', 'kbd', 'pre', 'samp', 'tt'];
 
-    /**
-     * @var list<Span>
-     */
+    /** @var list<Span> */
     private array $spans = [];
     private int $breaks = 0;
     private ?Span $space = null;
     private bool $atMarker = false;
     private int $rowBreaks = 0;
 
-    /**
-     * @var list<int|null>
-     */
+    /** @var list<int|null> */
     private array $lists = [];
 
     private function __construct()
     {
     }
 
-    /**
-     * @return list<Span>
-     */
+    /** @return list<Span> */
     public static function read(string $html): array
     {
         $reader = new self();
@@ -184,9 +174,9 @@ final class HtmlReader
         $text = $text === '' ? '图片' : $text;
         $source = $image->getAttribute('src') ?? '';
 
-        if (! in_array(self::resolve($source)?->getScheme(), ['http', 'https'], true)) {
+        if (! in_array(AnnContent::resolve($source)?->getScheme(), ['http', 'https'], true)) {
             $text .= '（见站内公告）';
-            $source = self::PAGE;
+            $source = AnnContent::PAGE;
         }
 
         $this->write($text, new Span('', url: $style->url ?? self::link($source)));
@@ -205,7 +195,7 @@ final class HtmlReader
         } elseif ($address === '' || self::link($address) !== null || preg_match('/^(mailto|javascript|data|file|cid|[a-z]):/i', $address) === 1) {
             return;
         } else {
-            $address = preg_match('/^[a-z][a-z0-9+.-]*:/i', $address) === 1 ? $address : (string) self::resolve($address);
+            $address = preg_match('/^[a-z][a-z0-9+.-]*:/i', $address) === 1 ? $address : (string) AnnContent::resolve($address);
             $address .= ' ';
         }
 
@@ -222,9 +212,9 @@ final class HtmlReader
 
         if ($this->spans !== []) {
             if ($this->breaks > 0) {
-                $this->add(str_repeat("\n", min($this->breaks, 2)), new Span(''));
+                Span::add($this->spans, new Span(str_repeat("\n", min($this->breaks, 2))));
             } elseif ($this->space !== null && ! $this->atMarker) {
-                $this->add(' ', $this->space);
+                Span::add($this->spans, $this->space->with(' '));
             }
         }
 
@@ -232,18 +222,7 @@ final class HtmlReader
         $this->space = null;
         $this->atMarker = false;
         $this->rowBreaks = 0;
-        $this->add($text, $style);
-    }
-
-    private function add(string $text, Span $style): void
-    {
-        $last = array_key_last($this->spans);
-
-        if ($last !== null && $this->spans[$last]->looksLike($style)) {
-            $this->spans[$last] = $style->with($this->spans[$last]->text . $text);
-        } else {
-            $this->spans[] = $style->with($text);
-        }
+        Span::add($this->spans, $style->with($text));
     }
 
     private static function styleOf(Element $element, Span $style): Span
@@ -262,18 +241,9 @@ final class HtmlReader
         );
     }
 
-    private static function resolve(string $address): ?Uri
-    {
-        try {
-            return UriResolver::resolve(new Uri(Mail::siteUrl() . self::PAGE), new Uri(trim($address)));
-        } catch (MalformedUriException) {
-            return null;
-        }
-    }
-
     private static function link(string $address): ?string
     {
-        $url = self::resolve($address);
+        $url = AnnContent::resolve($address);
 
         return trim($address) !== '' && $url !== null && in_array($url->getScheme(), ['http', 'https'], true)
             && preg_match('/\.|^\[/', $url->getHost()) === 1 ? (string) $url : null;

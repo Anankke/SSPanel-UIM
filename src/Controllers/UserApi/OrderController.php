@@ -50,9 +50,6 @@ final class OrderController extends Base
         );
     }
 
-    /**
-     * The coupon is checked once more, for the period chosen, when the order is placed.
-     */
     public function checkCoupon(ServerRequest $request, Response $response): ResponseInterface
     {
         $code = UserCoupon::canonical(self::input($request, 'code'));
@@ -199,7 +196,6 @@ final class OrderController extends Base
             }
         }
 
-        // Clients ask for the payment of a free order too, which was settled when it was placed.
         if ($invoice->isPaid()) {
             return self::answer($response, true, ['type' => PaymentMethod::PAID]);
         }
@@ -222,9 +218,7 @@ final class OrderController extends Base
         return $product !== null && Plan::forSale($product) ? $product : throw new RequestRefused('套餐不存在或已下架');
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function plan(Product $product): array
     {
         return [
@@ -257,12 +251,8 @@ final class OrderController extends Base
         return Invoice::query()->where('order_id', $order->id)->first();
     }
 
-    /**
-     * What the balance does not cover. It is taken when the user pays, not when he orders. What is left of a plan that
-     * ends comes to the balance too late to be taken off what a gateway has to collect.
-     *
-     * @return numeric-string
-     */
+    // What is left of a plan that ends only counts when the balance then covers all: a gateway is asked before it comes in.
+    /** @return numeric-string */
     private static function leftToPay(User $user, Order $order, Invoice $invoice): string
     {
         if ($invoice->type === 'topup') {
@@ -284,9 +274,7 @@ final class OrderController extends Base
         };
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function order(Order $order, ?Invoice $invoice, User $user): array
     {
         $content = $order->content();

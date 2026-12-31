@@ -13,7 +13,7 @@ use App\Models\Node;
 use App\Models\User;
 use App\Services\Subscribe;
 
-/** Standard Base64 of "aes-256-gcm:" . SS_SUB_PASSWD contains both "/" and "+", so the URL-safe alphabet is exercised. */
+// Its Base64 has both "/" and "+", which differ in the URL-safe alphabet.
 const SS_SUB_PASSWD = '?>?~~~fixedPasswd01';
 const SS_SUB_USERINFO = 'YWVzLTI1Ni1nY206Pz4_fn5-Zml4ZWRQYXNzd2QwMQ';
 
@@ -59,7 +59,6 @@ function ssSubCreateNode(string $name, string $server, string $customConfig, int
     return $node;
 }
 
-/** Returns the subscription line whose fragment is the percent-encoded node name. */
 function ssSubLine(string $content, string $name): string
 {
     foreach (array_filter(explode(PHP_EOL, $content)) as $line) {

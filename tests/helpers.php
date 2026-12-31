@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-/**
- * Create test user
- */
 function createTestUser(array $attributes = []): \App\Models\User
 {
     $faker = \Faker\Factory::create();
@@ -17,7 +14,7 @@ function createTestUser(array $attributes = []): \App\Models\User
         'passwd' => bin2hex(random_bytes(16)),
         'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(),
         'method' => 'aes-256-gcm',
-        'transfer_enable' => 1099511627776, // 1TB
+        'transfer_enable' => 1099511627776,
         'u' => 0,
         'd' => 0,
         'money' => 0,
@@ -36,9 +33,6 @@ function createTestUser(array $attributes = []): \App\Models\User
     return $user;
 }
 
-/**
- * Create test node
- */
 function createTestNode(array $attributes = []): \App\Models\Node
 {
     static $nodeId = 1;
@@ -64,9 +58,6 @@ function createTestNode(array $attributes = []): \App\Models\Node
     return $node;
 }
 
-/**
- * Assert response is JSON format
- */
 function assertJsonResponse($response): array
 {
     $contentType = $response->getHeaderLine('Content-Type');
@@ -79,9 +70,6 @@ function assertJsonResponse($response): array
     return $data;
 }
 
-/**
- * Assert successful response
- */
 function assertSuccessResponse($response): void
 {
     PHPUnit\Framework\Assert::assertEquals(200, $response->getStatusCode());
@@ -90,9 +78,6 @@ function assertSuccessResponse($response): void
     PHPUnit\Framework\Assert::assertEquals(1, $data['ret'] ?? $data['success'] ?? 0);
 }
 
-/**
- * Create test config
- */
 function createTestConfig(array $items = []): void
 {
     $defaults = [
@@ -109,9 +94,6 @@ function createTestConfig(array $items = []): void
     }
 }
 
-/**
- * Saved node for the node API tests
- */
 function nodeApiNode(int $sort, array $config = [], array $attributes = []): \App\Models\Node
 {
     $node = new \App\Models\Node();
@@ -131,9 +113,6 @@ function nodeApiNode(int $sort, array $config = [], array $attributes = []): \Ap
     return $node->refresh();
 }
 
-/**
- * Saved user every node serves
- */
 function nodeApiUser(array $attributes = []): \App\Models\User
 {
     $user = new \App\Models\User();
@@ -191,9 +170,7 @@ function paymentInvoice(\App\Models\User $user, string $price, string $status = 
     return $invoice;
 }
 
-/**
- * @param array<string, float|string>|null $rates what one CNY is worth, or null to know nothing
- */
+/** @param array<string, float|string>|null $rates */
 function exchangeRates(?array $rates, bool $fresh = true): void
 {
     $redis = (new \App\Services\Cache())->initRedis();
@@ -246,9 +223,6 @@ function quickPasswordHash(string $password): string
     return password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]);
 }
 
-/**
- * What a cron run does to orders
- */
 function runOrderJobs(): void
 {
     ob_start();
@@ -291,13 +265,7 @@ function paymentCheckout(
 
 const RACERS = 16;
 
-/**
- * Runs one process per entry, all let loose at the same moment.
- *
- * @param list<list<int|string>> $moves action, user id, target and coupon or comment of each process
- *
- * @return int how many of them were not refused
- */
+/** @param list<list<int|string>> $moves */
 function race(array $moves): int
 {
     $running = [];
@@ -331,9 +299,7 @@ function race(array $moves): int
     return count(array_keys($results, 'done'));
 }
 
-/**
- * Other defaults for the settings that are not in the table. Nothing is written, so other processes do not see them.
- */
+// Writes nothing, so other processes do not see them.
 function shippedSettings(array $values): void
 {
     \Closure::bind(static function () use ($values): void {
@@ -347,9 +313,6 @@ function shippedSettings(array $values): void
     }, null, \App\Models\Config::class)();
 }
 
-/**
- * Set a setting for this test: its row is added if importSetting has not run, and rolled back with the rest.
- */
 function siteSetting(string $item, mixed $value): void
 {
     $setting = \App\Models\Config::shipped()[$item];

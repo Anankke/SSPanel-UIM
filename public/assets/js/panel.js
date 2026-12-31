@@ -3,13 +3,15 @@
     'use strict';
 
     const byId = (id) => document.getElementById(id);
+    const waiting = new Set();
     let watched;
 
     function showFailure(status) {
-        window.showResult(false, status === 0 ? '网络连接失败，请稍后再试' : '发生错误：' + status);
+        const reasons = { 0: '网络连接失败，请稍后再试', 413: '内容太大，服务器没有收下' };
+
+        window.showResult(false, reasons[status] ?? '发生错误：' + status);
     }
 
-    // The server redirects to a page, such as the login page, when the session cannot make the request.
     function followRedirect(requestUrl, responseUrl) {
         const redirected = responseUrl !== '' &&
             new URL(responseUrl).pathname !== new URL(requestUrl, window.location.href).pathname;
@@ -116,7 +118,7 @@
         }
     };
 
-    // Values that were not touched may have been changed by a payment, a traffic report or a ban since the page was opened.
+    // Untouched fields may have been changed by a payment, a traffic report or a ban since the page was opened.
     window.changedFields = function (names) {
         const data = {};
 
@@ -142,7 +144,16 @@
     };
 
     window.request = async function (method, url, data, onSuccess) {
-        const result = await fetchJson(url, { method: method, body: encode(data) });
+        const body = encode(data);
+        const name = [method, url, body].join(' ');
+
+        if (waiting.has(name)) {
+            return;
+        }
+
+        waiting.add(name);
+        const result = await fetchJson(url, { method: method, body: body });
+        waiting.delete(name);
 
         if (result === null) {
             return;
@@ -285,7 +296,7 @@
         }
     };
 
-    // A code lasts ten minutes, and the page may have been open for longer when it is looked at again.
+    // A code lasts ten minutes.
     window.renewTelegramCode = function () {
         const url = '/user/edit/telegram_code';
         let asked = Date.now();
@@ -314,7 +325,6 @@
                 byId('telegram-link').search = '?start=' + code;
                 byId('telegram-code').textContent = '/start ' + code;
             } catch (error) {
-                // The code on the page may still do.
             }
         }
 
@@ -347,7 +357,6 @@
         window.watchInvoice(invoiceId);
     };
 
-    // Asks only while the page is looked at, and less often the longer it takes.
     window.watchInvoice = function (id) {
         const url = '/user/invoice/' + id + '/status';
         let wait;
@@ -366,7 +375,6 @@
                     return;
                 }
             } catch (error) {
-                // The next one may get through.
             }
 
             askLater();
@@ -442,7 +450,7 @@
         }
     });
 
-    // Buttons in the articles of V2Board and Xboard call these two.
+    // Buttons in articles of V2Board and Xboard call these two.
     window.copy = async function (text) {
         try {
             await navigator.clipboard.writeText(text);

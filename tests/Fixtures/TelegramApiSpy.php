@@ -10,9 +10,6 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use Telegram\Bot\TelegramRequest;
 use Telegram\Bot\TelegramResponse;
 
-/**
- * Telegram with one bot, in place of Telegram\Bot\Api
- */
 final class TelegramApiSpy
 {
     public const TOKEN = '123456:test-token';
@@ -23,14 +20,10 @@ final class TelegramApiSpy
     public static string $webhookUrl;
     public static ?string $webhookSecret;
 
-    /**
-     * @var list<string>
-     */
+    /** @var list<string> */
     public static array $calls;
 
-    /**
-     * @var list<array<string, mixed>>
-     */
+    /** @var list<array<string, mixed>> */
     public static array $messages;
 
     public function __construct(private readonly string $token)
@@ -107,17 +100,13 @@ final class TelegramApiSpy
         return true;
     }
 
-    /**
-     * @return list<array{string, list<array{string, string}>}>
-     */
+    /** @return list<array{string, list<array{string, string}>}> */
     public static function shown(): array
     {
         return array_map(self::show(...), self::$messages);
     }
 
-    /**
-     * @return array{string, list<array{string, string}>}
-     */
+    /** @return array{string, list<array{string, string}>} */
     private static function show(array $message): array
     {
         $units = mb_convert_encoding($message['text'], 'UTF-16LE', 'UTF-8');

@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-/*
- * Runs a statement once a backup has begun to write its rows: sql-server-change.php <root> <database> <directory of the backups> <statement>
- */
-
 use App\Services\DB;
 
 define('BASE_PATH', $argv[1]);

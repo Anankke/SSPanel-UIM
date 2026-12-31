@@ -114,6 +114,26 @@
                                                        value="{$settings['subscribe_update_interval']}">
                                             </div>
                                         </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label" for="subscribe_daily_rate">
+                                                用户中心「日常」的最高倍率
+                                            </label>
+                                            <div class="col">
+                                                <input id="subscribe_daily_rate" type="text" class="form-control"
+                                                       value="{$settings['subscribe_daily_rate']|default:''}">
+                                                <small class="form-hint">填 3，用户就能只订阅 3 倍以内的节点；留空不显示。</small>
+                                            </div>
+                                        </div>
+                                        <div class="form-group mb-3 row">
+                                            <label class="form-label col-3 col-form-label" for="subscribe_tags">
+                                                用户挑节点用的标签
+                                            </label>
+                                            <div class="col">
+                                                <input id="subscribe_tags" type="text" class="form-control"
+                                                       value="{$settings['subscribe_tags']|default:''}">
+                                                <small class="form-hint">写成 native=原生,unlock=全解锁：左边进订阅链接，字母开头，只用字母、数字和下划线，不能是两个大写字母；右边是节点名字里的字。</small>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

@@ -21,23 +21,13 @@ use function syslog;
 use function time;
 use const LOG_WARNING;
 
-/**
- * 节点接口唯一的鉴权处：请求能以哪个节点的身份做事只看这里的 $node
- */
+// 请求能以哪个节点的身份做事只看 $node
 final readonly class NodeAuth
 {
-    /**
-     * @param Node|null $node 全站 muKey 的请求没带节点号或节点不存在，或者管几个节点的密钥没带节点号时为 null
-     */
     private function __construct(public ?Node $node, public string $purpose)
     {
     }
 
-    /**
-     * @param mixed $key 请求里的密钥，原样传入
-     * @param mixed $node_id 请求里的节点号，原样传入，没有时为 null
-     * @param bool $heartbeat 这个接口给只能报心跳的密钥用
-     */
     public static function authenticate(
         ServerRequestInterface $request,
         #[SensitiveParameter]
@@ -51,11 +41,8 @@ final readonly class NodeAuth
         );
     }
 
-    /**
-     * 按机器连的后端该起哪些节点。回空的它会全部停掉，所以没见过的密钥要拒绝，都撤销了才是空的
-     *
-     * @return array<int, Node>
-     */
+    // 回空的，机器会停掉所有节点，所以没见过的密钥要拒绝
+    /** @return array<int, Node> */
     public static function machineNodes(ServerRequestInterface $request, #[SensitiveParameter] mixed $key): array
     {
         return self::limited($request, static function (string $ip) use ($request, $key): array {
@@ -84,7 +71,6 @@ final readonly class NodeAuth
         $ip = $request->getServerParams()['REMOTE_ADDR'] ?? '';
         $limit = Config::obtain('enable_rate_limit') ? new RateLimit() : null;
 
-        // 超过限额的 IP 不再验密钥
         if ($limit?->isNodeIpRefused($ip)) {
             throw new NodeRefused('Invalid request.');
         }
@@ -147,9 +133,7 @@ final readonly class NodeAuth
         }
     }
 
-    /**
-     * @return array{self, array{string, int, string, ?int}|null}
-     */
+    /** @return array{self, array{string, int, string, ?int}|null} */
     private static function bySiteKey(mixed $node_id): array
     {
         $node = is_scalar($node_id) ? (new Node())->find($node_id) : null;
@@ -168,9 +152,7 @@ final readonly class NodeAuth
         ];
     }
 
-    /**
-     * @return array{self, array{string, int, string, ?int}|null}
-     */
+    /** @return array{self, array{string, int, string, ?int}|null} */
     private static function byCredential(#[SensitiveParameter] string $key, mixed $node_id): array
     {
         $rows = NodeCredential::find($key);
@@ -211,9 +193,6 @@ final readonly class NodeAuth
         ];
     }
 
-    /**
-     * 一分钟最多写一次，时间只往后走；写不进去不影响请求
-     */
     private static function noteUse(string $table, int $id, string $column, ?int $last): void
     {
         $minute = intdiv(time(), 60) * 60;

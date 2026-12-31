@@ -191,7 +191,7 @@
         };
         {if $method === 'PUT'}
 
-        // 没改过的库存不提交，页面打开以后卖掉的才不会被写回去
+        // 没改过的库存不提交，免得把页面打开后卖掉的写回去
         if (data.stock === document.getElementById('stock').defaultValue) {
             delete data.stock;
         }

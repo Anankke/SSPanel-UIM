@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Config;
 use App\Models\HourlyUsage;
 use App\Models\Invoice;
 use App\Models\Node;
@@ -14,8 +15,8 @@ use App\Services\Node\NodeService;
 use App\Services\Node\TrafficDelta;
 
 beforeEach(function () {
-    shippedSettings(['traffic_log' => '1']);
     $this->nodes = [];
+    $this->traffic_log = Config::query()->where('item', 'traffic_log')->value('value');
     $this->users = static fn (int $count): array => array_map(static fn (): User => nodeApiUser([
         'email' => 'payment-' . bin2hex(random_bytes(6)) . '@example.com',
         'u' => 5_000_000_000,
@@ -32,14 +33,12 @@ afterEach(function () {
 
     array_map(static fn (Node $node) => $node->delete(), $this->nodes);
     User::query()->where('email', 'like', 'payment-%')->delete();
-    shippedSettings([]);
+    $setting = Config::query()->where('item', 'traffic_log');
+    $this->traffic_log === null ? $setting->delete() : $setting->update(['value' => $this->traffic_log]);
+    Config::reload();
 });
 
-/**
- * What NodeService::recordTraffic() has to come to, one row after the other.
- *
- * @param list<TrafficDelta> $deltas
- */
+/** @param list<TrafficDelta> $deltas */
 function trafficOneByOne(Node $node, array $deltas): void
 {
     $rate = DynamicRate::now($node);
@@ -61,6 +60,7 @@ function trafficOneByOne(Node $node, array $deltas): void
 }
 
 it('adds up to the same as one row after the other', function (int $seed) {
+    siteSetting('traffic_log', true);
     mt_srand($seed);
     $users = ($this->users)(130);
     $gone = array_pop($users);
@@ -79,7 +79,6 @@ it('adds up to the same as one row after the other', function (int $seed) {
     ]);
     $reports = array_map(function () use ($ids, $gone): array {
         shuffle($ids);
-        // The last user is in no report, some are in one twice
         $reported = array_diff(array_slice($ids, 0, mt_rand(1, 128)), [max($ids)]);
 
         return [$this->nodes[mt_rand(0, 4)], array_map(static fn (int $id): TrafficDelta => new TrafficDelta(
@@ -112,6 +111,7 @@ it('adds up to the same as one row after the other', function (int $seed) {
 })->with([1, 2, 3]);
 
 it('takes a report of 3000 users', function () {
+    siteSetting('traffic_log', true);
     $first = ($this->users)(1)[0];
     $columns = array_diff_key($first->getAttributes(), ['id' => 0]);
 

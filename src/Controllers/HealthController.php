@@ -11,9 +11,6 @@ use Slim\Http\ServerRequest;
 
 final class HealthController
 {
-    /**
-     * For monitors outside the site: 200 or 503
-     */
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         $failures = Health::failures();

@@ -79,7 +79,7 @@ final class ImController extends BaseController
         $is_new_bot = $telegram_token !== Config::obtain('telegram_token');
 
         foreach ($this->update_field as $item) {
-            // Set by the panel, perhaps after the page was opened
+            // Set by the panel, perhaps after the page was opened.
             if (in_array($item, ['telegram_bot', 'telegram_webhook_token'], true)) {
                 continue;
             }
@@ -230,9 +230,7 @@ final class ImController extends BaseController
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function telegramFields(): array
     {
         return [

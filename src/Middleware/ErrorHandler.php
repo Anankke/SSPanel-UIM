@@ -98,14 +98,10 @@ final class ErrorHandler implements MiddlewareInterface
             }
         }
 
-        // It stops at a NUL, and the names of anonymous classes have one.
+        // error_log() stops at a NUL, and the names of anonymous classes have one.
         error_log(str_replace("\0", ' ', $entry));
     }
 
-    /**
-     * Without the tokens in addresses, those of users and that of the Telegram bot, and without the queries of
-     * QueryException, which have the values filled in.
-     */
     private static function withoutSecrets(string $text): string
     {
         return (string) preg_replace(

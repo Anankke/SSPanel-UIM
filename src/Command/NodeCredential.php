@@ -83,7 +83,7 @@ EOL;
 
             return $e->exit_code;
         } catch (Throwable $e) {
-            // 数据库异常的消息里带着绑定值，其中有校验值
+            // 数据库异常的消息里带着绑定值，不能输出
             fwrite($stderr, self::json(['error' => 'internal', 'message' => $e::class]));
 
             return 1;
@@ -210,7 +210,7 @@ EOL;
             $name = substr($word, 2);
 
             if (! str_starts_with($word, '--') || array_diff([$name], $allowed) !== []) {
-                // 不回显这个词：误贴的密钥不能进输出
+                // 误贴的密钥不能进输出，所以不回显
                 throw self::usage('unexpected argument; options are --' . implode(' --', $allowed));
             }
 

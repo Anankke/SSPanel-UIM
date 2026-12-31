@@ -59,7 +59,6 @@ final class Restore extends Command
     {
         $backup->check($path);
         ClosedSite::checkThatNoneRuns();
-        // update.sh says so when it undoes an upgrade: what it saves then is of no use but to find out why.
         $kind = ($this->argv[3] ?? null) === BackupService::FAILED ? BackupService::FAILED : BackupService::BY_HAND;
         $state = Maintenance::state();
         $by_hand = ! Maintenance::isOfCaller();
@@ -117,9 +116,7 @@ final class Restore extends Command
         }
     }
 
-    /**
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     private function waitForOthers(): void
     {
         if (! ProcessLock::take(ProcessLock::CRON)) {

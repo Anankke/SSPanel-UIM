@@ -6,14 +6,19 @@ namespace App\Services\Subscribe;
 
 use App\Models\Config;
 use App\Models\User;
-use App\Services\Subscribe;
 use App\Utils\Tools;
+use function array_any;
+use function array_diff;
 use function array_filter;
 use function array_intersect_key;
+use function array_keys;
 use function array_map;
 use function array_search;
+use function array_slice;
 use function array_unique;
 use function array_values;
+use function count;
+use function explode;
 use function file_get_contents;
 use function implode;
 use function in_array;
@@ -24,6 +29,7 @@ use function min;
 use function parse_url;
 use function preg_match;
 use function preg_match_all;
+use function preg_quote;
 use function preg_replace;
 use function preg_replace_callback;
 use function rsort;
@@ -37,13 +43,7 @@ use const BASE_PATH;
 use const PHP_INT_MAX;
 use const PHP_URL_HOST;
 
-/**
- * A whole profile in the syntax of Surge: the template of the site, or else the default one, with the nodes put in.
- *
- * A policy is what stands after the name of a proxy there: first the type, the server and the port, then parameters by name.
- *
- * @phpstan-type Policy array<int|string, bool|int|string>
- */
+/** @phpstan-type Policy array<int|string, bool|int|string> */
 abstract class SurgeProfile extends Base
 {
     private const SS2022_METHODS = ['2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm'];
@@ -57,42 +57,66 @@ abstract class SurgeProfile extends Base
         (.*?)
         ([ \t]+(?:\#|//)!(?:REQUIREMENT[ \t]+.+|[A-Z]+-ONLY[ \t]*))?$~x
         REGEX;
+    private const NODES = '~,[ \t]*\K\{nodes(?::(?:[ \t]*(?:<|≤)[^}\n]*|([^\w\s\\\\\x80-\xff])(?:\\\\.|(?!\1)[^\\\\\n])*+\1[a-zA-Z]*))?\}(?![^\s,])~';
+    private const GROUP_SECTION = '~^[ \t]*\[Proxy Group\].*+(?:\n(?![ \t]*\[[^=\n]*$).*+)*+~mi';
+    private const RULE_SECTION = '~^[ \t]*\[Rule\].*+(?:\n(?![ \t]*\[[^=\n]*$).*+)*+~mi';
+    private const OWN_NODE = <<<'REGEX'
+        ~^[ \t]*\[Proxy\].*(?:\n(?![ \t]*\[[^=\n]*$|(?&own)).*+)*+\n(?<own>(?![ \t]*(?:\#(?!!)|;|//))[^=\n]+=[ \t]*(?!direct|reject)[a-z])|^(?![ \t]*(?:\#(?!!)|;|//)).*,[ \t]*policy-path[ \t]*=~mi
+        REGEX;
+    private const PART = '~(?:[^",]++|"[^"]*+")++~';
     private const SYSTEMS = ['IOS' => 'iOS', 'MACOS' => 'macOS', 'TVOS' => 'tvOS'];
     private const OTHER_MEMBERS = '/^(?:policy-path|include-all-proxies|include-other-group)\s*=/';
 
-    /**
-     * @param User $user
-     */
+    /** @param User $user */
     final public function getContent($user): string
     {
         $lines = $names = $since = [];
 
-        foreach ((new Clash($this->nodes($user)))->proxies($user) as $proxy) {
+        foreach ((new Clash($this->nodes($user)))->proxies($user) as $index => $proxy) {
             $policy = $this->policy($proxy);
 
             if ($policy === null) {
                 continue;
             }
 
-            $name = $names[] = self::name($proxy['name']);
-            $version = $since[] = $this->since($policy);
-            $lines[] = self::from($version) . $name . ' = ' . self::render($policy);
+            $names[$index] = $proxy['name'];
+            $version = $since[$index] = $this->since($policy);
+            $lines[] = self::from($version) . self::name($proxy['name']) . ' = ' . self::render($policy);
+        }
+
+        $template = $this->template();
+        preg_match_all(self::OWN_NODE, $template, $own);
+
+        if ($this->askedByLink()->hasNone($lines, $own[0])) {
+            return '';
         }
 
         $versions = array_unique([...$since, $this->smartSince() ?? 0, 0]);
         rsort($versions);
-        $members = [];
+        [$template, $lists] = self::nodeLists($template);
+        $template = self::withoutLeftOut($template, array_map(self::name(...), $this->askedByLink()->leftOut($user, $this->nodes($user))));
+        $members = $variables = [];
 
         foreach ($versions as $version) {
-            $members['$proxy_group' . $version] = self::members(
-                array_values(array_intersect_key($names, array_filter($since, static fn (int $first): bool => $first <= $version)))
-            );
+            $known = array_intersect_key($names, array_filter($since, static fn (int $first): bool => $first <= $version));
+            $members[$version] = ['$proxy_group' => $known === [] ? 'REJECT' : self::members($known)];
+
+            foreach ($lists as $list => [$member, $earlier]) {
+                $members[$version][$list] = self::members(array_diff(
+                    $this->placeNodes($user, [$member], $known) ?? [],
+                    $this->placeNodes($user, $earlier, $known) ?? []
+                ));
+            }
+
+            foreach ($members[$version] as $list => $text) {
+                $variables[self::ofVersion($list, $version)] = $text;
+            }
         }
 
-        $link = Subscribe::getUniversalSubLink($user) . '/' . $this->format();
+        $link = $this->askedByLink()->link($user, $this->format());
 
-        return strtr($this->groupForEachVersion($this->template(), $versions, $since), [
-            ...$members,
+        return strtr($this->groupForEachVersion($template, $versions, $since, $members), [
+            ...$variables,
             '$subs_link' => $link,
             '$subs_interval' => (string) ((int) Config::obtain('subscribe_update_interval') * 3600),
             '$subs_domain' => (string) parse_url($link, PHP_URL_HOST),
@@ -101,9 +125,7 @@ abstract class SurgeProfile extends Base
         ]);
     }
 
-    /**
-     * A name ends at a comma or an equals sign, and after a space each of the other three starts a comment.
-     */
+    // A comma or an equals sign ends a name, each of the others starts a comment after a space.
     final public static function name(string $name): string
     {
         return (string) preg_replace(
@@ -113,15 +135,12 @@ abstract class SurgeProfile extends Base
         );
     }
 
-    /**
-     * The name of the format, which its template has too.
-     */
     abstract protected function format(): string;
 
     /**
-     * @param array<string, mixed> $proxy as Clash has it
+     * @param array<string, mixed> $proxy
      *
-     * @return Policy|null null if the client cannot connect to it
+     * @return Policy|null
      */
     protected function policy(array $proxy): ?array
     {
@@ -141,11 +160,8 @@ abstract class SurgeProfile extends Base
         };
     }
 
-    /**
-     * The CORE_VERSION from which a client gets it, 0 for all. One that does not know it would refuse the whole profile.
-     *
-     * @param Policy $policy
-     */
+    // The CORE_VERSION that knows it, 0 for all: one that does not would refuse the whole profile.
+    /** @param Policy $policy */
     protected function since(array $policy): int
     {
         return 0;
@@ -159,7 +175,7 @@ abstract class SurgeProfile extends Base
     /**
      * @param array<string, mixed> $proxy
      *
-     * @return Policy|null null if the client does not have it
+     * @return Policy|null
      */
     protected function transport(array $proxy): ?array
     {
@@ -247,9 +263,7 @@ abstract class SurgeProfile extends Base
         ];
     }
 
-    /**
-     * @param Policy $policy
-     */
+    /** @param Policy $policy */
     private static function render(array $policy): string
     {
         $parts = [];
@@ -267,17 +281,89 @@ abstract class SurgeProfile extends Base
         return implode(', ', $parts);
     }
 
-    /**
-     * @param list<string> $names
-     */
+    /** @param array<string> $names */
     private static function members(array $names): string
     {
-        return $names === [] ? 'REJECT' : implode(', ', $names);
+        return implode(', ', array_map(self::name(...), $names));
     }
 
-    /**
-     * What a line starts with that is for this CORE_VERSION and later. Clients that cannot tell it take the line for a comment.
-     */
+    /** @return array{string, array<string, array{string, list<string>}>} */
+    private static function nodeLists(string $template): array
+    {
+        $lists = [];
+
+        $line_lists = static function (array $line) use (&$lists): string {
+            if (preg_match(self::NODES, $line[0]) !== 1) {
+                return $line[0];
+            }
+
+            $earlier = [];
+            $line = preg_replace('~,[ \t]*\K\$proxy_group(?![^\s,])~', '{nodes}', $line[0]);
+
+            // A regular expression may have commas, equals signs and comment marks in it.
+            return (string) preg_replace_callback(self::NODES, static function (array $member) use (&$lists, &$earlier): string {
+                $list = '$proxy_group_' . count($lists) . '_';
+                $lists[$list] = [$member[0], $earlier];
+                $earlier[] = $member[0];
+
+                return $list;
+            }, (string) $line);
+        };
+        $template = (string) preg_replace_callback(
+            self::GROUP_SECTION,
+            static fn (array $section): string => (string) preg_replace_callback('~^(?![ \t]*(?:#(?!!)|;|//)).*\{nodes.*$~m', $line_lists, $section[0]),
+            $template
+        );
+
+        return [$template, $lists];
+    }
+
+    /** @param array<string> $names */
+    private static function withoutLeftOut(string $template, array $names): string
+    {
+        preg_match_all('~^[ \t]*"?([^="\n]+?)"?[ \t]*=~m', $template, $own);
+        $names = array_diff($names, $own[1]);
+
+        if ($names === []) {
+            return $template;
+        }
+
+        $member = '~,[ \t]*"?(?:' . implode('|', array_map(static fn (string $name): string => preg_quote($name, '~'), $names))
+            . ')"?(?=[ \t]*(?:,|$)|[ \t]+(?:#|;|//))~m';
+        $template = (string) preg_replace_callback(self::GROUP_SECTION, static fn (array $section): string => implode("\n", array_map(
+            static fn (string $line): string => self::withoutEmpty((string) preg_replace($member, ', $left_out', $line), ['$left_out']),
+            explode("\n", $section[0])
+        )), $template);
+
+        return (string) preg_replace_callback(
+            self::RULE_SECTION,
+            static fn (array $section): string => Only::rejected($section[0], $names),
+            $template
+        );
+    }
+
+    private static function ofVersion(string $text, int $version): string
+    {
+        return str_replace('$proxy_group', '$proxy_group' . $version, $text);
+    }
+
+    /** @param list<string> $empty */
+    private static function withoutEmpty(string $line, array $empty): string
+    {
+        $list = '(?:' . implode('|', array_map(static fn (string $name): string => preg_quote($name, '~'), $empty)) . ')';
+        $left = $empty === [] ? $line : (string) preg_replace("~,[ \t]*{$list}~", '', $line);
+
+        if ($left === $line) {
+            return $line;
+        }
+
+        preg_match_all(self::PART, self::withoutComment($left), $parts);
+
+        return array_any(array_slice($parts[0], 1), static fn (string $part): bool => trim($part) !== '' && ! str_contains($part, '='))
+            ? $left
+            : (string) preg_replace("~,[ \t]*{$list}~", '', (string) preg_replace("~{$list}~", 'REJECT', $line, 1));
+    }
+
     private static function from(int $version): string
     {
         return $version === 0 ? '' : '#!REQUIREMENT CORE_VERSION>=' . $version . ' ';
@@ -285,25 +371,27 @@ abstract class SurgeProfile extends Base
 
     /**
      * @param list<int> $versions
-     * @param list<int> $since
+     * @param array<int, int> $since
+     * @param array<int, array<string, string>> $members
      */
-    private function groupForEachVersion(string $template, array $versions, array $since): string
+    private function groupForEachVersion(string $template, array $versions, array $since, array $members): string
     {
         preg_match_all(self::GROUP_OR_ALIAS, $template, $others);
 
         return (string) preg_replace_callback(
             '~^.*(?:\$proxy_group|=[ \t]*smart[ \t]*,).*$~m',
-            fn (array $line): string => $this->lineForEachVersion($line[0], $versions, $since, $others[1]),
+            fn (array $line): string => $this->lineForEachVersion($line[0], $versions, $since, $members, $others[1]),
             $template
         );
     }
 
     /**
      * @param list<int> $versions
-     * @param list<int> $since
+     * @param array<int, int> $since
+     * @param array<int, array<string, string>> $members
      * @param list<string> $others
      */
-    private function lineForEachVersion(string $line, array $versions, array $since, array $others): string
+    private function lineForEachVersion(string $line, array $versions, array $since, array $members, array $others): string
     {
         preg_match(self::LINE, $line, $match);
         [, $front, $group, $back] = $match + ['', '', '', ''];
@@ -314,7 +402,8 @@ abstract class SurgeProfile extends Base
         foreach ($versions as $version) {
             $has_nodes = $since !== [] && min($since) <= $version;
             $is_smart_known = $version >= $smart_since || $own !== [] && $this->smartSince() !== null;
-            $groups[$version] = self::smartGroup($group, $is_smart_known, $has_nodes ? $others : ['$proxy_group', ...$others]);
+            $filled = self::withoutEmpty($group, array_keys($members[$version], '', true));
+            $groups[$version] = self::smartGroup($filled, $is_smart_known, $has_nodes ? $others : ['$proxy_group', ...$others]);
         }
 
         $lines = [];
@@ -323,11 +412,11 @@ abstract class SurgeProfile extends Base
         foreach ($groups as $version => $group) {
             $next = $versions[array_search($version, $versions, true) + 1] ?? null;
 
-            if ($next !== null && $groups[$next] === $group && ! (in_array($version, $since, true) && str_contains($group, '$proxy_group'))) {
+            if ($next !== null && strtr($groups[$next], $members[$next]) === strtr($group, $members[$version])) {
                 continue;
             }
 
-            $group = str_replace('$proxy_group', '$proxy_group' . $version, $group);
+            $group = self::ofVersion($group, $version);
             $conditions = [
                 ...array_map(static fn (string $condition): string => "({$condition})", array_values($own)),
                 ...$version === 0 ? [] : ['CORE_VERSION>=' . $version],
@@ -359,12 +448,10 @@ abstract class SurgeProfile extends Base
 
     private static function withoutComment(string $line): string
     {
-        return (string) preg_replace('~^([ \t]*[^\s#;/](?:[^"]|"[^"]*")*?)[ \t]+(?:#|;|//).*$~', '$1', $line);
+        return (string) preg_replace('~^([ \t]*[^\s#;/](?:[^" \t]++|"[^"]*+"|[ \t]++(?!#|;|//))*+)[ \t]+(?:#|;|//).*$~', '$1', $line);
     }
 
-    /**
-     * @param list<string> $not_nodes
-     */
+    /** @param list<string> $not_nodes */
     private static function smartGroup(string $line, bool $is_known, array $not_nodes): string
     {
         if (preg_match('~^([ \t]*[^\s#;/=][^=]*=[ \t]*)smart[ \t]*,(.*)$~', self::withoutComment($line), $match) !== 1) {
@@ -372,7 +459,7 @@ abstract class SurgeProfile extends Base
         }
 
         [, $name, $rest] = $match;
-        preg_match_all('~(?:[^",]|"[^"]*")+~', $rest, $parts);
+        preg_match_all(self::PART, $rest, $parts);
         $kept = [];
         $has_node = false;
 

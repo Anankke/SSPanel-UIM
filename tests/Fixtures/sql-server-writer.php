@@ -2,11 +2,6 @@
 
 declare(strict_types=1);
 
-/*
- * Writes to two tables in one transaction, in either order, until it is told to stop: sql-server-writer.php <root> <database>
- * Says so when it has started, and at the end how often it wrote and how often it failed.
- */
-
 use App\Services\DB;
 
 define('BASE_PATH', $argv[1]);

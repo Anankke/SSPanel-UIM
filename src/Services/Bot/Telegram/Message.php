@@ -166,11 +166,7 @@ final class Message
         }
     }
 
-    /**
-     * 把群组 ID 私聊告诉管理员，设置页也能一键填入
-     *
-     * @throws TelegramSDKException
-     */
+    /** @throws TelegramSDKException */
     public static function tellGroupId(Api $bot, \Telegram\Bot\Objects\Message $message, string $note = ''): void
     {
         $sender = $message->from?->id;

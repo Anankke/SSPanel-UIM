@@ -25,25 +25,17 @@ use function mb_strlen;
 use function time;
 use function trim;
 
-/**
- * The only writer of withdrawals. The administrator pays by hand, and here it is written down. A withdrawal locks before
- * its user.
- */
+// The only writer of withdrawals. A withdrawal locks before its user.
 final class Withdrawals
 {
     private const LONGEST_ACCOUNT = 255;
 
-    /**
-     * @return int in yuan, 0 when nobody can withdraw and rewards go into the balance
-     */
     public static function minimum(): int
     {
         return max(0, (int) Config::obtain('withdraw_min'));
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     public static function methods(): array
     {
         return array_values(array_filter(
@@ -106,17 +98,13 @@ final class Withdrawals
         ));
     }
 
-    /**
-     * @throws CommissionRefused
-     */
+    /** @throws CommissionRefused */
     public static function markPaid(int $id): void
     {
         self::settle($id, 'paid', '');
     }
 
-    /**
-     * @throws CommissionRefused
-     */
+    /** @throws CommissionRefused */
     public static function reject(int $id, string $reason): void
     {
         $reason = trim($reason);
@@ -171,9 +159,6 @@ final class Withdrawals
         ));
     }
 
-    /**
-     * By now it is saved, so a notice that cannot be sent is no failure.
-     */
     private static function tell(Closure $send): void
     {
         try {

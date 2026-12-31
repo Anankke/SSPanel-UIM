@@ -68,9 +68,7 @@ final class ContentController extends Base
         return self::answer($response, $docs === [] ? (object) [] : [self::DOCS_CATEGORY => $docs]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function notice(Ann $notice): array
     {
         $time = (int) strtotime($notice->date);
@@ -87,9 +85,6 @@ final class ContentController extends Base
         ];
     }
 
-    /**
-     * Announcements have no title of their own.
-     */
     private static function firstLine(string $html): string
     {
         $text = strip_tags((string) preg_replace('#<br\s*/?>|</(?:p|h[1-6]|div|li|tr)>#i', "\n", $html));
@@ -103,17 +98,13 @@ final class ContentController extends Base
         return '公告';
     }
 
-    /**
-     * @return Builder<Docs>
-     */
+    /** @return Builder<Docs> */
     private static function docs(): Builder
     {
         return Docs::query()->where('status', 1);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function doc(Docs $doc): array
     {
         return [

@@ -63,7 +63,6 @@ beforeEach(function () {
             }
         );
     };
-    // What is said from one round to the next, as [event, data] without the number of the node
     $this->hear = function (): array {
         $this->told = [];
         $this->push->compare();
@@ -348,8 +347,13 @@ describe('the addresses that a node reports', function () {
         ]));
         $this->rows = fn (): array => OnlineLog::query()->where('last_time', '>', time() - NodeService::ALIVE_WINDOW)->orderBy('ip')->get()
             ->map(fn (OnlineLog $row): array => [$row->user_id, $row->ip, $row->node_id])->all();
+        $this->counts = static function (): array {
+            $counts = NodeService::aliveCounts();
+            ksort($counts);
+
+            return $counts;
+        };
         $this->pass = fn (int $seconds) => OnlineLog::query()->decrement('last_time', $seconds);
-        // What the site is given, by the minutes that $do ends
         $this->given = function (Closure $do): array {
             $site = new class() extends Extension {
                 public array $given = [];
@@ -384,7 +388,7 @@ describe('the addresses that a node reports', function () {
     it('are kept, and looked at once for who has too many', function () {
         expect(($this->say)([$this->other->id => ['203.0.113.5']]))->toBeFalse()
             ->and(($this->say)([$this->user->id => ['203.0.113.5', '203.0.113.6']]))->toBeTrue()
-            ->and(NodeService::aliveCounts())->toBe([$this->other->id => 1, $this->user->id => 2])
+            ->and(($this->counts)())->toBe([$this->user->id => 2, $this->other->id => 1])
             ->and(($this->hear)())->toBe([['sync.user.delta', ['action' => 'remove', 'users' => [['id' => $this->user->id]]]]]);
     });
 
@@ -445,7 +449,7 @@ describe('the addresses that a node reports', function () {
             ($this->pass)(100);
             $this->push->renewDevices();
 
-            return NodeService::aliveCounts();
+            return ($this->counts)();
         };
 
         ($this->say)([$this->user->id => ['203.0.113.5']]);
@@ -474,7 +478,7 @@ describe('the addresses that a node reports', function () {
 
             ($this->pass)(60);
 
-            return NodeService::aliveCounts();
+            return ($this->counts)();
         };
         $both = [$this->user->id => 1, $this->other->id => 1];
         $alive = [$this->user->id => ['203.0.113.5'], $this->other->id => ['203.0.113.6']];

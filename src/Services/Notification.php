@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Config;
 use App\Models\EmailQueue;
 use App\Models\User;
+use App\Services\IM\Base;
 use App\Services\IM\ImType;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Http\Client\ClientExceptionInterface;
@@ -30,27 +31,21 @@ final class Notification
      * @throws TelegramSDKException
      * @throws ClientExceptionInterface
      */
-    public static function notifyAdmin($title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null): void
+    public static function notifyAdmin($title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null, string $cut = Base::CUT): void
     {
         $admins = (new User())->where('is_admin', 1)->get();
-        self::tryEach($admins, static fn (User $admin) => self::notifyUser($admin, $title, $msg, $template, $link));
+        self::tryEach($admins, static fn (User $admin) => self::notifyUser($admin, $title, $msg, $template, $link, $cut));
     }
 
-    /**
-     * For news that mail cannot carry. The admins' choice of contact method does not matter here.
-     *
-     * @return bool whether it reached anyone
-     */
     public static function notifyAdminIm(string $msg, ?NoticeLink $link = null): bool
     {
         $admins = (new User())->where('is_admin', 1)->where('im_type', '!=', ImType::None->value)->get();
         $html = nl2br(htmlspecialchars(Config::obtain('appName') . '：' . $msg));
-        $html = $link?->forChat($html) ?? $html;
         $reached = false;
 
         foreach ($admins as $admin) {
             try {
-                IM::sendHtml($admin->im_value, $html, $admin->im_type);
+                IM::sendHtml($admin->im_value, $html, $admin->im_type, $link?->forChat() ?? '');
                 $reached = true;
             } catch (Throwable $e) {
                 echo $e->getMessage() . PHP_EOL;
@@ -67,7 +62,7 @@ final class Notification
      * @throws TelegramSDKException
      * @throws ClientExceptionInterface
      */
-    public static function notifyUser($user, $title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null): void
+    public static function notifyUser($user, $title = '', $msg = '', $template = 'warn.tpl', ?NoticeLink $link = null, string $cut = Base::CUT): void
     {
         if (self::isByMail($user)) {
             (new EmailQueue())->add(
@@ -82,7 +77,7 @@ final class Notification
                 ]
             );
         } else {
-            IM::sendHtml($user->im_value, $link?->forChat($msg) ?? $msg, $user->im_type);
+            IM::sendHtml($user->im_value, $msg, $user->im_type, $link?->forChat() ?? '', $cut);
         }
     }
 
@@ -106,9 +101,9 @@ final class Notification
         self::tryEach(self::groups(), static fn (array $group) => IM::send($group[1], $msg, $group[0]->value));
     }
 
-    public static function notifyUserGroupHtml(string $html): void
+    public static function notifyUserGroupHtml(string $html, string $cut = Base::CUT): void
     {
-        self::tryEach(self::groups(), static fn (array $group) => IM::sendHtml($group[1], $html, $group[0]->value));
+        self::tryEach(self::groups(), static fn (array $group) => IM::sendHtml($group[1], $html, $group[0]->value, cut: $cut));
     }
 
     private static function tryEach(iterable $receivers, callable $send): void
@@ -128,9 +123,7 @@ final class Notification
         }
     }
 
-    /**
-     * @return list<array{ImType, string}>
-     */
+    /** @return list<array{ImType, string}> */
     private static function groups(): array
     {
         return array_values(array_filter([

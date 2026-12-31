@@ -18,7 +18,7 @@ beforeEach(function () {
     Config::set('llm_backend', 'openai');
     Config::set('openai_api_key', 'key');
     OpenAiDouble::install();
-    // SQLite gives the user of every test the same number, and the count of opened tickets goes by that.
+    // SQLite gives the users of all tests the same ID, by which opened tickets are counted.
     $redis = (new Cache())->initRedis();
     $redis->del($redis->keys('sspanel_ticket:*'));
     $this->previousUser = $GLOBALS['user'] ?? null;

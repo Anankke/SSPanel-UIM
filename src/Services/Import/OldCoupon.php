@@ -7,12 +7,9 @@ namespace App\Services\Import;
 final readonly class OldCoupon
 {
     /**
-     * @param numeric-string $value percent or yuan
+     * @param numeric-string $value
      * @param list<int> $plan_ids empty for all
-     * @param int|null $uses_left null for no limit
-     * @param int|null $uses_per_user null for no limit
-     * @param list<int> $periods the days of those that it is for, empty for all
-     * @param string $unfit what the new site cannot hold it to, '' when it can: such a coupon is brought switched off
+     * @param list<int> $periods empty for all
      */
     public function __construct(
         public int $id,

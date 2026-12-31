@@ -12,16 +12,16 @@ use function json_encode;
 use const JSON_THROW_ON_ERROR;
 
 /**
- * @property int    $id          账单ID
- * @property string $type        账单类型
- * @property int    $user_id     归属用户ID
- * @property int    $order_id    订单ID
- * @property string $content     账单内容
- * @property numeric-string $price       账单金额
- * @property string $status      账单状态
- * @property int    $create_time 创建时间
- * @property int    $update_time 更新时间
- * @property int    $pay_time    支付时间
+ * @property int $id
+ * @property string $type
+ * @property int $user_id
+ * @property int $order_id
+ * @property string $content
+ * @property numeric-string $price
+ * @property string $status
+ * @property int $create_time
+ * @property int $update_time
+ * @property int $pay_time
  *
  * @mixin Builder
  */
@@ -64,9 +64,6 @@ final class Invoice extends Model
         };
     }
 
-    /**
-     * 账单当前是否还可以收款
-     */
     public function acceptsPayment(): bool
     {
         return in_array($this->status, ['unpaid', 'partially_paid'], true);
@@ -88,9 +85,6 @@ final class Invoice extends Model
         $this->content = json_encode($content, JSON_THROW_ON_ERROR);
     }
 
-    /**
-     * 不再等付款，充值的话钱也已经进了余额
-     */
     public function isSettled(): bool
     {
         return ! $this->acceptsPayment()

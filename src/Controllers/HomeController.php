@@ -86,7 +86,7 @@ final class HomeController extends BaseController
         return $response->write($this->view()->fetch('500.tpl'));
     }
 
-    // Behind a proxy the panel sees another port and scheme than the browser.
+    // Only the host: behind a proxy the panel sees another port and scheme than the browser.
     private static function leadsTo(string $address, UriInterface $here): bool
     {
         $host = parse_url($address, PHP_URL_HOST);

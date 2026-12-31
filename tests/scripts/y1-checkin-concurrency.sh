@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Acceptance readings for the check-in / invite reward slice.
-# Needs a migrated test database in config/.config.php, php, curl and a MariaDB client.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

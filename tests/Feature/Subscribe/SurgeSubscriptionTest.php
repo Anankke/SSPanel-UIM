@@ -32,14 +32,13 @@ function readSurgeProfile(string $profile, int $core = 6012000): array
     $read = ['first' => strtok($profile, "\n"), 'proxies' => [], 'groups' => [], 'rules' => []];
 
     foreach (explode("\n", $profile) as $line) {
-        // Those before 22 take both for a comment.
+        // Before 22 both are comments.
         if ($core >= 22 && preg_match('/^#!REQUIREMENT ("[^"]+"|\S+) (.+)$/', $line, $match) === 1) {
             $line = $is_met($match[1]) ? $match[2] : '';
         } elseif ($core >= 22 && preg_match('~^(.+) //!REQUIREMENT (\S+)$~', $line, $match) === 1) {
             $line = $is_met($match[2]) ? $match[1] : '';
         }
 
-        // A comment starts at the beginning of a line or after a space.
         $line = trim(preg_split('~(?:^|\s)(?:#|;|//)~', $line)[0]);
 
         if (preg_match('/^\[(.+)\]$/', $line, $match) === 1) {

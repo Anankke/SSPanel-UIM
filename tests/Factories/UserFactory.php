@@ -68,7 +68,7 @@ class UserFactory
             'port' => rand(10000, 60000),
             'passwd' => bin2hex(random_bytes(16)),
             'uuid' => \Ramsey\Uuid\Uuid::uuid4()->toString(),
-            'transfer_enable' => 1099511627776, // 1TB
+            'transfer_enable' => 1099511627776,
             'u' => 0,
             'd' => 0,
             'node_iplimit' => 0,
@@ -79,25 +79,16 @@ class UserFactory
         ];
     }
     
-    /**
-     * Create admin user
-     */
     public static function admin(): self
     {
         return (new self())->state(['is_admin' => 1]);
     }
     
-    /**
-     * Create banned user
-     */
     public static function banned(): self
     {
         return (new self())->state(['account_standing' => 'banned_manual', 'is_banned' => 1]);
     }
     
-    /**
-     * Create VIP user
-     */
     public static function vip(): self
     {
         return (new self())->state([

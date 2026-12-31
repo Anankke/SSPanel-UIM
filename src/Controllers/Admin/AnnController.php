@@ -9,6 +9,9 @@ use App\Models\Ann;
 use App\Models\Config;
 use App\Models\EmailQueue;
 use App\Models\User;
+use App\Services\AnnContent;
+use App\Services\DB;
+use App\Services\IM\Base;
 use App\Services\NoticeLink;
 use App\Services\Notification;
 use App\Utils\Tools;
@@ -20,6 +23,7 @@ use Slim\Http\Response;
 use Slim\Http\ServerRequest;
 use Telegram\Bot\Exceptions\TelegramSDKException;
 use function in_array;
+use function ini_set;
 use function strip_tags;
 use function time;
 
@@ -94,10 +98,13 @@ final class AnnController extends BaseController
             ]);
         }
 
-        if ($content === '') {
+        $text = AnnContent::forMail((string) $content);
+        $problem = self::contentProblem($text);
+
+        if ($problem !== null) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '内容不能为空',
+                'msg' => $problem,
             ]);
         }
 
@@ -107,26 +114,40 @@ final class AnnController extends BaseController
         $ann->date = Tools::toDateTime(time());
         $ann->content = $content;
 
-        if (! $ann->save()) {
+        DB::connection()->disableQueryLog();
+
+        if ($email_notify) {
+            ini_set('max_execution_time', '0');
+        }
+
+        $is_saved = DB::connection()->transaction(static function () use ($ann, $email_notify, $email_notify_class, $text): bool {
+            if (! $ann->save()) {
+                return false;
+            }
+
+            if ($email_notify) {
+                $subject = Config::obtain('appName') . ' - 新公告发布';
+                $mail = ['text' => $text, ...NoticeLink::to('/user/announcement', '查看公告')->forMail()];
+                User::query()->where('class', '>=', $email_notify_class)
+                    ->where('account_standing', 'active')
+                    ->chunkById(400, static function (Collection $users) use ($subject, $mail): void {
+                        EmailQueue::addForAll($users, $subject, 'warn.tpl', $mail);
+                    });
+            }
+
+            return true;
+        });
+
+        if (! $is_saved) {
             return $response->withJson([
                 'ret' => 0,
                 'msg' => '公告保存失败',
             ]);
         }
 
-        if ($email_notify) {
-            $subject = Config::obtain('appName') . ' - 新公告发布';
-            $link = NoticeLink::to('/user/announcement', '查看公告');
-            User::query()->where('class', '>=', $email_notify_class)
-                ->where('account_standing', 'active')
-                ->chunkById(400, static function (Collection $users) use ($subject, $content, $link): void {
-                    EmailQueue::addForAll($users, $subject, 'warn.tpl', ['text' => $content, ...$link->forMail()]);
-                });
-        }
-
         if ($ann->status !== 0 && Config::obtain('im_bot_group_notify_ann_create')) {
             try {
-                Notification::notifyUserGroupHtml('<p>新公告：</p>' . $content);
+                self::tellGroup('<p>新公告：</p>' . $content);
             } catch (TelegramSDKException | GuzzleException) {
                 return $response->withJson([
                     'ret' => 0,
@@ -179,10 +200,12 @@ final class AnnController extends BaseController
             ]);
         }
 
-        if ($content === '') {
+        $problem = self::contentProblem(AnnContent::forMail((string) $content));
+
+        if ($problem !== null) {
             return $response->withJson([
                 'ret' => 0,
-                'msg' => '内容不能为空',
+                'msg' => $problem,
             ]);
         }
 
@@ -209,7 +232,7 @@ final class AnnController extends BaseController
 
         if ($ann->status !== 0 && Config::obtain('im_bot_group_notify_ann_update')) {
             try {
-                Notification::notifyUserGroupHtml('<p>公告更新：</p>' . $content);
+                self::tellGroup('<p>公告更新：</p>' . $content);
             } catch (TelegramSDKException | GuzzleException) {
                 return $response->withJson([
                     'ret' => 0,
@@ -261,5 +284,22 @@ final class AnnController extends BaseController
         return $response->withJson([
             'anns' => $anns,
         ]);
+    }
+
+    private static function contentProblem(string $text): ?string
+    {
+        if ($text === '') {
+            return '内容不能为空';
+        }
+
+        // The daily mail has the announcement in it too.
+        return EmailQueue::statementBytes(['text' => $text]) <= DB::statementLimit()
+            ? null
+            : '内容太大，没有保存。请缩小图片，或换成图片链接';
+    }
+
+    private static function tellGroup(string $html): void
+    {
+        Notification::notifyUserGroupHtml($html, NoticeLink::to('/user/announcement', '查看全文')->forChat(Base::CUT));
     }
 }

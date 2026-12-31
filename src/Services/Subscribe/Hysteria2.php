@@ -87,12 +87,8 @@ final class Hysteria2 extends Base
         ];
     }
 
-    /**
-     * 节点固定用的收发速率，Mbps，0 为由拥塞控制决定。写了 bbr 或 reno 时带宽只给客户端看；
-     * 只有下行时节点没有可用的发送速率，也算 0。写了 nodeBandwidth 就用它，客户端看不到
-     *
-     * @return array{up: int, down: int}
-     */
+    // 都为 0：由拥塞控制决定
+    /** @return array{up: int, down: int} */
     public static function nodeBandwidth(object $node): array
     {
         $hysteria = NodeSpec::of($node)->config['hysteria2'] ?? [];
@@ -108,7 +104,6 @@ final class Hysteria2 extends Base
         return ['up' => $up, 'down' => $up === 0 ? 0 : (int) ($config['down_mbps'] ?? 0)];
     }
 
-    /** Select one whole deployment object by priority, without merging lower-level ones. */
     public static function portHopping(array $custom): mixed
     {
         return $custom['portHopping'] ?? $custom['hysteria2']['portHopping']

@@ -26,7 +26,6 @@ return new class() extends Migration {
             ]);
         }
 
-        // Left by an administrator who lifted such a ban; the next ban of the user would be taken for one of the audit.
         (clone $users)->where('is_banned', 0)->where('banned_reason', 'DetectBan')->update(['banned_reason' => '']);
     }
 };

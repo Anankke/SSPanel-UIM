@@ -15,11 +15,7 @@ use function time;
 use const JSON_THROW_ON_ERROR;
 use const PHP_EOL;
 
-/**
- * The only writer of the status and the comments of tickets.
- *
- * All comments of a ticket are one value: whoever adds one locks the ticket first and adds to what is there then.
- */
+// All comments of a ticket are one value: whoever adds one locks the ticket first and adds to what is there then.
 final class Tickets
 {
     private const WAITS_FOR_ADMIN = 'open_wait_admin';
@@ -36,35 +32,25 @@ final class Tickets
         return self::create($user, $title, $type, self::WAITS_FOR_USER, 'admin', 'Admin', $comment);
     }
 
-    /**
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function replyAsUser(int $id, User $user, string $comment): Ticket
     {
         return self::reply($id, $user->id, self::WAITS_FOR_ADMIN, 'user', $user->user_name, $comment);
     }
 
-    /**
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function replyAsAdmin(int $id, string $comment): Ticket
     {
         return self::reply($id, null, self::WAITS_FOR_USER, 'admin', 'Admin', $comment);
     }
 
-    /**
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function replyAsAssistant(int $id, string $comment): Ticket
     {
         return self::reply($id, null, self::WAITS_FOR_USER, 'llm', 'AI Assistant', $comment);
     }
 
-    /**
-     * @param int|null $owner_id the user whose ticket it has to be, null for any
-     *
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function close(int $id, ?int $owner_id = null): void
     {
         DB::connection()->transaction(static function () use ($id, $owner_id): void {
@@ -83,9 +69,6 @@ final class Tickets
         }, 3);
     }
 
-    /**
-     * Closes those that were answered at least ticket_auto_close_days ago and that the user has not come back to.
-     */
     public static function closeUnanswered(DateTimeImmutable $now): void
     {
         $days = (int) Config::obtain('ticket_auto_close_days');
@@ -155,11 +138,7 @@ final class Tickets
         return $ticket->status === self::WAITS_FOR_USER && ($last['datetime'] ?? $ticket->datetime) <= $since;
     }
 
-    /**
-     * @param int|null $owner_id the user whose ticket it has to be, null for any
-     *
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     private static function reply(
         int $id,
         ?int $owner_id,

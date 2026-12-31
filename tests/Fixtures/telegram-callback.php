@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-// Presses a button of the bot: argv is the chat ID, the callback data, the Telegram ID of the bound user, settings and changes to $_ENV as JSON.
-// Prints the user before and after and what the bot sent.
-
 use App\Models\Config;
 use App\Models\InviteCode;
 use App\Models\LoginIp;

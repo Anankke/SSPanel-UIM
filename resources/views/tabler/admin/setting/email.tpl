@@ -225,7 +225,7 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
-                                            <label class="form-label col-3 col-form-label">Sener</label>
+                                            <label class="form-label col-3 col-form-label">Sender</label>
                                             <div class="col">
                                                 <input id="smtp_sender" type="text" class="form-control"
                                                        value="{$settings['smtp_sender']}">
@@ -251,7 +251,7 @@
                                             </div>
                                         </div>
                                         <div class="form-group mb-3 row">
-                                            <label class="form-label col-3 col-form-label">BBC</label>
+                                            <label class="form-label col-3 col-form-label">BCC</label>
                                             <div class="col">
                                                 <input id="smtp_bbc" type="text" class="form-control"
                                                        value="{$settings['smtp_bbc']}">

@@ -19,20 +19,13 @@ use function is_string;
 use function random_int;
 use function time;
 
-/**
- * Codes sent to an address to show that it belongs to the user
- */
 final class EmailCode
 {
     private const NEW_ADDRESS = 'email_verify:';
     private const PASSWORD_RESET = 'password_reset_code:';
     private const WRONG = '你的邮箱验证码不正确';
 
-    /**
-     * For clients that do not say what the code is for
-     *
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     public static function send(string $email, string $ip): void
     {
         if (Config::obtain('reg_email_verify') && ! User::query()->where('email', $email)->exists()) {
@@ -42,11 +35,7 @@ final class EmailCode
         }
     }
 
-    /**
-     * For an address that no account has yet
-     *
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     public static function sendToNewAddress(string $email, string $ip): void
     {
         if (! Config::obtain('reg_email_verify')) {
@@ -72,11 +61,8 @@ final class EmailCode
         }
     }
 
-    /**
-     * Must not tell whether the address has an account.
-     *
-     * @throws AccountRefused
-     */
+    // Must not tell whether the address has an account.
+    /** @throws AccountRefused */
     public static function sendForPasswordReset(string $email, string $ip): void
     {
         self::checkGiven($email);
@@ -94,19 +80,13 @@ final class EmailCode
         }
     }
 
-    /**
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     public static function takeForNewAddress(string $email, string $code): void
     {
         self::take(self::NEW_ADDRESS . $email, $code);
     }
 
-    /**
-     * Returns the user whose password may be reset.
-     *
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     public static function takeForPasswordReset(string $email, string $code): User
     {
         $user = User::query()->where('email', $email)->first();
@@ -115,9 +95,7 @@ final class EmailCode
         return $user ?? throw new AccountRefused(self::WRONG);
     }
 
-    /**
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     private static function checkGiven(string $email): void
     {
         if (Mail::isOff()) {
@@ -129,9 +107,7 @@ final class EmailCode
         }
     }
 
-    /**
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     private static function checkRequests(string $email, string $ip): void
     {
         $limit = new RateLimit();
@@ -143,9 +119,7 @@ final class EmailCode
         }
     }
 
-    /**
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     private static function take(string $key, string $code): void
     {
         if (! (new RateLimit())->checkRateLimit('email_code', $key)) {
@@ -155,15 +129,13 @@ final class EmailCode
         $redis = (new Cache())->initRedis();
         $sent = $redis->get($key);
 
-        // 一个验证码只用一次
+        // 同时来的两个请求只有一个删得掉
         if (! is_string($sent) || ! hash_equals($sent, $code) || $redis->del($key) !== 1) {
             throw new AccountRefused(self::WRONG);
         }
     }
 
-    /**
-     * @throws MailException
-     */
+    /** @throws MailException */
     private static function mail(string $email, string $key): void
     {
         // Some clients take nothing but digits.

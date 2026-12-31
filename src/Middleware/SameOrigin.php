@@ -11,9 +11,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Slim\Factory\AppFactory;
 use function in_array;
 
-/**
- * Browsers that do not say where a request comes from are let through.
- */
+// Some browsers do not send Sec-Fetch-Site.
 final class SameOrigin implements MiddlewareInterface
 {
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface

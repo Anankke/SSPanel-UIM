@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Subscribe;
 
-/**
- * Recent versions know more types, but others would refuse the whole profile for them, and nothing in it can tell them apart.
- */
+// Recent versions know more types, but others would refuse the whole profile for them.
 final class Surfboard extends SurgeProfile
 {
     protected function format(): string

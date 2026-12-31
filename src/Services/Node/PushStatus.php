@@ -11,22 +11,15 @@ use function json_decode;
 use function json_encode;
 use function time;
 
-/**
- * 推送进程留在 Redis 里的话。它自己停下的，过一会儿就没有了；还在却过了 ALIVE_FOR 秒没更新，就是意外断了
- *
- * @phpstan-type Status array{time: int, nodes: int}
- */
+/** @phpstan-type Status array{time: int, nodes: int} */
 final class PushStatus
 {
     private const KEY = 'node_push';
     private const ALIVE_FOR = 30;
     private const KEPT = 86400 * 7;
-    // 停下多半是重启：这时回节点「没有推送」，Peach 要过五分钟才再问。比 ALIVE_FOR 短，不然会当成意外断了
+    // 停下多半是重启：回节点「没有推送」，Peach 要过五分钟才再问。要短于 ALIVE_FOR，不然会当成意外断了
     private const KEPT_AFTER_STOP = 20;
 
-    /**
-     * @param int $nodes 连着几个节点
-     */
     public static function alive(int $nodes): void
     {
         (new Cache())->initRedis()->setex(self::KEY, self::KEPT, json_encode(['time' => time(), 'nodes' => $nodes]));
@@ -42,17 +35,13 @@ final class PushStatus
         return self::isFresh(self::last());
     }
 
-    /**
-     * @param Status|null $status
-     */
+    /** @param Status|null $status */
     public static function isFresh(?array $status): bool
     {
         return $status !== null && time() - $status['time'] < self::ALIVE_FOR;
     }
 
-    /**
-     * @return Status|null 没装过、自己停下了，或者 Redis 连不上
-     */
+    /** @return Status|null */
     public static function last(): ?array
     {
         try {

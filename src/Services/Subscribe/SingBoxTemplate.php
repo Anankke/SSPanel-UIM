@@ -15,9 +15,6 @@ use function version_compare;
 
 final class SingBoxTemplate
 {
-    /**
-     * @return string|null of the sing-box in the client, like 1.12, null if it does not tell
-     */
     public static function clientVersion(): ?string
     {
         $client = Client::name();
@@ -38,9 +35,6 @@ final class SingBoxTemplate
     }
 
     /**
-     * What the client reads instead of a template for sing-box 1.14. One that does not tell its version gets what 1.12,
-     * 1.13 and 1.14 all start with.
-     *
      * @param array<string, mixed> $template
      *
      * @return array<string, mixed>
@@ -88,8 +82,6 @@ final class SingBoxTemplate
     }
 
     /**
-     * For 1.11, which older ones do not read either.
-     *
      * @param array<string, mixed> $template
      *
      * @return array<string, mixed>
@@ -136,9 +128,6 @@ final class SingBoxTemplate
         return $template;
     }
 
-    /**
-     * A resolver is the tag of a server, or an object with it.
-     */
     private static function resolver(mixed $resolver): string
     {
         return is_array($resolver) ? $resolver['server'] ?? '' : $resolver;

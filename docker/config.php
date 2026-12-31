@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
-// Settings the Docker image derives from the container environment. The site's
-// /data/sspanel/.config.php requires this file, so defaults follow image upgrades.
+// /data/sspanel/.config.php of every site requires this file, so it has to stay here.
 
 require_once __DIR__ . '/env.php';
 require __DIR__ . '/../config/.config.example.php';

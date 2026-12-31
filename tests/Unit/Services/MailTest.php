@@ -5,9 +5,6 @@ declare(strict_types=1);
 use App\Services\Mail\MailException;
 use Tests\Fixtures\MailLab;
 
-/**
- * Runs every driver in every situation once, side by side, and keeps the outcomes for the tests below.
- */
 function mailTestOutcome(string $situation, string $driver): array
 {
     static $outcomes = null;

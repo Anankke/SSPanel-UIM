@@ -33,9 +33,7 @@ final class LLM
         };
     }
 
-    /**
-     * @throws LLMFailed
-     */
+    /** @throws LLMFailed */
     public static function genTextResponse(string $q): string
     {
         if ($q === '') {
@@ -46,7 +44,7 @@ final class LLM
     }
 
     /**
-     * @param list<array{role: 'user'|'assistant', content: string}> $context oldest first
+     * @param list<array{role: 'user'|'assistant', content: string}> $context
      *
      * @throws LLMFailed
      */
@@ -55,9 +53,7 @@ final class LLM
         return self::ask(static fn (Base $backend): string => $backend->textPromptWithContext($context));
     }
 
-    /**
-     * @param Closure(Base): string $question
-     */
+    /** @param Closure(Base): string $question */
     private static function ask(Closure $question): string
     {
         if (Config::obtain('llm_backend') === '') {

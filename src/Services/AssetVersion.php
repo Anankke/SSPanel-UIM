@@ -9,9 +9,6 @@ use function is_file;
 use function preg_replace_callback;
 use const BASE_PATH;
 
-/**
- * Stylesheets, scripts and images under public/ get an address that changes with their content, so browsers may keep them.
- */
 final class AssetVersion
 {
     public static function of(string $file): string

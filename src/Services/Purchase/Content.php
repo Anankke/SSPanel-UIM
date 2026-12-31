@@ -23,10 +23,7 @@ use function sprintf;
 use function trim;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * What a product gives, stored as JSON in the product and copied into its orders.
- * A null limit leaves that of the user as it is.
- */
+// A null limit leaves that of the user as it is.
 final readonly class Content
 {
     private const array KEYS = [
@@ -44,11 +41,7 @@ final readonly class Content
     public ?int $node_group;
     public ?int $speed_limit;
     public ?int $ip_limit;
-    /**
-     * What it costs to have the traffic start over at once, null when that is not sold.
-     *
-     * @var numeric-string|null
-     */
+    /** @var numeric-string|null */
     public ?string $reset_price;
     public ?string $amount;
     public bool $auto_renew;
@@ -56,7 +49,7 @@ final readonly class Content
 
     /**
      * @param array<string, mixed> $values
-     * @param list<Period> $periods of a product, those it is sold for besides its own time; of an order, the one bought
+     * @param list<Period> $periods
      */
     private function __construct(array $values, public array $periods)
     {
@@ -89,7 +82,7 @@ final readonly class Content
     /**
      * @param array<string, mixed> $values
      *
-     * @throws Refused when a product of this type cannot be sold like this
+     * @throws Refused
      */
     public static function of(string $type, array $values): self
     {
@@ -125,9 +118,6 @@ final readonly class Content
         return $content;
     }
 
-    /**
-     * What an order for this period gives.
-     */
     public function lasting(Period $period): self
     {
         $days = $period->days === $this->time ? [] : ['time' => $period->days, 'class_time' => $period->days];
@@ -135,9 +125,7 @@ final readonly class Content
         return new self(['auto_renew' => 1, 'description' => '', ...$days] + get_object_vars($this), [$period]);
     }
 
-    /**
-     * @return list<string> what the shop says about the product, line by line
-     */
+    /** @return list<string> */
     public function highlights(): array
     {
         return $this->description === '' ? [] : explode("\n", $this->description);

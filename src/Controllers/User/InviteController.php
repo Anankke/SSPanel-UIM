@@ -140,9 +140,7 @@ final class InviteController extends BaseController
             ?? throw new InviteRefused('没有这条链接');
     }
 
-    /**
-     * @return numeric-string '0' when it is not an amount
-     */
+    /** @return numeric-string */
     private static function amount(ServerRequest $request): string
     {
         $amount = trim((string) $request->getParam('amount'));

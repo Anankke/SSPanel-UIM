@@ -10,38 +10,26 @@ use function is_float;
 use function is_string;
 use function sprintf;
 
-/**
- * Another value of a column for each row by its id, so that one UPDATE writes many rows. CASE is the same on every database.
- */
 final readonly class PerRow implements Expression
 {
-    /**
-     * @param array<int, int|float|string> $values
-     */
+    /** @param array<int, int|float|string> $values */
     private function __construct(private string $column, private array $values, private bool $adds)
     {
     }
 
-    /**
-     * How many rows to write with one UPDATE. On SQL Server only one: with more it may scan another index and lock in that
-     * order, and reports that arrive at once deadlock.
-     */
+    // With more, SQL Server may lock in the order of another index, and reports that arrive at once deadlock.
     public static function atOnce(): int
     {
         return DB::connection()->getDriverName() === 'sqlsrv' ? 1 : 100;
     }
 
-    /**
-     * @param array<int, int|float> $values whole numbers
-     */
+    /** @param array<int, int|float> $values */
     public static function add(string $column, array $values): self
     {
         return new self($column, $values, true);
     }
 
-    /**
-     * @param array<int, string> $values
-     */
+    /** @param array<int, string> $values */
     public static function set(string $column, array $values): self
     {
         return new self($column, $values, false);

@@ -349,7 +349,7 @@ it('brings coupons, cards and texts over', function () {
 });
 
 it('takes a site of any size and goes on from its numbers', function () {
-    // More than any other test has used up
+    // Above every ID that other tests have used up.
     $ids = range(1000001, 1000450);
     $this->site->plans = [new OldPlan(...['id' => 1000000] + OLD_PLAN, periods: [new Period(30, '10.00')])];
     $this->site->users = array_map(static fn (int $id): OldUser => oldUser($id, ['password_hash' => 'x', 'balance' => '1.00', 'commission' => '2.00']), $ids);

@@ -8,16 +8,10 @@ use App\Services\DB;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 
-/**
- * Databases of their own next to the one of the test run, on whatever server that is.
- */
 final class LabDatabase
 {
     private static ?Connection $server = null;
 
-    /**
-     * What db_database has to be to use the database
-     */
     public static function name(string $name): string
     {
         return self::onSqlite() ? sys_get_temp_dir() . '/' . $name . '.sqlite' : $name;
@@ -31,14 +25,18 @@ final class LabDatabase
             : self::insist(static fn () => self::server()->getSchemaBuilder()->createDatabase($name));
     }
 
-    /**
-     * Connections to it have to be closed; that of a process that was just stopped may take a moment.
-     */
+    // Connections to it have to be closed.
     public static function drop(string $name): void
     {
         self::onSqlite()
             ? array_map(unlink(...), glob(self::name($name) . '*'))
-            : self::insist(static fn () => self::server()->getSchemaBuilder()->dropDatabaseIfExists($name));
+            : self::insist(static function () use ($name): void {
+                if (self::server()->getDriverName() === 'sqlsrv') {
+                    self::server()->unprepared("IF DB_ID('{$name}') IS NOT NULL ALTER DATABASE [{$name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+                }
+
+                self::server()->getSchemaBuilder()->dropDatabaseIfExists($name);
+            });
     }
 
     public static function connect(string $name): Connection

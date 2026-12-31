@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# old-site.sh <directory>: makes a site on 26.3.2 of the git repository there, which has the update.sh to test, and 26.4.1
-# to go to. It is a few files: the database is the file db, and storage/log has what ran, what a visitor got meanwhile and
-# the dependencies at that time. The commands it finds are in <directory>.bin.
 set -euo pipefail
 cd "$1"
 bin=$1.bin

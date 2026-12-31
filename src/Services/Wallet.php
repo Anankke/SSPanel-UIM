@@ -14,9 +14,7 @@ use function bcsub;
 use function is_string;
 use function sprintf;
 
-/**
- * 用户余额和佣金的写入口：调用方只传意图，这里锁住用户行后在同一事务里改数并写一条记录，已有调用方事务时并入其中
- */
+// 余额和佣金只从这里改
 final class Wallet
 {
     public static function credit(
@@ -28,9 +26,7 @@ final class Wallet
         return self::apply($userId, self::normalize($amount), $remark, $purse);
     }
 
-    /**
-     * 扣款金额由调用方在锁内按当前余额算好，余额不足属于调用方错误
-     */
+    // 扣款金额由调用方在锁内按当前余额算好
     public static function debit(
         int $userId,
         string|int|float $amount,
@@ -40,11 +36,8 @@ final class Wallet
         return self::apply($userId, bcsub('0', self::normalize($amount), 2), $remark, $purse);
     }
 
-    /**
-     * 没有反过来的：余额里有充值的钱，不能变成可以提现的佣金
-     *
-     * @throws CommissionRefused
-     */
+    // 没有反过来的：余额里有充值的钱，不能变成可以提现的佣金
+    /** @throws CommissionRefused */
     public static function toBalance(int $userId, string $amount): void
     {
         DB::connection()->transaction(static function () use ($userId, $amount): void {
@@ -53,11 +46,8 @@ final class Wallet
         }, 3);
     }
 
-    /**
-     * 金额是用户自己填的，要在事务里调用
-     *
-     * @throws CommissionRefused
-     */
+    // 要在事务里调用
+    /** @throws CommissionRefused */
     public static function takeCommission(int $userId, string $amount, string $remark): void
     {
         $user = User::findLocked($userId);

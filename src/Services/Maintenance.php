@@ -22,16 +22,12 @@ use const BASE_PATH;
 use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 
-/**
- * storage/maintenance, which closes the site while it is there. update.sh writes and reads the same lines: the key that
- * public/index.php and xcat let through, how far it is, the revision and the backup to go back to, then words for people.
- */
+// update.sh, public/index.php and xcat read the same lines of this file.
 final class Maintenance
 {
     // Nothing is half done: whoever finds the file may open the site.
     public const WHOLE = 'no';
     public const RESTORING = 'restore';
-    // An import has emptied the database, see Import\ClosedSite.
     public const IMPORTING = 'import';
 
     private const UPGRADING = ['yes', 'reopened'];
@@ -39,9 +35,6 @@ final class Maintenance
     private const FILE = BASE_PATH . '/storage/maintenance';
     private const KEY = 'SSPANEL_MAINTENANCE';
 
-    /**
-     * Whether a process that has the key runs this one, and opens the site when it is done
-     */
     public static function isOfCaller(): bool
     {
         return (string) getenv(self::KEY) !== '';
@@ -67,17 +60,12 @@ final class Maintenance
         return self::lines()[4] ?? '';
     }
 
-    /**
-     * In the Docker image it is a link to the data volume, which the services have in common.
-     */
+    // In the Docker image it is a link to the data volume, which the services have in common.
     public static function isShared(): bool
     {
         return is_link(self::FILE);
     }
 
-    /**
-     * @param string $advice what to do if the process that has closed the site is not running any more
-     */
     public static function close(string $state, string $backup, string $advice): void
     {
         if (! self::isOfCaller()) {
@@ -89,9 +77,6 @@ final class Maintenance
         chmod(self::FILE, 0644);
     }
 
-    /**
-     * For a process that goes on with what another one has left
-     */
     public static function takeOver(): void
     {
         $lines = self::lines();
@@ -112,9 +97,7 @@ final class Maintenance
         putenv(self::KEY);
     }
 
-    /**
-     * @return array<int, string>|null
-     */
+    /** @return array<int, string>|null */
     private static function lines(): ?array
     {
         return is_file(self::FILE) ? array_pad(file(self::FILE, FILE_IGNORE_NEW_LINES) ?: [], 5, '') : null;

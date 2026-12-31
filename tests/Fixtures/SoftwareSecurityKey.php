@@ -6,9 +6,6 @@ namespace Tests\Fixtures;
 
 use OpenSSLAsymmetricKey;
 
-/**
- * An ES256 authenticator that answers registration and assertion options the way the browser library does.
- */
 final class SoftwareSecurityKey
 {
     private const FLAG_USER_PRESENT = 0x01;

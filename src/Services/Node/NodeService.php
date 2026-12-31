@@ -78,18 +78,12 @@ final class NodeService
         );
     }
 
-    /**
-     * 没停用的节点，不显示的也在。落地节点停用了，它的中转入口也算停用
-     */
     public static function nodesInService(): Builder
     {
         return Node::query()->where('type', '<>', Node::OFF)
             ->whereNotIn('parent_id', Node::query()->where('type', Node::OFF)->select('id'));
     }
 
-    /**
-     * 给用户看的节点
-     */
     public static function shownNodes(): Builder
     {
         return self::nodesInService()->where('type', Node::SHOWN);
@@ -113,9 +107,6 @@ final class NodeService
         });
     }
 
-    /**
-     * 中转入口没有自己的后端，在线时间跟着落地节点
-     */
     public static function beat(Node $node): void
     {
         $now = time();
@@ -123,11 +114,7 @@ final class NodeService
         Node::query()->where('parent_id', $node->id)->update(['node_heartbeat' => $now]);
     }
 
-    /**
-     * 记一次心跳，返回节点现在要服务的用户
-     *
-     * @return list<stdClass>
-     */
+    /** @return list<stdClass> */
     public static function servedUsers(Node $node): array
     {
         self::beat($node);
@@ -135,20 +122,14 @@ final class NodeService
         return self::currentUsers($node);
     }
 
-    /**
-     * 这个值一样的节点，currentUsers() 给的也一样；它多看节点的一样东西，这里也要加上
-     */
+    // currentUsers() 多看节点的一样东西，这里也要加上
     public static function audience(Node $node): string
     {
         return self::servesNobody($node) ? 'nobody' : $node->node_class . ':' . $node->node_group;
     }
 
-    /**
-     * 节点现在要服务的用户；停用或流量用尽时没有，节点收到空表才会断开用户，收到错误会沿用旧表。
-     * 给的是数据行，不是 User：每个节点每分钟都来要，几万个用户都建模型太慢
-     *
-     * @return list<stdClass>
-     */
+    // 停用或耗尽也要成功返回；报错会让节点沿用旧表
+    /** @return list<stdClass> */
     public static function currentUsers(Node $node): array
     {
         if (self::servesNobody($node)) {
@@ -177,7 +158,6 @@ final class NodeService
                     continue;
                 }
 
-                // 流量耗尽用户限速至 1Mbps
                 $user->node_speedlimit = 1;
             }
 
@@ -195,9 +175,7 @@ final class NodeService
         return $served;
     }
 
-    /**
-     * 用户在这个节点上的限速，Mbps，0 为不限
-     */
+    // Mbps，0 为不限
     public static function speedLimit(Node $node, stdClass $user): int
     {
         $limits = array_filter([$node->node_speedlimit, $user->node_speedlimit]);
@@ -205,9 +183,7 @@ final class NodeService
         return $limits === [] ? 0 : min($limits);
     }
 
-    /**
-     * @return array<int, int> 用户 ID => 在线 IP 数
-     */
+    /** @return array<int, int> */
     public static function aliveCounts(): array
     {
         return array_count_values(
@@ -215,21 +191,15 @@ final class NodeService
         );
     }
 
-    /**
-     * @return array<int, string>
-     */
+    /** @return array<int, string> */
     public static function aliveIps(int $user_id): array
     {
         return OnlineLog::query()->where('user_id', $user_id)
             ->where('last_time', '>', time() - self::ALIVE_WINDOW)->pluck('ip')->all();
     }
 
-    /**
-     * 整批要么全记要么全不记，不存在的用户忽略；同一节点带同一个 $report_id 再来的不再记。
-     * $draining 是已被换下、只等旧连接结束的进程报的，它的人数不是整个节点的，不写 online_user
-     *
-     * @param array<int, TrafficDelta> $deltas
-     */
+    // $draining 是已被换下、只等旧连接结束的进程报的，它的人数不是整个节点的
+    /** @param array<int, TrafficDelta> $deltas */
     public static function recordTraffic(
         Node $node,
         array $deltas,
@@ -305,8 +275,8 @@ final class NodeService
     }
 
     /**
-     * @param list<AliveIp> $ips 不是 IP 的跳过
-     * @param list<string> $known 站点自己已经收到过的，写成「用户 ID 空格 IP」，不再给它
+     * @param list<AliveIp> $ips
+     * @param list<string> $known
      */
     public static function recordAliveIps(Node $node, array $ips, array $known = []): void
     {
@@ -347,10 +317,7 @@ final class NodeService
         Extension::get()->aliveIpsRecorded($node, $recorded, $now);
     }
 
-    /**
-     * 用户能不能从这个 IP 连上来；能就当场记为在线，否则下次上报之前别的 IP 还会被放进来。
-     * 锁住用户行，几个节点同时来要最后一个名额时只有一个拿得到
-     */
+    // 锁着用户行查完就记为在线，不然几个 IP 会一起占到最后一个名额
     public static function claimDevice(Node $node, int $user_id, string $ip): bool
     {
         $ip = self::normalizeIp($ip);
@@ -376,9 +343,6 @@ final class NodeService
         }, 3);
     }
 
-    /**
-     * online_log.ip 存的写法：IPv4 映射成 IPv6，IPv6 用压缩小写；不是 IP 时为 null
-     */
     public static function normalizeIp(string $ip): ?string
     {
         if (Tools::isIPv4($ip)) {
@@ -388,19 +352,14 @@ final class NodeService
         return Tools::isIPv6($ip) ? inet_ntop(inet_pton($ip)) : null;
     }
 
-    /**
-     * @return Collection<int, DetectRule>
-     */
+    /** @return Collection<int, DetectRule> */
     public static function auditRules(): Collection
     {
         return DetectRule::query()->orderBy('id')->get();
     }
 
-    /**
-     * 明文规则。v2node 和 V2bX 碰到一条编译不了的就整个退出，所以写法不对的不给
-     *
-     * @return Collection<int, DetectRule>
-     */
+    // v2node 和 V2bX 碰到一条编译不了的就整个退出
+    /** @return Collection<int, DetectRule> */
     public static function textAuditRules(): Collection
     {
         return self::auditRules()->filter(
@@ -408,9 +367,7 @@ final class NodeService
         );
     }
 
-    /**
-     * @param list<AuditHit> $hits
-     */
+    /** @param list<AuditHit> $hits */
     public static function recordAuditHits(Node $node, array $hits): void
     {
         $now = time();
@@ -432,7 +389,7 @@ final class NodeService
             try {
                 AccountStanding::countDetections($user_id);
             } catch (Throwable $e) {
-                // The hits are stored: an error would have the node send them again, the next cron run counts them
+                // The hits are stored: an error would have the node send them again
                 error_log($e->getMessage());
             }
         }
@@ -472,9 +429,7 @@ final class NodeService
         return $left;
     }
 
-    /**
-     * @param array<int, array<string, int|float>> $used 用户 ID => 各列加多少
-     */
+    /** @param array<int, array<string, int|float>> $used */
     private static function addUsed(array $used, int $now): void
     {
         ksort($used);
@@ -490,9 +445,7 @@ final class NodeService
         }
     }
 
-    /**
-     * 先锁节点行再查：同一节点的上报因此排队，前一次提交了的这里一定查得到
-     */
+    // 先锁节点行再查：同一节点的上报因此排队，前一次提交了的这里一定查得到
     private static function claimReport(Node $node, string $report_id): bool
     {
         (new Node())->where('id', $node->id)->lockForUpdate()->value('id');

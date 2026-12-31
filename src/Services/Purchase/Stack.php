@@ -12,14 +12,9 @@ use function max;
 use function min;
 use function time;
 
-/**
- * The orders whose days a user is on, one after the other without a gap.
- */
 final readonly class Stack
 {
-    /**
-     * @param list<array{Order, int}> $orders oldest first, with the time at which the days of each are over
-     */
+    /** @param list<array{Order, int}> $orders */
     private function __construct(private array $orders)
     {
     }
@@ -68,9 +63,6 @@ final readonly class Stack
         return new self($stack);
     }
 
-    /**
-     * The one whose days come last, null when those of all are over.
-     */
     public function last(): ?Order
     {
         $last = $this->orders[count($this->orders) - 1] ?? null;
@@ -89,9 +81,7 @@ final readonly class Stack
         return false;
     }
 
-    /**
-     * @return list<Order> newest first
-     */
+    /** @return list<Order> */
     public function below(Order $order): array
     {
         $below = [];
@@ -107,18 +97,13 @@ final readonly class Stack
         return array_reverse($below);
     }
 
-    /**
-     * Up to 26.4.0 update_time was written once more when an order ended, so for one that did it may be too late.
-     */
+    // Up to 26.4.0 update_time was written once more when an order ended, so for one that did it may be too late.
     public static function earliestStart(Order $order): int
     {
         return $order->status === 'activated' ? self::startOf($order) : min($order->create_time, $order->update_time);
     }
 
-    /**
-     * An order from another panel has its days counted back from their end, which may put its start ahead. One that is
-     * over although its days would go on has its end in update_time.
-     */
+    // An order from another panel has its days counted back from their end, which may put its start ahead.
     public static function startOf(Order $order): int
     {
         $length = $order->content()->time * 86400;

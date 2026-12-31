@@ -34,9 +34,7 @@ final class UserCoupon extends Model
         'limit' => '{}',
     ];
 
-    /**
-     * 优惠码的规范写法，存和查都先换成它
-     */
+    // 存和查都先换成它，有的数据库分大小写
     public static function canonical(?string $code): string
     {
         return strtolower(trim((string) $code));
@@ -54,9 +52,6 @@ final class UserCoupon extends Model
         };
     }
 
-    /**
-     * 是否仅限新用户使用
-     */
     public function isNewUserOnly(): bool
     {
         $limit = json_decode($this->limit);
@@ -64,11 +59,7 @@ final class UserCoupon extends Model
         return property_exists($limit, 'new_user') && (int) $limit->new_user === 1;
     }
 
-    /**
-     * 只有这些天数的周期能用，空的不限
-     *
-     * @return list<int>
-     */
+    /** @return list<int> */
     public function periods(): array
     {
         $periods = json_decode($this->limit)->periods ?? '';
@@ -76,17 +67,11 @@ final class UserCoupon extends Model
         return $periods === '' ? [] : array_map(intval(...), explode(',', $periods));
     }
 
-    /**
-     * 从什么时候起能用，0 为不限
-     */
     public function startsAt(): int
     {
         return (int) (json_decode($this->limit)->start_time ?? 0);
     }
 
-    /**
-     * 优惠码是否允许该用户使用
-     */
     public function allowsUser(User $user): bool
     {
         return ! $this->isNewUserOnly() || $user->isNewUser();

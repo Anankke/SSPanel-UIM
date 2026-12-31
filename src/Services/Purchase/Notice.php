@@ -6,9 +6,7 @@ namespace App\Services\Purchase;
 
 use App\Services\NoticeLink;
 
-/**
- * What to tell the user once the transaction is committed
- */
+// For after the transaction is committed.
 final readonly class Notice
 {
     public function __construct(

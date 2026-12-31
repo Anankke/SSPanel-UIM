@@ -176,3 +176,28 @@ it('mails what was paid yesterday, also by a user who is gone', function () {
 
     expect($text)->toContain($payer->user_name)->toContain('>4000000<');
 });
+
+it('has only a few of the mails in memory at a time', function (int $time, array $array, int $left) {
+    importTestSettings();
+    EmailQueue::query()->delete();
+    DB::connection()->disableQueryLog();
+
+    foreach (range(1, 100) as $number) {
+        EmailQueue::query()->insert([
+            'to_email' => "{$number}@example.com", 'subject' => 's', 'template' => 'warn.tpl', 'time' => $time,
+            'array' => json_encode($array + ['text' => str_repeat('a', 500000)]),
+        ]);
+    }
+
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+    ob_start();
+    Cron::processEmailQueue();
+    ob_end_clean();
+
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(40000000)
+        ->and(EmailQueue::query()->count())->toBe($left);
+})->with([
+    'to wait' => [time(), ['_retry' => ['tries' => 1, 'due' => time() + 86400, 'failed' => time() + 86400, 'error' => '']], 100],
+    'to drop' => [time() - 90000, [], 0],
+]);

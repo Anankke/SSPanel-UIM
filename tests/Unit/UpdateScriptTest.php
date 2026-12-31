@@ -181,7 +181,7 @@ describe('a site on a release without xcat Backup', function () {
             ($this->run)('git tag 26.4.2 $(git commit-tree HEAD^{tree} -p HEAD -m next) && git reset -q --hard $(git rev-parse 26.4.2)');
             $this->half = function (string $db = 'half'): void {
                 file_put_contents($this->root . '/db', $db);
-                // The clock of Git can be a second ahead of that of the files.
+                // Git's clock can be a second ahead of that of the files.
                 touch($this->root . '/config/.config.php.bak', time() + 2);
             };
             $this->next = ['26.4.2', ...array_slice($this->new, 1)];

@@ -14,42 +14,41 @@ use const DNS_A;
 use const DNS_AAAA;
 
 /**
- * @property int    $id                      节点ID
- * @property string $name                    节点名称
- * @property int    $type                    显示、不显示还是停用，见 SHOWN 等
- * @property string $server                  节点地址
- * @property string $custom_config           自定义配置
- * @property int    $sort                    节点类型
- * @property float  $traffic_rate            流量倍率
- * @property int    $is_dynamic_rate         是否启用动态流量倍率
- * @property int    $dynamic_rate_type       动态流量倍率计算方式
- * @property string $dynamic_rate_config     动态流量倍率配置
- * @property int    $node_class              节点等级
- * @property int    $node_speedlimit         节点限速
- * @property int    $node_bandwidth          节点流量
- * @property int    $node_bandwidth_limit    节点流量限制
- * @property int    $bandwidthlimit_resetday 流量重置日
- * @property int    $node_heartbeat          节点心跳
- * @property int    $online_user             节点在线用户
- * @property string $ipv4                    IPv4地址
- * @property string $ipv6                    IPv6地址
- * @property int    $node_group              节点群组
- * @property int    $online                  在线状态
- * @property int    $gfw_block               是否被GFW封锁
- * @property string $password                后端连接密码
- * @property int    $legacy_mu_allowed       是否接受全站 muKey
- * @property int|null $legacy_mu_last_used_at muKey 最近使用时间
- * @property int    $parent_id               中转入口的落地节点，0 为不是入口
- * @property int    $display_order           显示次序，小的在前
+ * @property int $id
+ * @property string $name
+ * @property int $type
+ * @property string $server
+ * @property string $custom_config
+ * @property int $sort
+ * @property float $traffic_rate
+ * @property int $is_dynamic_rate
+ * @property int $dynamic_rate_type
+ * @property string $dynamic_rate_config
+ * @property int $node_class
+ * @property int $node_speedlimit
+ * @property int $node_bandwidth
+ * @property int $node_bandwidth_limit
+ * @property int $bandwidthlimit_resetday
+ * @property int $node_heartbeat
+ * @property int $online_user
+ * @property string $ipv4
+ * @property string $ipv6
+ * @property int $node_group
+ * @property int $online
+ * @property int $gfw_block
+ * @property string $password
+ * @property int $legacy_mu_allowed
+ * @property int|null $legacy_mu_last_used_at
+ * @property int $parent_id 0 为不是入口
+ * @property int $display_order
  *
  * @mixin Builder
  */
 final class Node extends Model
 {
-    /** 用户看不到，已经拿到配置的照样能用 */
+    // 已经拿到配置的照样能用
     public const HIDDEN = 0;
     public const SHOWN = 1;
-    /** 不给任何人用 */
     public const OFF = 2;
 
     private const NOT_SEEN_BY_NODES = [
@@ -165,11 +164,7 @@ final class Node extends Model
         }
     }
 
-    /**
-     * 解析不出地址时保留原来的
-     *
-     * @param array<int, array<string, mixed>> $records
-     */
+    /** @param array<int, array<string, mixed>> $records */
     public function takeAddresses(array $records): void
     {
         $ipv4 = array_column($records, 'ip');

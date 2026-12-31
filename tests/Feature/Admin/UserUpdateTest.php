@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Services\Auth\Cookie;
+use App\Services\DB;
 use App\Services\View;
 use App\Utils\Hash;
-
-const USER_UPDATE_EMAIL_PATTERN = 'userupdate%@example.invalid';
 
 function userUpdateCreateUser(): User
 {
@@ -35,9 +34,6 @@ function userUpdateCreateUser(): User
     return $user;
 }
 
-/**
- * The payload the admin edit page sends: every field of the form as a string, checkboxes as "true" or "false".
- */
 function userUpdatePayload(User $user, array $overrides = []): array
 {
     return array_merge([
@@ -67,6 +63,7 @@ function userUpdatePayload(User $user, array $overrides = []): array
 }
 
 beforeEach(function () {
+    DB::connection()->beginTransaction();
     $this->previousUser = $GLOBALS['user'] ?? null;
     $admin = new User();
     $admin->isLogin = true;
@@ -78,7 +75,7 @@ beforeEach(function () {
 
 afterEach(function () {
     $GLOBALS['user'] = $this->previousUser;
-    (new User())->where('email', 'like', USER_UPDATE_EMAIL_PATTERN)->delete();
+    DB::connection()->rollBack();
 });
 
 describe('admin user update', function () {

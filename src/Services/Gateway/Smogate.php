@@ -144,8 +144,17 @@ final class Smogate extends Base
         if (! $this->verify($request->getParams(), $request->getParam('sign'))) {
             die('FAIL');
         }
-        $this->postPayment($request->getParam('out_trade_no'));
+        $this->postPaymentWithoutAmount($request->getParam('out_trade_no'));
         die('SUCCESS');
+    }
+
+    public function postPaymentWithoutAmount(string $trade_no): void
+    {
+        $attempt = self::findAttempt($trade_no);
+
+        if ($attempt !== null) {
+            Purchase::gatewayPaid($attempt);
+        }
     }
 
     public static function getPurchaseHTML(): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\IM;
 
+use function array_key_last;
 use function get_object_vars;
 
 final readonly class Span
@@ -17,6 +18,18 @@ final readonly class Span
         public bool $code = false,
         public ?string $url = null
     ) {
+    }
+
+    /** @param list<self> $spans */
+    public static function add(array &$spans, self $next): void
+    {
+        $last = array_key_last($spans);
+
+        if ($last !== null && $spans[$last]->looksLike($next)) {
+            $spans[$last] = $next->with($spans[$last]->text . $next->text);
+        } else {
+            $spans[] = $next;
+        }
     }
 
     public function looksLike(self $other): bool

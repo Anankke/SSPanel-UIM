@@ -18,9 +18,6 @@ function emailCodeAddress(): string
     return 'email-code-' . bin2hex(random_bytes(6)) . '@example.com';
 }
 
-/**
- * It sets cookies, for which it is too late once the test run has printed something.
- */
 function emailCodeSignIn(Closure $request): mixed
 {
     set_error_handler(static fn (int $level, string $message): bool => str_contains($message, 'headers already sent'));

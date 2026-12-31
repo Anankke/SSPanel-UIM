@@ -89,13 +89,11 @@ function hy2SubValidCustomConfig(): string
 
 beforeEach(function () {
     $this->hy2EnvBackup = $_ENV;
-    // The subscription templates are not part of the test config, load the shipped example profile.
     \App\Services\AppProfile::get('SingBox_Config');
 
     $this->hy2Nodes = [];
     $this->hy2User = hy2SubCreateUser();
 
-    // V2Ray subscriptions are gated by this switch, make sure the row exists and is on.
     $this->hy2ConfigRow = Config::where('item', 'enable_v2_sub')->first();
     $this->hy2ConfigCreated = false;
     $this->hy2ConfigOriginal = null;

@@ -173,7 +173,6 @@ it('asks again when a payment comes in while it waits for the tables', function 
 it('puts everything back when it fails after the database was emptied', function () {
     ($this->import)();
     $before = ($this->state)();
-    // The new site stores addresses in small letters, and each only once.
     $this->old->add('v2_user', ['email' => 'a@OLD.example.com', 'uuid' => 'c', 'token' => 'tokenC'] + OLD_ACCOUNT);
     [$code, $output] = ($this->import)('y');
 

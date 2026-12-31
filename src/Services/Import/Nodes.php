@@ -23,12 +23,10 @@ use const JSON_UNESCAPED_UNICODE;
 
 final class Nodes
 {
-    // Whose node keeps a number that several protocols have.
+    // In this order: whose node keeps a number that several protocols have.
     private const PROTOCOLS = ['vmess', 'trojan', 'shadowsocks', 'vless', 'hysteria2', 'anytls', 'tuic', 'mieru', 'v2node'];
 
-    /**
-     * @param list<OldNode> $nodes
-     */
+    /** @param list<OldNode> $nodes */
     public static function add(array $nodes, Access $access): void
     {
         $ids = self::numbers($nodes);
@@ -59,7 +57,6 @@ final class Nodes
                 'display_order' => $places[$node->key()],
             ];
 
-            // No back end asks for a relay.
             foreach ($node->parent_id === null ? [$node->key(), ...$node->also_asked_as] : [] as $asked) {
                 if (! str_ends_with($asked, ':' . $id)) {
                     $renumbered[$asked] = $id;
@@ -76,14 +73,14 @@ final class Nodes
         }
 
         Config::set('uniproxy_node_ids', $renumbered);
-        // The old site takes requests from any address, also those of nodes that users reach through a relay.
+        // Nodes that users reach through a relay ask from another address.
         Config::set('checkNodeIp', '0');
     }
 
     /**
      * @param list<OldNode> $nodes
      *
-     * @return array<string, int> key of the node => its place in the lists of the old site, from 1
+     * @return array<string, int>
      */
     private static function places(array $nodes): array
     {
@@ -100,7 +97,7 @@ final class Nodes
     /**
      * @param list<OldNode> $nodes
      *
-     * @return array<string, int> key of the node => its number here
+     * @return array<string, int>
      */
     private static function numbers(array $nodes): array
     {

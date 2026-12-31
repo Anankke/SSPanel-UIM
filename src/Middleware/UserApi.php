@@ -14,9 +14,7 @@ use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
 use function json_encode;
 
-/**
- * The V2Board user API: open to pages of any origin, as it never looks at cookies.
- */
+// Open to pages of any origin, so it must never look at cookies.
 final class UserApi implements MiddlewareInterface
 {
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface

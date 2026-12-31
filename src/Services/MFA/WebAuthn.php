@@ -244,7 +244,6 @@ final class WebAuthn
             } catch (Exception) {
                 return ['ret' => 0, 'msg' => '验证失败'];
             }
-            // save public key credential source
             $jsonStr = self::getSerializer()->serialize($publicKeyCredentialSource, 'json');
             $jsonObject = json_decode($jsonStr);
             $webauthn = new MFADevice();

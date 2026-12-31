@@ -21,10 +21,7 @@ use function substr;
 use function trim;
 use const PREG_UNMATCHED_AS_NULL;
 
-/**
- * 审计规则的正则由节点用 Go 的 regexp（RE2）编译，去匹配每条新连接的第一段数据，命中就断开。这里只收 Go 和 PCRE 都认的
- * 写法，语法和会不会命中正常连接再借 PCRE 判断；\v 两边意思不同，不收。节点一侧加了新写法时，这里要跟着放开。
- */
+// 节点用 Go 的 regexp（RE2）编译：只收 Go 和 PCRE 都认的写法，\v 两边意思不同，不收
 final class DetectRegex
 {
     private const TOKEN = <<<'REGEX'
@@ -50,10 +47,10 @@ final class DetectRegex
     )
 )~xu
 REGEX;
-    /** Go 的上限，嵌套的重复按相乘算 */
+    // Go 的上限，嵌套的重复按相乘算
     private const MAX_REPEAT = 1000;
     private const HTTP_REQUEST = "GET / HTTP/1.1\r\nHost: example.com\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36\r\nAccept: */*\r\nAccept-Language: zh-CN,zh;q=0.9\r\nAccept-Encoding: gzip, deflate\r\nConnection: keep-alive\r\n\r\n";
-    /** OpenSSL 连 example.com 发出的 ClientHello。不成 UTF-8 的字节已各换成一个 U+FFFD，Go 的 regexp 就是这样读的。 */
+    // 不成 UTF-8 的字节已各换成一个 U+FFFD，Go 的 regexp 就是这样读的
     private const CLIENT_HELLO = <<<'BASE64'
 FgMBARcBAAETAwPvv73vv73vv71p77+977+9Ke+/vUkH77+9OO+/ve+/vTdQ77+9Qu+/vSsJIu+/vWrvv73vv702IE7vv73vv70EICJ1VO+/vSwAHO+/
 ve+/ve+/ve+/ve+/ve+/ve+/ve+/ve+/ve+/ve+/vRxS77+977+9Bi9S77+977+9U++/vUt1UQAGEwETAhMDAQAA77+9AAoABAACAB0AIwAAABYAAAAX
@@ -62,9 +59,6 @@ ADMAJgAkAB0AID7vv710aFpJKBE5IC/vv70WXBRPU++/ve+/ve+/ve+/ve+/vVoxTj4Q77+977+9PCJE
 LmNvbQAQAA4ADAJoMghodHRwLzEuMQ==
 BASE64;
 
-    /**
-     * 这条正则为什么不能存；能存时是 null
-     */
     public static function problem(string $regex): ?string
     {
         if (trim($regex) === '') {
@@ -117,7 +111,6 @@ BASE64;
 
     private static function unsupported(string $regex): ?string
     {
-        // 每层括号里最大的重复次数；$last 是刚读完的那一项的，null 表示后面不能接量词
         $groups = [1];
         $last = null;
         $length = strlen($regex);

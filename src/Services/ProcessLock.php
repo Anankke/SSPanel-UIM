@@ -15,10 +15,7 @@ use function sleep;
 use const LOCK_EX;
 use const LOCK_NB;
 
-/**
- * Held by one process at a time, on all servers that share the database. The database lets go of it when the connection
- * ends, the system when the process does, so one that was killed does not stop those after it.
- */
+// Except on SQLite it is held by the database connection: whoever reconnects has lost it.
 final class ProcessLock
 {
     public const CRON = 'cron';
@@ -27,11 +24,6 @@ final class ProcessLock
     /** @var array<string, resource> */
     private static array $files = [];
 
-    /**
-     * @param int $seconds to wait for it
-     *
-     * @return bool whether this process has it now, until it ends or calls releaseAll()
-     */
     public static function take(string $name, int $seconds = 0): bool
     {
         $taken = self::attempt(DB::connection(), $name);
@@ -72,9 +64,7 @@ final class ProcessLock
         };
     }
 
-    /**
-     * Next to the database, not on it: SQLite loses its own locks when the process closes that file.
-     */
+    // Next to the database, not on it: SQLite loses its own locks when the process closes that file.
     private static function takeFile(string $path): bool
     {
         // "e" keeps it from the processes that this one starts, which may outlive it. The file may be of another user.

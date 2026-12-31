@@ -101,7 +101,7 @@ EOL;
 
     public function importSetting(): void
     {
-        // Throws if a file cannot be read: what is missing from $settings is deleted below.
+        // Has to throw if a file cannot be read: what is missing from $settings is deleted below.
         $settings = Config::shipped();
         $config = [];
         $ignored = [];
@@ -135,7 +135,7 @@ EOL;
                 $ignored[] = $item_name;
             }
 
-            // class, type and is_public are owned by settings.json, value stays as configured by the site
+            // Not value: that is up to the site.
             if ($query->class !== $item['class'] ||
                 $query->type !== $item['type'] ||
                 (int) $query->is_public !== (int) $item['is_public']
@@ -314,9 +314,6 @@ EOL;
         echo '已为所有用户生成新的 Api Token' . PHP_EOL;
     }
 
-    /**
-     * 换站点的默认主题，自己挑过主题的也一起跟着换
-     */
     public function setTheme(): void
     {
         fwrite(STDOUT, '请输入要设置的主题名称: ');
@@ -439,9 +436,6 @@ EOL;
         }
     }
 
-    /**
-     * 去掉站点的订阅模板里从没改过的部分
-     */
     public function updateAppProfile(): void
     {
         $profile = new AppProfile();
@@ -469,9 +463,6 @@ EOL;
         }
     }
 
-    /**
-     * The installation guide used to take that away.
-     */
     private static function makeUpdateScriptExecutable(): void
     {
         $script = BASE_PATH . '/update.sh';

@@ -8,9 +8,6 @@ use App\Services\MFA\FIDO;
 use App\Services\MFA\WebAuthn;
 use Tests\Fixtures\SoftwareSecurityKey;
 
-/**
- * The form without the field, with null and with a list in its place
- */
 function incompleteForms(array $form, string ...$path): array
 {
     $field = array_pop($path);

@@ -44,11 +44,7 @@ final class Password
         );
     }
 
-    /**
-     * For a user who knows the old password
-     *
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     public static function replace(
         User $user,
         #[SensitiveParameter]
@@ -67,9 +63,7 @@ final class Password
         self::change($user, $new);
     }
 
-    /**
-     * For a user who has shown that the address is theirs
-     */
+    // The caller has made sure that the address is the user's.
     public static function reset(User $user, #[SensitiveParameter] string $password): void
     {
         if (Config::obtain('enable_forced_replacement')) {
@@ -79,9 +73,6 @@ final class Password
         self::change($user, $password);
     }
 
-    /**
-     * Ends the logins of the user everywhere.
-     */
     public static function change(User $user, #[SensitiveParameter] string $password): void
     {
         $user->pass = Hash::passwordHash($password);

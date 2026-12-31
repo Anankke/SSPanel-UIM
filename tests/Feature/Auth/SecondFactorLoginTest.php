@@ -19,7 +19,7 @@ const SECOND_FACTOR_PASSWORD = 'correct horse battery';
 function secondFactorServer(): array
 {
     for ($attempt = 0; $attempt < 10; $attempt++) {
-        // Below the ephemeral ports: a connection to one of those that nobody listens on can end up at itself.
+        // Below the ephemeral ports: connecting to one of those that nobody listens on can end up at itself.
         $port = random_int(20000, 32767);
         $null = ['file', '/dev/null', 'w'];
         $process = proc_open(
@@ -33,7 +33,7 @@ function secondFactorServer(): array
 
             if ($socket !== false) {
                 fclose($socket);
-                // Time for a server that found the port taken to exit, it was another one that answered then.
+                // If another server had the port and answered, this one exits now.
                 usleep(50000);
 
                 if (proc_get_status($process)['running']) {
@@ -62,10 +62,7 @@ function secondFactorConnect(int $port)
     }
 }
 
-/**
- * Every visitor has a cookie jar of their own. The panel only sets Secure cookies, which curl would not send back over
- * plain HTTP, so the jar is kept here.
- */
+// The panel only sets Secure cookies, which curl does not send back over HTTP.
 function secondFactorRequest(array &$jar, string $method, string $path, ?array $body = null): array
 {
     $headers = ['Host: test.example.com', 'User-Agent: pest'];

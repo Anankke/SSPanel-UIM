@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-// One of the processes that race() starts: waits for the starting shot, does one thing and says how it went.
-
 use App\Controllers\Admin\OrderController as AdminOrderController;
 use App\Controllers\Admin\TicketController as AdminTicketController;
 use App\Controllers\Admin\WithdrawalController;
@@ -12,7 +10,9 @@ use App\Controllers\User\InvoiceController;
 use App\Controllers\User\MoneyController;
 use App\Controllers\User\OrderController;
 use App\Controllers\User\TicketController;
+use App\Models\EmailQueue;
 use App\Models\Node;
+use App\Models\Paylist;
 use App\Models\User;
 use App\Services\AccountStanding;
 use App\Services\Bot\Telegram\Callback;
@@ -78,6 +78,8 @@ function askBotForInvite(User $user): void
     ]));
 }
 
+$total = $action === 'notify' ? Paylist::query()->where('tradeno', $target)->sole()->total : '';
+
 echo "ready\n";
 usleep((int) max(0, ((float) fgets(STDIN) - microtime(true)) * 1_000_000));
 shippedSettings(['auto_detect_ban_number' => '10', 'enable_detect_ban' => '1']);
@@ -87,7 +89,7 @@ $result = match ($action) {
     'buy' => (new OrderController())->product($request, $response, []),
     'balance' => (new InvoiceController())->payBalance($request, $response, []),
     'cancel' => (new AdminOrderController())->cancel($request, $response, ['id' => $target]),
-    'notify' => (new Epay())->postPayment($target),
+    'notify' => (new Epay())->postPayment($target, $total),
     'cron' => Cron::processOrderActivation(),
     'renew' => Cron::renewPlans(),
     'refund' => (new AdminOrderController())->refund($request, $response, ['id' => $target]),
@@ -105,6 +107,7 @@ $result = match ($action) {
     'pay' => (new WithdrawalController())->pay($request, $response, ['id' => $target]),
     'reject' => (new WithdrawalController())->reject($request, $response, ['id' => $target]),
     'ban' => AccountStanding::ban((int) $user_id, $target),
+    'hold' => (new EmailQueue())->forceFill(['id' => $target, 'array' => $text])->hold(time() + 120) ? null : $response,
 };
 
 ob_end_clean();

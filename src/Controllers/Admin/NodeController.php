@@ -494,9 +494,6 @@ final class NodeController extends BaseController
         return null;
     }
 
-    /**
-     * 26.4 的页面只有一个开关，发的是 true 或 false
-     */
     private static function typeOf(ServerRequest $request): int
     {
         return match ($request->getParam('type')) {
@@ -529,9 +526,7 @@ final class NodeController extends BaseController
         return Node::query()->where('parent_id', 0)->where('id', '!=', $except)->orderBy('id');
     }
 
-    /**
-     * 在 PHP 里比：数据库的排序规则不分大小写，还把不同的 emoji 当成同一个，Clash 只拒收一字不差的重名
-     */
+    // 在 PHP 里比：有些排序规则会把不同节点名判为相同
     private static function isNameTaken(string $name, int $except = 0): bool
     {
         $names = (new Node())->where('type', Node::SHOWN)->where('id', '!=', $except)->pluck('name')->all();
@@ -753,9 +748,6 @@ final class NodeController extends BaseController
         return null;
     }
 
-    /**
-     * @return array|string 端口已查过的配置，或者错在哪
-     */
     private function decodeConfig(string $protocol, mixed $raw): array|string
     {
         $config = is_string($raw) ? json_decode($raw, true) : null;

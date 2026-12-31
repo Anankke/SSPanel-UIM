@@ -13,11 +13,7 @@ use const PHP_QUERY_RFC3986;
 
 final class AnyTls
 {
-    /**
-     * 客户端连接这个节点要的参数，REALITY 的键和 VLESS 相同
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public static function client(Node $node, User $user): array
     {
         $spec = NodeSpec::of($node);
@@ -30,11 +26,8 @@ final class AnyTls
         ] + $spec->config, $node->server);
     }
 
-    /**
-     * anytls:// 只有 sni 和 insecure 两个参数，写不下 REALITY
-     *
-     * @param array<string, mixed> $client
-     */
+    // anytls:// 写不下 REALITY
+    /** @param array<string, mixed> $client */
     public static function uri(Node $node, User $user, array $client): ?string
     {
         if ($client['security'] === 'reality') {

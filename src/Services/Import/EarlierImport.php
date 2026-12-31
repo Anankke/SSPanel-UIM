@@ -12,9 +12,6 @@ use function get_object_vars;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * An import that filled this site before, and what the site has got of its own since.
- */
 final readonly class EarlierImport
 {
     private const SETTING = 'v2board_import';
@@ -23,18 +20,12 @@ final readonly class EarlierImport
     {
     }
 
-    /**
-     * To be found again by the next one.
-     */
     public static function record(int $at): void
     {
         $last_user_id = (int) User::query()->max('id');
         Config::set(self::SETTING, json_encode(['at' => $at, 'last_user_id' => $last_user_id], JSON_THROW_ON_ERROR));
     }
 
-    /**
-     * @return self|null null when nothing proves that the data came from an import
-     */
     public static function find(): ?self
     {
         /** @var array{at?: int, last_user_id?: int} $import */

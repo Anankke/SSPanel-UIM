@@ -53,7 +53,6 @@ final class EmailController extends BaseController
             }
         }
 
-        // The mails that failed before are tried again in the next round, not when their time comes.
         Config::set('mail_settings_changed_at', time());
 
         return $response->withJson([

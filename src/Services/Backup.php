@@ -53,12 +53,11 @@ use const SQLITE3_OPEN_READWRITE;
 
 final class Backup
 {
-    // What a file name begins with. UpgradeBackups deletes old ones of the last two.
+    // UpgradeBackups deletes old ones of the last two.
     public const BY_HAND = 'sspanel';
     public const UPGRADE = 'upgrade';
     public const FAILED = 'failed';
 
-    // What the database is called in the archive, so that a backup of one kind is not restored to another.
     private const DATABASES = [
         'mariadb' => 'database.sql',
         'mysql' => 'database.sql',
@@ -73,13 +72,7 @@ final class Backup
     {
     }
 
-    /**
-     * @param string $kind one of the constants
-     *
-     * @return string path of the new backup
-     *
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public function create(string $kind = self::BY_HAND): string
     {
         do {
@@ -100,26 +93,21 @@ final class Backup
         return $path;
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     public function list(): array
     {
         return glob($this->root . '/storage/backups/*.zip') ?: [];
     }
 
-    /**
-     * @throws RuntimeException if there is no backup at $path
-     */
+    /** @throws RuntimeException */
     public function check(string $path): void
     {
         $this->open($path)->close();
     }
 
+    // Check the client, archive and writable paths before dropping tables.
     /**
-     * Whatever can stop a restore is checked before the tables are dropped.
-     *
-     * @return array<string> the config files that were put back
+     * @return array<string>
      *
      * @throws RuntimeException
      */
@@ -150,11 +138,8 @@ final class Backup
         return $files;
     }
 
-    /**
-     * Leaves the database without a table. Laravel cuts the file of SQLite off, which a -wal next to it undoes or breaks.
-     *
-     * @throws RuntimeException
-     */
+    // Laravel cuts the file of SQLite off, which a -wal next to it undoes or breaks.
+    /** @throws RuntimeException */
     public function clear(): void
     {
         if ($this->database() !== 'database.sqlite') {
@@ -196,9 +181,7 @@ final class Backup
         };
     }
 
-    /**
-     * @return Closure(string): void replaces the tables with those of a dump
-     */
+    /** @return Closure(string): void */
     private function loader(): Closure
     {
         $database = $_ENV['db_database'];
@@ -243,9 +226,6 @@ final class Backup
         }
     }
 
-    /**
-     * In one transaction, so that a dump that cannot be loaded leaves everything as it was.
-     */
     private function loadPostgres(string $client, string $database, string $dump): void
     {
         $schema = DB::schema();
@@ -265,17 +245,13 @@ final class Backup
         );
     }
 
-    /**
-     * @return array<string> the client that belongs to the server first
-     */
+    /** @return array<string> */
     private static function ofServer(string $mariadb, string $mysql): array
     {
         return DB::getConfig()['driver'] === 'mysql' ? [$mysql, $mariadb] : [$mariadb, $mysql];
     }
 
-    /**
-     * Also right while others read and write one of the two.
-     */
+    // Not copy(): others may read and write one of the two.
     private function copySqlite(string $from, string $to): void
     {
         try {
@@ -291,9 +267,7 @@ final class Backup
         }
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function postgresEnvironment(): array
     {
         $config = DB::getConfig();
@@ -336,9 +310,7 @@ final class Backup
         chmod($path, 0600);
     }
 
-    /**
-     * mariadb-dump starts with a line that the mysql client refuses.
-     */
+    // mariadb-dump starts with a line that the mysql client refuses.
     private function sandboxLength(string $dump): int
     {
         $head = (string) file_get_contents($dump, length: 200);
@@ -357,9 +329,7 @@ final class Backup
         return $zip;
     }
 
-    /**
-     * @return array<string> the config files to put back
-     */
+    /** @return array<string> */
     private function extract(string $path, string $directory): array
     {
         $zip = $this->open($path);
@@ -432,9 +402,7 @@ final class Backup
             : '。Debian、Ubuntu 请安装 mariadb-client，CentOS、RHEL、Fedora 请安装 mariadb'));
     }
 
-    /**
-     * @param list<string> $arguments
-     */
+    /** @param list<string> $arguments */
     private function runClient(string $tool, array $arguments, string $input, string $output): void
     {
         $options = tempnam(sys_get_temp_dir(), 'sspanel');

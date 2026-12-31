@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-// Creates the site configuration files on first start and refuses to continue when
-// the settings every request depends on are unusable. Existing files are never touched.
-
 $key = bin2hex(random_bytes(32));
 $muKey = bin2hex(random_bytes(32));
 

@@ -90,7 +90,6 @@
         }
     });
 
-    // Initialize clipboard functionality
     if (typeof ClipboardJS !== 'undefined' && document.querySelector('.copy')) {
         let clipboard = new ClipboardJS('.copy');
         clipboard.on('success', function(e) {
@@ -102,7 +101,6 @@
             console.error('复制失败:', e);
             const text = e.trigger.getAttribute('data-clipboard-text');
             if (text) {
-                // Try native API first, fallback to prompt
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(text).then(function() {
                         showToast('已复制到剪切板');

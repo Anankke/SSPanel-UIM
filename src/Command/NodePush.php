@@ -38,22 +38,19 @@ use const STDERR;
 final class NodePush extends Command
 {
     private const LISTEN = '127.0.0.1:8076';
-    // Workerman 用到的
     private const NEEDED = ['pcntl_signal', 'pcntl_signal_dispatch', 'pcntl_alarm', 'pcntl_fork', 'pcntl_wait'];
-    // 到期、手工改的库，没有人来说
     private const COMPARE_EVERY = 60;
-    // 短于 NodeService::ALIVE_WINDOW
+    // 要短于 NodeService::ALIVE_WINDOW
     private const RENEW_EVERY = 60;
-    // 连着来的几声合成一次
     private const GATHER = 0.2;
-    // 比一遍用了多久，至少歇它的几倍
+    // 倍数，不是秒：比一遍用了多久，就歇它的几倍
     private const REST = 10;
     private const RETRY_AFTER = 3;
     private const PING_EVERY = 55;
     private const ALIVE_EVERY = 10;
-    // 连着的节点不再自己来拉，比不出来就得放它们回去拉
+    // 连着的节点不再自己来拉，一直比不出来就断开，让它们回去拉
     private const GIVE_UP_AFTER = 60;
-    // Workerman 发不出去的先存着，存满就丢，缺省 1 MB 装不下两万人的用户表
+    // 缺省 1 MB 装不下两万人的用户表，存满就丢
     private const SEND_BUFFER = 32 * 1024 * 1024;
 
     public string $description = <<<EOL
@@ -82,7 +79,7 @@ EOL;
         Worker::$pidFile = (string) tempnam(sys_get_temp_dir(), 'node-push');
         Worker::$statusFile = Worker::$pidFile . '.status';
         Worker::$logFile = '/dev/null';
-        // systemd 的 STDOUT 是个套接字，Workerman 以为它断了，什么都不写
+        // systemd 的 STDOUT 是个套接字，Workerman 会以为它断了，什么都不写
         Worker::$outputStream = fopen('php://output', 'w') ?: STDERR;
         TcpConnection::$defaultMaxSendBufferSize = self::SEND_BUFFER;
 
@@ -99,7 +96,7 @@ EOL;
         $worker->onWorkerStop = static fn () => self::attempt(PushStatus::stopped(...));
         Worker::runAll();
 
-        // It only comes back when it could not start
+        // runAll() 只有起不来才会返回
         exit(1);
     }
 
@@ -183,9 +180,7 @@ EOL;
         }
     }
 
-    /**
-     * 只退出干活的进程，Workerman 会用旧代码再起一个，所以先让主进程停下
-     */
+    // 只退出干活的进程，Workerman 会用旧代码再起一个
     private static function leave(): void
     {
         posix_kill(posix_getppid(), SIGTERM);

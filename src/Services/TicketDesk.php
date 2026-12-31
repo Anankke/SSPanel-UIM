@@ -16,14 +16,9 @@ use function htmlspecialchars;
 use function implode;
 use function is_string;
 
-/**
- * What users do with their tickets, on the pages and through the API
- */
 final class TicketDesk
 {
-    /**
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function open(User $user, string $title, string $type, string $comment): Ticket
     {
         if (! Config::obtain('enable_ticket') || $user->is_shadow_banned) {
@@ -46,9 +41,7 @@ final class TicketDesk
         return $ticket;
     }
 
-    /**
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function reply(User $user, int $id, string $comment): void
     {
         if (! Config::obtain('enable_ticket') || $user->is_shadow_banned) {
@@ -63,9 +56,7 @@ final class TicketDesk
         self::tellAdmins('工单被回复', $user, '回复了', $ticket);
     }
 
-    /**
-     * @throws TicketRefused
-     */
+    /** @throws TicketRefused */
     public static function close(User $user, int $id): void
     {
         if (! Config::obtain('enable_ticket')) {
@@ -75,9 +66,6 @@ final class TicketDesk
         Tickets::close($id, $user->id);
     }
 
-    /**
-     * By now the ticket is saved, so a notice that cannot be sent is no failure for the user.
-     */
     private static function tellAdmins(string $title, User $user, string $did, Ticket $ticket): void
     {
         if (! Config::obtain('mail_ticket')) {

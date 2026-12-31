@@ -16,11 +16,8 @@ use function time;
 
 final class Login
 {
-    /**
-     * Checks the password and nothing else: whether the account is banned or needs a second factor is up to the caller.
-     *
-     * @throws AccountRefused
-     */
+    // Whether the account is banned or needs a second factor is up to the caller.
+    /** @throws AccountRefused */
     public static function byPassword(string $email, #[SensitiveParameter] string $password): User
     {
         $user = User::query()->where('email', $email)->first();
@@ -40,11 +37,7 @@ final class Login
         return $user;
     }
 
-    /**
-     * Counts passwords and second factors together.
-     *
-     * @throws AccountRefused
-     */
+    /** @throws AccountRefused */
     public static function takeAttempt(int|string $account): void
     {
         if (Config::obtain('enable_rate_limit') &&

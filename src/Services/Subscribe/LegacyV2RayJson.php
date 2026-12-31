@@ -13,16 +13,13 @@ use function is_string;
 use function strtolower;
 use function ucfirst;
 
-/**
- * Up to 26.3 the default V2RayJson_Config and the outbounds were written in a way that V2Ray 5 refuses. Sites have copies of
- * them in config/appprofile.php. Can go when sites no longer upgrade from there.
- */
+// For sites with a copy of a default from 26.3 or before in config/appprofile.php.
 final class LegacyV2RayJson
 {
     /**
      * @param array<mixed> $config
      *
-     * @return array<mixed> the same with those mistakes corrected
+     * @return array<mixed>
      */
     public static function correct(array $config): array
     {
@@ -75,7 +72,6 @@ final class LegacyV2RayJson
 
     /**
      * @param array<mixed> $stream
-     * @param string $kind the name of the transport or the security, an array under it held the settings
      *
      * @return array<mixed>
      */
@@ -99,9 +95,8 @@ final class LegacyV2RayJson
         return self::withoutEmpty([$key => $settings] + $stream, $key);
     }
 
+    // An empty array becomes a list in JSON, where V2Ray wants an object or nothing.
     /**
-     * An empty array becomes a list in JSON, where V2Ray wants an object or nothing.
-     *
      * @param array<mixed> $proxy
      *
      * @return array<mixed>

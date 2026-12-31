@@ -50,10 +50,10 @@ $_ENV['V2RayJson_Config'] = [
     'outbounds' => [],
 ];
 
-//sing-box 的 override_android_vpn 仅 Android 支持，按订阅客户端 User Agent 判断
+// override_android_vpn 只有 Android 支持
 $isSfaVisitor = str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'SFA');
 
-// 照 sing-box 1.14 写，旧版客户端由 SingBoxTemplate 换成它们认的写法
+// 按 sing-box 1.14 写，旧版客户端自动换成它们认的写法
 $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
     'log' => [
         'disabled' => false,
@@ -72,7 +72,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
                 'type' => 'quic',
                 'server' => '223.6.6.6',
                 'server_port' => 853,
-                //'domain_resolver' => 'local',
                 //'detour' => 'direct',
             ],
             [
@@ -80,7 +79,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
                 'type' => 'tls',
                 'server' => '1.1.1.1',
                 'server_port' => 853,
-                //'domain_resolver' => 'local',
                 'detour' => 'select',
             ],
             [
@@ -88,7 +86,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
                 'type' => 'tls',
                 'server' => '8.8.8.8',
                 'server_port' => 853,
-                //'domain_resolver' => 'local',
                 'detour' => 'select',
             ],
             [
@@ -96,7 +93,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
                 'type' => 'tls',
                 'server' => '208.67.222.222',
                 'server_port' => 853,
-                //'domain_resolver' => 'local',
                 'detour' => 'select',
             ],
             [
@@ -196,7 +192,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
         ],
         'final' => 'cloudflare',
         'disable_cache' => true,
-        //'independent_cache' => true,
     ],
     'inbounds' => [
         [
@@ -210,7 +205,6 @@ $_ENV['SingBox_Config'] = \App\Services\Subscribe\SingBoxTemplate::forClient([
             'strict_route' => true,
             'mtu' => 1400,
             'udp_timeout' => 60,
-            //'stack' => 'mixed',
         ],
     ],
     'outbounds' => [
@@ -470,8 +464,7 @@ $_ENV['Clash_Config'] = [
     'external-controller' => '127.0.0.1:9091',
 ];
 
-// Clash group indexes to be inserted node names at the end; a group with '{nodes}' among its proxies takes them there instead,
-// one with '{nodes:/香港|HK/i}' only those whose name matches, or REJECT if there is none
+// 节点名称加在这些分组末尾；组里写了 '{nodes}' 的插在那里，'{nodes:/香港|HK/i}' 只要名字匹配的，'{nodes:<=3x}' 只要最高倍率不超过 3 倍的；替换后组为空才填 REJECT
 $_ENV['Clash_Group_Indexes'] = [0, 1, 2, 4, 6, 7, 8, 11];
 
 $_ENV['Clash_Group_Config'] = [

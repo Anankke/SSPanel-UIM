@@ -48,10 +48,8 @@ abstract class SlimTestCase extends TestCase
         $_ENV['webAPIUrl'] = 'https://test.example.com';
         $_ENV['timeZone'] = 'UTC';
         
-        // Email Settings
         $_ENV['enable_email_verify'] = false;
         
-        // Subscription Settings
         $_ENV['subUrl'] = 'https://test.example.com';
         
         $_ENV['baseUrl'] = 'https://test.example.com';

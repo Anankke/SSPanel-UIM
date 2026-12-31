@@ -5,27 +5,41 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Models\Config;
+use App\Models\User;
 use App\Services\AppProfile;
 use App\Services\Node\NodeSpec;
 use function array_column;
+use function array_diff;
 use function array_filter;
+use function array_intersect;
+use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
+use function array_walk_recursive;
 use function explode;
+use function in_array;
+use function is_array;
+use function is_float;
 use function json_encode;
+use function max;
 use function preg_replace;
 use function str_contains;
 use function str_replace;
 
 final class SingBox extends Base
 {
+    private const NO_NODE = '没有符合的节点';
+    private const NOT_NODES = ['selector', 'urltest', 'direct', 'block', 'dns'];
+    private const DETOURS = ['detour', 'download_detour', 'external_ui_download_detour'];
+
     public function getContent($user): string
     {
         $nodes = [];
         $singbox_config = AppProfile::get('SingBox_Config');
         $nodes_raw = $this->nodes($user);
 
-        foreach ($nodes_raw as $node_raw) {
+        foreach ($nodes_raw as $index => $node_raw) {
             $spec = NodeSpec::of($node_raw);
             $node_custom_config = $spec->config;
 
@@ -104,7 +118,7 @@ final class SingBox extends Base
                         if ($client === null) {
                             continue 2;
                         }
-                        // Official sing-box has no XHTTP transport and no VLESS encryption; omit rather than emit an invalid outbound.
+                        // sing-box has no XHTTP and no VLESS encryption.
                         if ($client['network'] === 'xhttp' || $client['encryption'] !== 'none') {
                             $node = [];
                             break;
@@ -259,27 +273,59 @@ final class SingBox extends Base
                 continue;
             }
 
-            $nodes[] = $node;
+            $nodes[$index] = $node;
         }
 
-        $singbox_config['outbounds'] = [...self::fillGroups($singbox_config['outbounds'], array_column($nodes, 'tag')), ...$nodes];
+        $own = array_filter(
+            $singbox_config['outbounds'],
+            static fn (array $outbound): bool => ! in_array($outbound['type'] ?? '', self::NOT_NODES, true)
+        );
+
+        if ($this->askedByLink()->hasNone($nodes, [...$own, ...$singbox_config['endpoints'] ?? []])) {
+            return '';
+        }
+
+        $left_out = array_diff(
+            $this->askedByLink()->leftOut($user, $nodes_raw),
+            array_column($singbox_config['outbounds'], 'tag')
+        );
+        $blocks = [];
+
+        foreach ($left_out === [] ? [] : array_keys($singbox_config) as $section) {
+            $keys = [...self::DETOURS, ...$section === 'route' ? ['outbound', 'final'] : []];
+
+            // Inbounds have detours too, to each other.
+            if ($section === 'inbounds' || ! is_array($singbox_config[$section])) {
+                continue;
+            }
+
+            array_walk_recursive($singbox_config[$section], static function (mixed &$value, int|string $key) use ($keys, $left_out, &$blocks): void {
+                if (in_array($key, $keys, true) && in_array($value, $left_out, true)) {
+                    $value = self::NO_NODE;
+                    $blocks = [self::NO_NODE];
+                }
+            });
+        }
+
+        $names = array_map(static fn (array $node): string => $node['tag'], $nodes);
+        $singbox_config['outbounds'] = [...$this->fillGroups($user, $singbox_config['outbounds'], $names, $left_out, $blocks), ...$nodes];
         $singbox_config['experimental']['cache_file']['cache_id'] = Config::obtain('appName');
 
         return json_encode($singbox_config);
     }
 
     /**
-     * A template that does not say where the nodes go has them in its first two groups.
-     *
      * @param list<array<string, mixed>> $outbounds
-     * @param list<string> $names
+     * @param array<int, string> $names
+     * @param array<string> $left_out
+     * @param list<string> $blocks
      *
      * @return list<array<string, mixed>>
      */
-    private static function fillGroups(array $outbounds, array $names): array
+    private function fillGroups(User $user, array $outbounds, array $names, array $left_out, array $blocks): array
     {
         $placed = array_filter(
-            array_map(static fn (array $outbound): ?array => self::placeNodes($outbound['outbounds'] ?? [], $names), $outbounds),
+            array_map(fn (array $outbound): ?array => $this->placeNodes($user, $outbound['outbounds'] ?? [], $names), $outbounds),
             static fn (?array $members): bool => $members !== null
         );
 
@@ -289,17 +335,38 @@ final class SingBox extends Base
             }
         }
 
-        foreach ($placed as $index => $members) {
-            // sing-box refuses a profile with an empty group.
-            $outbounds[$index]['outbounds'] = $members === [] ? $names : $members;
+        foreach ($outbounds as $index => $outbound) {
+            $members = $placed[$index] ?? $outbound['outbounds'] ?? [];
+
+            if (array_intersect($members, $left_out) !== []) {
+                $placed[$index] = array_values(array_diff($members, $left_out));
+            }
+
+            if (in_array($outbound['default'] ?? null, $left_out, true)) {
+                unset($outbounds[$index]['default']);
+            }
         }
 
-        return $outbounds;
+        foreach ($placed as $index => $members) {
+            if ($members === []) {
+                // sing-box refuses a profile with an empty group.
+                $limits = array_filter(array_map(self::rateLimit(...), $outbounds[$index]['outbounds'] ?? []), is_float(...));
+                $members = $limits === []
+                    ? [self::NO_NODE]
+                    : array_values(array_unique(array_map(static fn (float $limit): string => '没有 ' . max($limit, 0) . 'x 以内的节点', $limits)));
+                $blocks = [...$blocks, ...$members];
+            }
+
+            $outbounds[$index]['outbounds'] = $members;
+        }
+
+        return [
+            ...$outbounds,
+            ...array_map(static fn (string $tag): array => ['type' => 'block', 'tag' => $tag], array_values(array_unique($blocks))),
+        ];
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private static function portRanges(string $ports): array
     {
         $ranges = array_filter(explode(',', str_replace('-', ':', (string) preg_replace('/\s+/', '', $ports))));
@@ -310,11 +377,7 @@ final class SingBox extends Base
         ));
     }
 
-    /**
-     * @param string $host the Host header, unless the node says another one
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function transport(NodeSpec $spec, string $host): array
     {
         $config = $spec->config;

@@ -118,7 +118,6 @@
         }
     });
 
-    // [data-views="key"] holds [data-view="name"] buttons and [data-view-pane="name"] panes; the choice is remembered per key.
     document.querySelectorAll('[data-views]').forEach(function (root) {
         const buttons = [...root.querySelectorAll('[data-view]')];
         const storageKey = 'material-view-' + root.dataset.views;

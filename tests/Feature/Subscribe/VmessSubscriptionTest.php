@@ -66,7 +66,6 @@ function vmessSubFind(array $items, string $key, string $value): array
     throw new RuntimeException("No item with {$key}={$value} in the rendered subscription.");
 }
 
-/** Returns the decoded vmess:// share link JSON named $name. */
 function vmessSubLink(string $content, string $name): array
 {
     foreach (array_filter(explode(PHP_EOL, $content)) as $line) {
@@ -83,7 +82,6 @@ function vmessSubLink(string $content, string $name): array
 
 beforeEach(function () {
     $this->vmessEnvBackup = $_ENV;
-    // The subscription templates are not part of the test config, load the shipped example profile.
     \App\Services\AppProfile::get('SingBox_Config');
 
     $this->vmessNodes = [];
@@ -96,7 +94,6 @@ beforeEach(function () {
     $this->vmessUpgrade = 'vmess-httpupgrade-' . $suffix;
     $this->vmessTcp = 'vmess-tcp-' . $suffix;
 
-    // Plain VMess over WebSocket, the WebSocket Host differs from the address clients dial.
     $this->vmessNodes[] = vmessSubCreateNode($this->vmessWs, 'edge.example.com', [
         'offset_port_node' => '80',
         'security' => 'none',
@@ -104,7 +101,6 @@ beforeEach(function () {
         'host' => 'ws.example.com',
         'path' => '/vmess',
     ]);
-    // The documented WebSocket + TLS example: host plus Clash ws-opts.
     $this->vmessNodes[] = vmessSubCreateNode($this->vmessWsTls, 'edge.example.com', [
         'offset_port_node' => '443',
         'security' => 'tls',
@@ -113,7 +109,6 @@ beforeEach(function () {
         'path' => '/vmess',
         'ws-opts' => ['path' => '/vmess', 'headers' => ['Host' => 'cdn.example.com']],
     ]);
-    // Legacy header form, Host and path given only through header.request.
     $this->vmessNodes[] = vmessSubCreateNode($this->vmessWsLegacy, 'legacy.example.com', [
         'offset_port_node' => '443',
         'security' => 'tls',
@@ -148,7 +143,6 @@ beforeEach(function () {
         'allow_insecure' => '1',
     ]);
 
-    // V2Ray subscriptions are gated by this switch, make sure the row exists and is on.
     $this->vmessConfigRow = Config::where('item', 'enable_v2_sub')->first();
     $this->vmessConfigCreated = false;
     $this->vmessConfigOriginal = null;
@@ -225,7 +219,6 @@ describe('VMess subscription output', function () {
                 'transport' => ['type' => 'ws', 'path' => '/vmess', 'headers' => ['Host' => 'cdn.example.com']],
             ]);
 
-        // Nodes that already carried their Host in header.request render exactly as before.
         expect(vmessSubFind($outbounds, 'tag', $this->vmessWsLegacy))
             ->toBe([
                 'type' => 'vmess',

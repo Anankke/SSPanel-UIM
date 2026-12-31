@@ -116,6 +116,12 @@ ul.dropdown-menu {
     transform: translate(3px,3px);
 }
 
+select.form-control {
+    background-color: #fff;
+    opacity: 1;
+    cursor: pointer;
+}
+
 .form-control-guide {
     margin: .3em 0 0 0;
     font-size: 12px;

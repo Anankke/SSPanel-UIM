@@ -499,3 +499,26 @@ it('shows the address in a template that a site has kept', function () {
         ->and($page->body->textContent)->toBe('text' . NOTICE_NAME . NOTICE_SITE . '/user/product')
         ->and($without)->toBe('<html><body><p>text</p></body></html>');
 });
+
+it('tells the income of a busy day in full by mail and as far as it goes in a chat', function () {
+    $end = new DateTimeImmutable('today');
+    $payer = noticeAsker();
+    $chat = User::find(paymentUser('0')->id);
+    $chat->update(['is_admin' => 1, 'im_type' => ImType::Telegram->value, 'im_value' => '42', 'contact_method' => 2]);
+    $this->reader->update(['is_admin' => 1]);
+
+    foreach (range(1, 300) as $total) {
+        Paylist::query()->insert(['userid' => $payer->id, 'total' => $total, 'status' => 1, 'tradeno' => bin2hex(random_bytes(8)), 'datetime' => $end->getTimestamp() - 60]);
+    }
+
+    noticeQuietly(static fn () => Cron::sendDailyFinanceMail($end));
+    $mail = ($this->inMail)();
+    [[$message]] = TelegramApiSpy::shown();
+    $shown = substr_count($message, NOTICE_NAME);
+
+    expect(substr_count($mail, htmlspecialchars(NOTICE_NAME)))->toBe(300)
+        ->and(strpos($mail, '昨日总收入笔数：300'))->toBeLessThan(strpos($mail, '<table'))
+        ->and($message)->toMatch('/^昨日总收入笔数：300\n昨日总收入金额：45150(\.0+)?\n\n金额 \| 用户ID/')
+        ->and($shown)->toBeGreaterThan(30)->toBeLessThan(300)
+        ->and($message)->toEndWith("\n……还有 " . (300 - $shown) . " 笔没列\n\n查看网关记录：\nhttps://other.example/admin/gateway");
+});

@@ -49,19 +49,13 @@ use const SIGHUP;
 use const SIGINT;
 use const SIGTERM;
 
-/**
- * The site while an import runs: nobody else gets in, and unless the import ends well, what was there before comes back.
- *
- * The file is that of update.sh, line by line: the key that lets its own processes in, whether the database has been
- * emptied, a revision, the backup, and what to tell people. Whoever made it holds a lock on it.
- */
+// update.sh reads and writes the same file, line by line.
 final class ClosedSite
 {
     private const FILE = BASE_PATH . '/storage/maintenance';
     private const UNTOUCHED = Maintenance::WHOLE;
     private const EMPTIED = Maintenance::IMPORTING;
     private const TITLE = 'V2board import ';
-    // What a migration puts in by itself.
     private const TABLES_OF_MIGRATIONS = ['migrations', 'migration_locks', 'scheduled_job'];
     private const CRON_TAKES = 900;
 
@@ -72,9 +66,7 @@ final class ClosedSite
     private bool $is_emptied = false;
     private bool $is_open = false;
 
-    /**
-     * @param resource $file
-     */
+    /** @param resource $file */
     private function __construct(private $file)
     {
         $this->key = bin2hex(random_bytes(16));
@@ -83,13 +75,7 @@ final class ClosedSite
         $this->note('');
     }
 
-    /**
-     * Sees to what an import that was killed has left, as far as that goes without the administrator.
-     *
-     * @param bool $goes_on whether another import comes next
-     *
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function tidy(bool $goes_on): void
     {
         if (! is_file(self::FILE)) {
@@ -119,9 +105,7 @@ final class ClosedSite
         self::remove();
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function checkThatNoneRuns(): void
     {
         if (is_file(self::FILE)) {
@@ -129,9 +113,7 @@ final class ClosedSite
         }
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function close(): self
     {
         $site = new self(self::lock());
@@ -145,11 +127,7 @@ final class ClosedSite
         return $site;
     }
 
-    /**
-     * From here on the database is worth nothing until the import is through.
-     *
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public function empty(string $backup): void
     {
         $this->note($backup, self::EMPTIED);
@@ -158,11 +136,7 @@ final class ClosedSite
         (new Backup())->clear();
     }
 
-    /**
-     * There is not a table yet, so there is nothing to go back to.
-     *
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public function makesTables(): void
     {
         $this->note('', self::EMPTIED);
@@ -175,9 +149,7 @@ final class ClosedSite
         self::remove();
     }
 
-    /**
-     * In the Docker image it is a link to the data volume, which the cron container has too.
-     */
+    // In the Docker image it is a link to the data volume.
     private static function remove(): void
     {
         unlink((string) realpath(self::FILE));
@@ -216,9 +188,7 @@ final class ClosedSite
         $this->open();
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     private function note(string $backup, string $state = self::UNTOUCHED): void
     {
         $note = implode(PHP_EOL, [
@@ -233,15 +203,12 @@ final class ClosedSite
         ftruncate($this->file, 0);
         rewind($this->file);
 
-        // The site is only closed as long as the file says something.
         if (fwrite($this->file, $note) !== strlen($note) || ! fflush($this->file)) {
             throw new ImportRefused('写不进 storage/maintenance，磁盘可能满了，没有动新站的库');
         }
     }
 
-    /**
-     * Somebody may have put a site of his own in there since.
-     */
+    // Somebody may have put a site of his own in there since.
     private static function dropHalfMadeTables(): void
     {
         $connection = DB::connection();
@@ -288,7 +255,7 @@ final class ClosedSite
     /**
      * @param resource $file
      *
-     * @return array<int, string> at least five lines
+     * @return array<int, string>
      */
     private static function read($file): array
     {

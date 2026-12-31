@@ -1,4 +1,3 @@
-// The node form: what each type needs to say, and the custom_config a new node of it starts with.
 const nodeTypes = {
     1: {
         note: 'method 填 aes-128-gcm、aes-256-gcm 或 chacha20-ietf-poly1305；填 2022-blake3-aes-128-gcm、2022-blake3-aes-256-gcm 时，server_key 不填就在保存时自动生成',

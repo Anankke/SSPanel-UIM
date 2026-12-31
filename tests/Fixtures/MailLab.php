@@ -6,10 +6,6 @@ namespace Tests\Fixtures;
 
 use RuntimeException;
 
-/**
- * Runs the real mail drivers against servers on 127.0.0.1. The drivers are not told about it: their HTTPS requests
- * reach the lab through the proxy and CA settings of the process they run in.
- */
 final class MailLab
 {
     public const DRIVERS = [
@@ -71,9 +67,6 @@ final class MailLab
         ],
     ];
 
-    /**
-     * An answer of each HTTP provider that takes the mail, and one that refuses it.
-     */
     public const ACCEPTED = [
         'alibabacloud' => ['body' => '{"EnvId":"1","RequestId":"1"}'],
         'mailchimp' => ['body' => '[{"email":"user@example.com","status":"sent","_id":"1"}]'],
@@ -124,9 +117,6 @@ final class MailLab
         $this->writeCertificate();
     }
 
-    /**
-     * Starts a server and returns its port; see mail-server.php for the script.
-     */
     public function serve(array $script): int
     {
         $name = $this->dir . '/server-' . count($this->servers);
@@ -157,9 +147,6 @@ final class MailLab
         throw new RuntimeException('mail server did not start: ' . file_get_contents($name . '.out'));
     }
 
-    /**
-     * What the server on this port saw, one event a line.
-     */
     public function events(int $port): array
     {
         $log = $this->dir . '/' . $port . '.log';
@@ -167,9 +154,7 @@ final class MailLab
         return is_file($log) ? file($log, FILE_IGNORE_NEW_LINES) : [];
     }
 
-    /**
-     * A port that refuses connections; it stays bound, so that nothing else can take it.
-     */
+    // It stays bound, so that nothing else can take it.
     public static function closedPort(): int
     {
         static $socket = null;
@@ -187,9 +172,6 @@ final class MailLab
         return $job + ['port' => $port];
     }
 
-    /**
-     * Runs the jobs side by side. The outcome of a job still running after $limit seconds is null.
-     */
     public function run(array $jobs, float $limit = 60): array
     {
         $processes = array_map($this->start(...), $jobs);
@@ -219,9 +201,6 @@ final class MailLab
         return $outcomes;
     }
 
-    /**
-     * Starts a job and kills it the moment the server on this port has seen the event.
-     */
     public function killAt(array $job, int $port, string $event): void
     {
         [, $process] = $this->start($job);

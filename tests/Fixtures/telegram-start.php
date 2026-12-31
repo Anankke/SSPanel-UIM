@@ -2,12 +2,6 @@
 
 declare(strict_types=1);
 
-// Sends /start messages to the bot: argv is the type of the chat, the messages as JSON, each [Telegram ID of the sender, text], settings as JSON,
-// and the kind of statement that the database refuses, or ''.
-// A text that is the label of a button on the last message presses it. In a text, {code} is a fresh code of the user, {expired} one whose time is over and {nobody} one of a deleted user. Telegram 7 is bound to someone else,
-// and 8 is the ID someone has in Discord.
-// Prints what the user and the others are bound to before and after, what the bot sent and whether the fresh code is still there.
-
 use App\Models\User;
 use App\Services\Bot\Telegram\Callback;
 use App\Services\Bot\Telegram\Commands\StartCommand;

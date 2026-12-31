@@ -22,14 +22,9 @@ use function is_int;
 use function is_string;
 use function json_decode;
 
-/**
- * soga 的 soga-v1 接口：https://www.yougotme.cc/soga/doc/sogav1-webapi-kai-fa-wen-dang 。八个入口都要有，少一个它就不工作
- */
+// 八个入口都要有，少一个 soga 就不工作
 final class SogaV1 extends BaseController
 {
-    /**
-     * GET /api/v1/node
-     */
     public function config(ServerRequest $request, Response $response): ResponseInterface
     {
         $node = $request->getAttribute('nodeAuth')->node;
@@ -44,15 +39,12 @@ final class SogaV1 extends BaseController
         }
 
         return ResponseHelper::jsonWithEtag($request, $response, [
-            // 不给 speed_limit：它限的是整个节点，面板的节点限速是对每个用户的，已经算进用户的 speed_limit
+            // 不给 speed_limit：soga 拿它限整个节点，不是每个用户
             'basic' => ['pull_interval' => 60, 'push_interval' => 60],
             'config' => ['port' => $spec->listenPort(), ...self::listener($node, $spec)],
         ]);
     }
 
-    /**
-     * GET /api/v1/users
-     */
     public function users(ServerRequest $request, Response $response): ResponseInterface
     {
         $node = $request->getAttribute('nodeAuth')->node;
@@ -77,9 +69,6 @@ final class SogaV1 extends BaseController
         return ResponseHelper::jsonWithEtag($request, $response, $users);
     }
 
-    /**
-     * GET /api/v1/audit_rules
-     */
     public function auditRules(ServerRequest $request, Response $response): ResponseInterface
     {
         $rules = [];
@@ -91,17 +80,11 @@ final class SogaV1 extends BaseController
         return ResponseHelper::jsonWithEtag($request, $response, $rules);
     }
 
-    /**
-     * GET /api/v1/white_list
-     */
     public function whiteList(ServerRequest $request, Response $response): ResponseInterface
     {
         return $response->withJson([]);
     }
 
-    /**
-     * POST /api/v1/traffic
-     */
     public function traffic(ServerRequest $request, Response $response): ResponseInterface
     {
         $deltas = [];
@@ -123,9 +106,6 @@ final class SogaV1 extends BaseController
         return self::success($response);
     }
 
-    /**
-     * POST /api/v1/alive_ip
-     */
     public function aliveIp(ServerRequest $request, Response $response): ResponseInterface
     {
         $ips = [];
@@ -145,9 +125,6 @@ final class SogaV1 extends BaseController
         return self::success($response);
     }
 
-    /**
-     * POST /api/v1/audit_log
-     */
     public function auditLog(ServerRequest $request, Response $response): ResponseInterface
     {
         $hits = [];
@@ -165,9 +142,6 @@ final class SogaV1 extends BaseController
         return self::success($response);
     }
 
-    /**
-     * POST /api/v1/status
-     */
     public function status(ServerRequest $request, Response $response): ResponseInterface
     {
         return self::success($response);
@@ -180,9 +154,7 @@ final class SogaV1 extends BaseController
         return $type !== 'tuic' && $type === $request->getHeaderLine('NODE-TYPE');
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function listener(Node $node, NodeSpec $spec): array
     {
         return match ($spec->protocol()) {
@@ -195,9 +167,7 @@ final class SogaV1 extends BaseController
         };
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function hysteria2(Node $node): array
     {
         $config = Hysteria2::config($node);
@@ -211,11 +181,7 @@ final class SogaV1 extends BaseController
         ];
     }
 
-    /**
-     * soga 不认识的传输方式也照给：它会在日志里说出来，不会起一个客户端连不上的监听
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function stream(NodeSpec $spec): array
     {
         $network = $spec->network();
@@ -229,9 +195,7 @@ final class SogaV1 extends BaseController
         };
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function security(NodeSpec $spec): array
     {
         $security = ['tls_type' => $spec->security(), 'flow' => $spec->config['flow'] ?? ''];
@@ -251,9 +215,7 @@ final class SogaV1 extends BaseController
         ];
     }
 
-    /**
-     * @return array<string, string|null>
-     */
+    /** @return array<string, string|null> */
     private static function credential(NodeSpec $spec, stdClass $user): array
     {
         return match ($spec->protocol()) {
@@ -264,9 +226,8 @@ final class SogaV1 extends BaseController
         };
     }
 
-    /**
-     * @return array<int, mixed> 请求体不是数组时是一个空行，由逐行的检查拒掉
-     */
+    // 请求体不是数组时给一个空行，让逐行的检查拒掉
+    /** @return array<int, mixed> */
     private static function rows(ServerRequest $request): array
     {
         $rows = json_decode((string) $request->getBody(), true);
@@ -279,9 +240,7 @@ final class SogaV1 extends BaseController
         return $response->withJson(['code' => 0, 'message' => '']);
     }
 
-    /**
-     * 不能回 404：soga 会当成面板没有这个接口
-     */
+    // 不能回 404：soga 会当成面板没有这个接口
     private static function error(Response $response, string $message): ResponseInterface
     {
         return $response->withStatus(400)->withJson(['code' => 400, 'message' => $message]);

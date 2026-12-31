@@ -44,9 +44,6 @@ function billingRequest(string $action, array $params): array
     ));
 }
 
-/**
- * 财务设置页提交的整张表单：库里的当前值，加上这次改动的字段
- */
 function billingSave(array $changes): array
 {
     $form = array_map(strval(...), array_diff_key(billingStored(), ['payment_gateway' => '']));
@@ -59,9 +56,6 @@ function billingStored(): array
     return (new Config())->where('class', 'billing')->orderBy('id')->pluck('value', 'item')->all();
 }
 
-/**
- * A Stripe account whose endpoints are id => URL
- */
 function stripeAccount(array $endpoints): object
 {
     $account = new class($endpoints) implements ClientInterface {

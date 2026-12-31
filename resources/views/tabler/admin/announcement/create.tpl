@@ -86,29 +86,14 @@
 
 <script>
     $("#create").click(function () {
-        $.ajax({
-            url: '/admin/announcement',
-            type: 'POST',
-            dataType: "json",
-            data: {
-                {foreach $update_field as $key}
-                {$key}: $('#{$key}').val(),
-                {/foreach}
-                email_notify_class : $('#email_notify_class').val(),
-                email_notify: $("#email_notify").is(":checked"),
-                content: tinyMCE.activeEditor.getContent(),
-            },
-            success: function (data) {
-                if (data.ret === 1) {
-                    $('#success-message').text(data.msg);
-                    successDialog.show();
-                    window.setTimeout("location.href=top.document.referrer", {$config['jump_delay']});
-                } else {
-                    $('#fail-message').text(data.msg);
-                    failDialog.show();
-                }
-            }
-        })
+        request('POST', '/admin/announcement', {
+            {foreach $update_field as $key}
+            {$key}: $('#{$key}').val(),
+            {/foreach}
+            email_notify_class: $('#email_notify_class').val(),
+            email_notify: $("#email_notify").is(":checked"),
+            content: tinyMCE.activeEditor.getContent(),
+        }, () => window.setTimeout("location.href=top.document.referrer", {$config['jump_delay']}));
     });
 </script>
 

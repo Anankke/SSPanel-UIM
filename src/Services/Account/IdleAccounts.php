@@ -19,20 +19,13 @@ use function count;
 use function date;
 use const PHP_EOL;
 
-/**
- * Deletes the free accounts nobody uses: class 0, no balance or commission, and neither used nor registered within idle_account_days.
- * Administrators stay, and so does everyone who has ever paid.
- */
 final class IdleAccounts
 {
     private const BALANCE = 0.01;
 
-    // A site that turns this on has years of them, which go a few at a time.
     private const A_DAY = 100;
 
-    /**
-     * @return array<int> ids, those unused for the longest first
-     */
+    /** @return array<int> */
     public static function due(DateTimeImmutable $now): array
     {
         $days = (int) Config::obtain('idle_account_days');
@@ -76,9 +69,7 @@ final class IdleAccounts
         }
     }
 
-    /**
-     * @return Builder<User>
-     */
+    /** @return Builder<User> */
     private static function idleSince(int $time): Builder
     {
         $users = User::query();

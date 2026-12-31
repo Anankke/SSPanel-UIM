@@ -31,7 +31,6 @@ beforeEach(function () {
             $sources
         ),
     ]]]));
-    // Runs with these answers of GitHub, returns what was asked for.
     $this->get = function (bool $latest, Response ...$answers): array {
         $asked = [];
         $stack = HandlerStack::create(new MockHandler($answers));

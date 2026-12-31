@@ -19,7 +19,7 @@ function lockedSiteState(Connection $db): array
     return [
         array_combine($tables, array_map($schema->getColumnListing(...), $tables)),
         $db->table(Migrations::TABLE)->orderBy('id')->pluck('migration')->all(),
-        $db->table('announcement')->pluck('content')->all(),
+        $db->table('announcement')->orderBy('id')->pluck('content')->all(),
     ];
 }
 

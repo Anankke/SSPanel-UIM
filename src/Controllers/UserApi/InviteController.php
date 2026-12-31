@@ -44,7 +44,7 @@ final class InviteController extends Base
 
         return self::answer($response, [
             'codes' => $codes,
-            // Users invited, rewards received, rewards on their way, percentage, rewards to withdraw.
+            // Read by position: users invited, rewards received, rewards on their way, percentage, rewards to withdraw.
             'stat' => [
                 User::query()->where('ref_by', $user->id)->count(),
                 self::cents(Payback::query()->where('ref_by', $user->id)->sum('ref_get')),

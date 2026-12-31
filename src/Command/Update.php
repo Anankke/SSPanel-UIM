@@ -108,7 +108,6 @@ END;
         echo '迁移完成。' . PHP_EOL;
     }
 
-    // Left behind where a release is unpacked over an older one, it would be served instead of the icon of the site.
     private static function dropOldIcon(): void
     {
         $old = BASE_PATH . '/public/favicon.ico';

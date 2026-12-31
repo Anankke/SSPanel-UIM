@@ -8,7 +8,6 @@ use App\Services\Node\NodeSpec;
 use InvalidArgumentException;
 use RuntimeException;
 
-/** Shared interpretation of sort=11 VLESS settings for every client format. */
 final class Vless
 {
     public static function enabled(mixed $config): bool

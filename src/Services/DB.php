@@ -18,10 +18,10 @@ use function is_writable;
 use function posix_geteuid;
 use function posix_getpwuid;
 use function touch;
+use const PHP_INT_MAX;
 
+// PHPStan only sees these, and the rules of phpstan.neon only apply, when they are declared.
 /**
- * Manager forwards these to the connection. PHPStan only sees them, and the rules of phpstan.neon only apply, when they are declared.
- *
  * @method static array select(string $query, array $bindings = [])
  * @method static mixed selectOne(string $query, array $bindings = [])
  * @method static array selectResultSets(string $query, array $bindings = [])
@@ -54,9 +54,6 @@ final class DB extends Manager
         $db->getDatabaseManager()->connection('default')->enableQueryLog();
     }
 
-    /**
-     * For a new site on SQLite, whose database is a file.
-     */
     public static function createSqliteFile(): void
     {
         $file = $_ENV['db_database'];
@@ -75,6 +72,16 @@ final class DB extends Manager
             chown($file, fileowner($directory));
             chgrp($file, filegroup($directory));
         }
+    }
+
+    public static function statementLimit(): int
+    {
+        $connection = self::connection();
+
+        return match ($connection->getDriverName()) {
+            'mariadb', 'mysql' => (int) $connection->scalar('SELECT @@max_allowed_packet', [], false) - 65536,
+            default => PHP_INT_MAX,
+        };
     }
 
     public static function getConfig(): array

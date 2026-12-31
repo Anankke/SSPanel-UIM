@@ -19,13 +19,11 @@ use function time;
 use function trim;
 
 /**
- * Mails that were not sent within a day, without the address and the text of any of them.
- *
- * @property int    $id     记录ID
- * @property int    $time   丢弃时间
- * @property string $domain 收件人邮箱的域名
- * @property string $reason 最后一次没发出去的原因，不带收件人邮箱
- * @property int    $count  封数
+ * @property int $id
+ * @property int $time
+ * @property string $domain
+ * @property string $reason
+ * @property int $count
  *
  * @mixin Builder
  */
@@ -38,9 +36,7 @@ final class DroppedEmail extends Model
     protected $connection = 'default';
     protected $table = 'email_dropped';
 
-    /**
-     * @param Collection<int, EmailQueue> $emails
-     */
+    /** @param Collection<int, EmailQueue> $emails */
     public static function record(Collection $emails): void
     {
         $rows = [];
@@ -57,9 +53,6 @@ final class DroppedEmail extends Model
         }
     }
 
-    /**
-     * @return string the reason, short enough to keep, without the address of the mail
-     */
     public static function reasonWithout(string $address, string $reason): string
     {
         $local = preg_quote(substr($address, 0, (int) strrpos($address, '@')), '/');

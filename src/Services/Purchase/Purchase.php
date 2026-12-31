@@ -33,22 +33,14 @@ use function sprintf;
 use function strtotime;
 use function time;
 
-/**
- * The only writer of the status of orders, invoices and payments, besides Refund for what has been activated.
- *
- * Every method is one transaction that may run again after a deadlock, so nothing in it may reach outside the database.
- * Rows are locked in the order order, invoice, paylist, user (by id), product, user_coupon, and before the first
- * plain read: that read fixes what all later plain reads of the transaction see.
- */
+// Only this and Refund change the status of an order, invoice or payment. Transactions may retry; keep external effects outside them.
 final class Purchase
 {
     private const UNPAID_FOR = 86400;
     // A user who tops up after a failed renewal gets this long to buy something else first.
     private const TOPUP_GRACE = 600;
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function create(
         int $user_id,
         int $product_id,
@@ -128,11 +120,7 @@ final class Purchase
         ], 'topup', [['余额充值', $amount]])[1], 3);
     }
 
-    /**
-     * Has the traffic of the plan that the user is on start over, at the price of now. The plan goes on as before.
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function createReset(int $user_id): Invoice
     {
         return DB::connection()->transaction(static function () use ($user_id): Invoice {
@@ -167,13 +155,8 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * Records that a gateway is about to be asked for the price of this invoice.
-     *
-     * @param string $amount the price as the gateway is asked for it, in its unit of the currency
-     *
-     * @throws Refused
-     */
+    // $amount is in the unit that the gateway counts in.
+    /** @throws Refused */
     public static function startPayment(
         Invoice $seen,
         int $payer_id,
@@ -212,7 +195,7 @@ final class Purchase
 
     public static function gatewayPaid(Paylist $attempt): void
     {
-        $seen = Invoice::query()->find($attempt->invoice_id);
+        $seen = Invoice::onWriteConnection()->find($attempt->invoice_id);
         $plans = self::plansOf($seen?->user_id);
         $ref_by = (int) User::query()->where('id', $attempt->userid)->value('ref_by');
         $rewarded = $ref_by > 0 && Config::obtain('invite_mode') === 'reward';
@@ -222,7 +205,7 @@ final class Purchase
             $invoice = Invoice::findLocked($attempt->invoice_id);
             $paylist = Paylist::findLocked($attempt->id);
 
-            // 每笔支付只入账一次，网关重复通知时不再处理
+            // 网关会重复通知，每笔支付只入账一次
             if ($paylist?->status !== 0) {
                 return;
             }
@@ -269,13 +252,7 @@ final class Purchase
         self::startPaid($seen?->user_id);
     }
 
-    /**
-     * Pays as much of the invoice as the balance covers and returns the invoice after it.
-     *
-     * @param bool $in_part whether a balance that does not cover all of it may be used up
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function payWithBalance(Invoice $seen, bool $in_part = true): Invoice
     {
         if ($seen->type === 'topup') {
@@ -309,7 +286,7 @@ final class Purchase
 
             $lacking = PlanValue::lacking($user, $price, PlanValue::returnedFor($user, $order));
 
-            // What is left of the plan that ends comes in as the new one starts.
+            // Settle first: what is left of the plan that ends comes in as the new one starts.
             if ($lacking === null) {
                 self::settle($order, $invoice, 'paid_balance');
                 Wallet::debit($user->id, $price, '支付账单 #' . $invoice->id);
@@ -339,9 +316,7 @@ final class Purchase
         return $after;
     }
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function markPaid(int $invoice_id): void
     {
         $seen = Invoice::query()->find($invoice_id);
@@ -370,13 +345,7 @@ final class Purchase
         self::startPaid($seen?->user_id);
     }
 
-    /**
-     * Returns the invoice after it: cancelled, or refunded to the balance what had been paid of it.
-     *
-     * @param int|null $buyer_id the user who cancels, only an order of his own that waits for payment
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function cancel(int $order_id, ?int $buyer_id = null): Invoice
     {
         $invoice_id = Invoice::query()->where('order_id', $order_id)->value('id');
@@ -407,17 +376,12 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * @return array<int> ids, oldest first
-     */
+    /** @return array<int> */
     public static function ordersIn(string $status): array
     {
         return Order::query()->where('status', $status)->orderBy('id')->pluck('id')->all();
     }
 
-    /**
-     * Looks after an order that waits for payment: cancels it when nothing was paid of it for a day.
-     */
     public static function chase(int $order_id): ?Order
     {
         $invoice_id = Invoice::query()->where('order_id', $order_id)->value('id');
@@ -447,9 +411,6 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * Gives the user what a paid order bought. Returns false when the order has to wait or was activated before.
-     */
     public static function activate(int $order_id): bool
     {
         $plans = self::plansOf(Order::query()->where('id', $order_id)->value('user_id'));
@@ -461,10 +422,7 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * Activates what the user has paid for, oldest first. Only after the payment is committed: an activation that fails
-     * must not undo it, and is left to the cron job, which reports it.
-     */
+    // Only after the payment is committed: an activation that fails must not undo it.
     public static function startPaid(?int $user_id): void
     {
         $orders = Order::query()->where('user_id', $user_id)->where('status', 'pending_activation');
@@ -478,11 +436,7 @@ final class Purchase
         }
     }
 
-    /**
-     * Turns the renewal of a plan on or off for its owner.
-     *
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function setAutoRenew(int $order_id, int $user_id, bool $on): void
     {
         DB::connection()->transaction(static function () use ($order_id, $user_id, $on): void {
@@ -506,9 +460,6 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * Buys the plan of an order again from the balance.
-     */
     public static function renew(int $order_id): ?Notice
     {
         $plans = self::plansOf(Order::query()->where('id', $order_id)->value('user_id'));
@@ -573,9 +524,6 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * Starts the next traffic period of a plan, however many were missed.
-     */
     public static function reset(int $order_id): ?Notice
     {
         return DB::connection()->transaction(static function () use ($order_id): ?Notice {
@@ -615,9 +563,6 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * Returns whether the plan of this order has just run out.
-     */
     public static function expire(int $order_id): bool
     {
         return DB::connection()->transaction(static function () use ($order_id): bool {
@@ -635,9 +580,7 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     public static function delete(int $order_id): void
     {
         $invoice_id = Invoice::query()->where('order_id', $order_id)->value('id');
@@ -659,17 +602,12 @@ final class Purchase
         }, 3);
     }
 
-    /**
-     * The order for this product as it would be now, not placed.
-     */
     public static function draft(User $user, Product $product, Period $period): Order
     {
         return new Order(self::boughtBy($user, $product, $period) + ['activate_mode' => self::activateMode()]);
     }
 
-    /**
-     * @throws Refused
-     */
+    /** @throws Refused */
     private static function checkProductLimit(User $user, Product $product): void
     {
         $limit = json_decode($product->limit);
@@ -692,11 +630,7 @@ final class Purchase
         return Config::obtain('activate_immediately') ? 'now' : 'after_current';
     }
 
-    /**
-     * The plans of a user that paying for or starting another plan may change.
-     *
-     * @return array<int>
-     */
+    /** @return array<int> */
     private static function plansOf(?int $user_id): array
     {
         return Order::query()->where('user_id', $user_id)
@@ -708,9 +642,8 @@ final class Purchase
             ->all();
     }
 
-    /**
-     * @param array<int> $plans
-     */
+    // Lock order: order, invoice, paylist, user (by id), product, user_coupon, all before the first plain read.
+    /** @param array<int> $plans */
     private static function lockOrder(?int $order_id, array $plans): ?Order
     {
         return $order_id === null ? null : Order::findAllLocked([$order_id, ...$plans])->find($order_id);
@@ -721,9 +654,7 @@ final class Purchase
         return $product->name . (count($product->periods()) > 1 ? '（' . $period->days . ' 天）' : '');
     }
 
-    /**
-     * @return array<string, int|string>
-     */
+    /** @return array<string, int|string> */
     private static function boughtBy(User $user, Product $product, Period $period): array
     {
         return [
@@ -737,7 +668,7 @@ final class Purchase
 
     /**
      * @param array<string, int|string> $bought
-     * @param list<array{string, string}> $lines name and price
+     * @param list<array{string, string}> $lines
      *
      * @return array{Order, Invoice}
      */
@@ -769,9 +700,6 @@ final class Purchase
         return [$order, $invoice];
     }
 
-    /**
-     * The user chose and paid for this order: it takes over from the plans that renewed by themselves.
-     */
     private static function settle(Order $order, Invoice $invoice, string $status): void
     {
         self::markPaidAs($order, $invoice, $status);
@@ -863,9 +791,6 @@ final class Purchase
         }
     }
 
-    /**
-     * Another order takes the place of this one, so it neither renews nor starts the traffic over any more.
-     */
     private static function retire(Order $order): void
     {
         $order->auto_renew = 0;
@@ -899,9 +824,6 @@ final class Purchase
             ->exists();
     }
 
-    /**
-     * Returns false when the order has to wait. The time of the plan counts from $from.
-     */
     private static function start(Order $order, ?int $from = null, bool $renewal = false): bool
     {
         $user = User::findLocked($order->user_id);
@@ -967,12 +889,6 @@ final class Purchase
         }
     }
 
-    /**
-     * A plan either waits until no other one runs, or ends those of another class. One whose class was ended early does
-     * not hold up the next.
-     *
-     * @param bool $ends whether it ends the plan of the user, whatever the class
-     */
     private static function makeRoom(Order $order, User $user, bool $ends): bool
     {
         $running = Order::query()->where('user_id', $order->user_id)

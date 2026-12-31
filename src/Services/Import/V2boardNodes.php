@@ -14,12 +14,8 @@ use function array_values;
 use function is_array;
 use function json_decode;
 
-/**
- * The nodes of an old site, in the shape of V2Board: one table for each protocol, each with its own numbers.
- */
 final readonly class V2boardNodes
 {
-    // By the name that the back ends of the protocol ask with. Only the fork has the last four.
     private const TABLES = [
         'vmess' => 'v2_server_vmess',
         'trojan' => 'v2_server_trojan',
@@ -31,9 +27,7 @@ final readonly class V2boardNodes
         'v2node' => 'v2_server_v2node',
     ];
 
-    /**
-     * @param array<string, Collection<int, stdClass>> $tables protocol => its nodes by id
-     */
+    /** @param array<string, Collection<int, stdClass>> $tables */
     public function __construct(private array $tables)
     {
     }
@@ -51,9 +45,7 @@ final readonly class V2boardNodes
         return new self($tables);
     }
 
-    /**
-     * @return list<OldNode>
-     */
+    /** @return list<OldNode> */
     public function all(): array
     {
         return array_values(array_filter(array_map(
@@ -62,9 +54,7 @@ final readonly class V2boardNodes
         )));
     }
 
-    /**
-     * @return array<string, int> kinds of nodes that have no equal here => how many
-     */
+    /** @return array<string, int> */
     public function leftBehind(): array
     {
         return array_count_values(array_filter(array_map(
@@ -73,9 +63,7 @@ final readonly class V2boardNodes
         )));
     }
 
-    /**
-     * @return array<string, string> name of a node that has no equal here => why
-     */
+    /** @return array<string, string> */
     public function lost(): array
     {
         $lost = [];
@@ -89,9 +77,7 @@ final readonly class V2boardNodes
         return $lost;
     }
 
-    /**
-     * @return list<array{name: string, node: OldNode|null, lack: string|null}>
-     */
+    /** @return list<array{name: string, node: OldNode|null, lack: string|null}> */
     private function read(): array
     {
         $found = [];
@@ -142,11 +128,7 @@ final readonly class V2boardNodes
         );
     }
 
-    /**
-     * The node at the end of the way that starts at $row, null when it is $row.
-     *
-     * @param Collection<int, stdClass> $rows
-     */
+    /** @param Collection<int, stdClass> $rows */
     private static function landing(stdClass $row, Collection $rows): ?stdClass
     {
         $seen = [$row->id => true];

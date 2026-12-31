@@ -5,14 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Subscribe;
 
 use App\Models\Config;
-use App\Services\Subscribe;
 
 final class Json extends Base
 {
     public function getContent($user): string
     {
-        $sub_url = Subscribe::getUniversalSubLink($user);
-
         return json_encode([
             'version' => 4,
             'sub_name' => Config::obtain('appName'),
@@ -24,9 +21,9 @@ final class Json extends Base
             'used_upload_traffic' => $user->u,
             'used_download_traffic' => $user->d,
             'sub_url' => [
-                'sing-box' => $sub_url . '/singbox',
-                'clash' => $sub_url . '/clash',
-                'hysteria2' => $sub_url . '/hysteria2',
+                'sing-box' => $this->askedByLink()->link($user, 'singbox'),
+                'clash' => $this->askedByLink()->link($user, 'clash'),
+                'hysteria2' => $this->askedByLink()->link($user, 'hysteria2'),
             ],
         ]);
     }

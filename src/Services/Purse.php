@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-/**
- * Where users have money: the column of the user, and what user_money_log.purse says
- */
+// The values are columns of user and are stored in user_money_log.purse.
 enum Purse: string
 {
     case Money = 'money';

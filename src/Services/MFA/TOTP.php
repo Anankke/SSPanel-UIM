@@ -13,9 +13,7 @@ use Vectorface\GoogleAuthenticator;
 
 final class TOTP
 {
-    /**
-     * @throws Exception
-     */
+    /** @throws Exception */
     public static function generateGaToken(): string
     {
         $ga = new GoogleAuthenticator();

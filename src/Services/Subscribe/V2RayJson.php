@@ -9,35 +9,43 @@ use App\Models\User;
 use App\Services\AppProfile;
 use App\Services\Node\NodeSpec;
 use function array_filter;
+use function in_array;
 use function json_encode;
 
-/**
- * A whole config for V2Ray 5 of v2fly, run with "-format jsonv5". One key or value that it does not know, allowInsecure too,
- * makes it refuse all of the config.
- */
+// One key or value that V2Ray 5 does not know, allowInsecure too, makes it refuse all of the config.
 final class V2RayJson extends Base
 {
-    /**
-     * @param User $user
-     */
+    private const NO_NODE = ['freedom', 'blackhole', 'dns', 'loopback'];
+
+    /** @param User $user */
     public function getContent($user): string
     {
         $config = LegacyV2RayJson::correct(AppProfile::get('V2RayJson_Config'));
+        $own = array_filter(
+            $config['outbounds'] ?? [],
+            static fn (array $outbound): bool => ! in_array($outbound['protocol'] ?? '', self::NO_NODE, true)
+        );
+        $written = [];
 
         foreach ($this->nodes($user) as $node) {
             $outbound = $this->outbound($node, $user);
 
             if ($outbound !== null) {
-                $config['outbounds'][] = [...$outbound, 'tag' => $node->name];
+                $written[] = [...$outbound, 'tag' => $node->name];
             }
+        }
+
+        if ($this->askedByLink()->hasNone($written, $own)) {
+            return '';
+        }
+        if ($written !== []) {
+            $config['outbounds'] = [...$config['outbounds'] ?? [], ...$written];
         }
 
         return json_encode($config);
     }
 
-    /**
-     * @return array<string, mixed>|null null if the client cannot connect to it
-     */
+    /** @return array<string, mixed>|null */
     private function outbound(Node $node, User $user): ?array
     {
         $spec = NodeSpec::of($node);
@@ -60,9 +68,7 @@ final class V2RayJson extends Base
         };
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    /** @return array<string, mixed>|null */
     private function overShadowsocks(NodeSpec $spec, Node $node, User $user): ?array
     {
         if ($spec->hasSsPlugin()) {
@@ -93,7 +99,6 @@ final class V2RayJson extends Base
     }
 
     /**
-     * @param string $host the name in the TLS handshake, and the Host header, unless the node says another one
      * @param array<string, mixed> $outbound
      *
      * @return array<string, mixed>|null

@@ -1,9 +1,5 @@
 <?php
 
-/**
- * I18n Service tests using Pest
- */
-
 use App\Services\I18n;
 use Symfony\Component\Translation\Translator;
 

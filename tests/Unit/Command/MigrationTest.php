@@ -11,9 +11,6 @@ use Tests\Fixtures\LabDatabase;
 
 const MIGRATION_LAB = 'sspanel_test_migration';
 
-/**
- * The connections to the lab databases, to close before those can be dropped
- */
 function &migrationLabs(): array
 {
     static $labs = [];
@@ -41,9 +38,6 @@ function dropMigrationLabs(): void
     }
 }
 
-/**
- * @return array{int, string} exit code and output
- */
 function migrate(string $suffix, string ...$arguments): array
 {
     $script = dirname(__DIR__, 2) . '/Fixtures/migrate.php';
@@ -54,9 +48,6 @@ function migrate(string $suffix, string ...$arguments): array
     return [proc_close($process), $output];
 }
 
-/**
- * @return non-empty-list<string> oldest first
- */
 function migrationNames(): array
 {
     return array_keys((new Migrations())->files());
@@ -67,9 +58,6 @@ function migrationTables(): array
     return (require (new Migrations())->files()[migrationNames()[0]])->tables();
 }
 
-/**
- * The parts of the tables that have to be the same in a new database and in one that was brought up to date.
- */
 function migrationStructure(Connection $connection): array
 {
     $schema = $connection->getSchemaBuilder();
@@ -110,7 +98,7 @@ beforeEach(function () {
     DB::init();
     dropMigrationLabs();
 
-    // Without the local/ that a site may have in its copy of the panel.
+    // Without the local/ that a site may have in its copy.
     $this->root = sys_get_temp_dir() . '/' . MIGRATION_LAB . '_' . bin2hex(random_bytes(6));
     mkdir($this->root . '/local/migrations', recursive: true);
 
@@ -312,7 +300,6 @@ it('tells bans by the audit from the others', function () {
     mkdir($this->root . '/db/migrations', recursive: true);
     $later = (new Migrations())->files();
 
-    // As the migrations before this one left the database.
     while (! str_ends_with((string) array_key_first($later), '_add_user_standing')) {
         $path = array_shift($later);
         symlink($path, $this->root . '/db/migrations/' . basename($path));
@@ -411,7 +398,6 @@ describe('a database of an earlier release', function () {
     });
 
     it('gets the tables of a new one', function () {
-        // As left by an upgrade that unpacks the new release over the old one.
         unlink($this->root . '/db');
         mkdir($this->root . '/db');
         exec('cp -R ' . escapeshellarg(BASE_PATH . '/db/migrations') . ' ' . escapeshellarg($this->root . '/db/'));
@@ -431,7 +417,6 @@ describe('a database of an earlier release', function () {
 
     it('has update.sh close the site first, and put everything back when it fails', function () {
         mkdir($this->root . '/.git');
-        // What restores the backup needs the lock, so another migration has to get as far as this one.
         $again = implode(' ', array_map(escapeshellarg(...), [
             PHP_BINARY, dirname(__DIR__, 2) . '/Fixtures/migrate.php', $this->root, LabDatabase::name(MIGRATION_LAB), 'latest',
         ]));

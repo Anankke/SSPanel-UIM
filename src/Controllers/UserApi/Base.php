@@ -19,17 +19,12 @@ abstract class Base
         return (int) round((float) (is_scalar($amount) ? $amount : 0) * 100);
     }
 
-    /**
-     * @param array<string, mixed> $more goes beside data, not into it
-     */
+    /** @param array<string, mixed> $more */
     protected static function answer(Response $response, mixed $data = true, array $more = []): ResponseInterface
     {
         return $response->withJson(['status' => 'success', 'message' => '操作成功', 'data' => $data] + $more);
     }
 
-    /**
-     * Clients send forms or JSON, and numbers as numbers or as text.
-     */
     protected static function input(ServerRequest $request, string $name): string
     {
         $value = $request->getParam($name);

@@ -47,9 +47,7 @@ final class TableLocks
         }
     }
 
-    /**
-     * @return array<string>
-     */
+    /** @return array<string> */
     public static function tables(Connection $connection): array
     {
         $schema = $connection->getSchemaBuilder();

@@ -20,48 +20,30 @@ use function count;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * Paid orders with their invoices, and one running order for everybody who has a plan: renewals and the start of the
- * traffic go by it.
- */
 final class Orders
 {
     private const ROWS_AT_ONCE = 200;
     private const DAY = 86400;
 
-    /**
-     * @var array<string, int> number of the payment => order id
-     */
+    /** @var array<string, int> */
     private array $by_trade_no = [];
 
-    /**
-     * @var array<int, true> ids of the users whose plan renews
-     */
+    /** @var array<int, true> */
     private array $renewing = [];
 
-    /**
-     * @var array<int, true> ids of the users who have paid for a plan that has not started
-     */
+    /** @var array<int, true> */
     private array $followed = [];
 
-    /**
-     * @var list<array<string, mixed>>
-     */
+    /** @var list<array<string, mixed>> */
     private array $orders = [];
 
-    /**
-     * @var list<array<string, mixed>>
-     */
+    /** @var list<array<string, mixed>> */
     private array $invoices = [];
 
-    /**
-     * @var list<array<string, mixed>>
-     */
+    /** @var list<array<string, mixed>> */
     private array $payments = [];
 
-    /**
-     * @param array<int, string> $coupon_codes coupon id => code
-     */
+    /** @param array<int, string> $coupon_codes */
     public function __construct(private readonly Shop $shop, private readonly array $coupon_codes, private readonly int $now)
     {
     }
@@ -69,8 +51,7 @@ final class Orders
     /**
      * @param list<OldUser> $users
      *
-     * @return array{orders: int, given: int, opening: int} how many came over, how many were made for a plan without an order, and
-     *     how many of the first are still to be activated
+     * @return array{orders: int, given: int, opening: int}
      */
     public function add(OldSite $site, array $users): array
     {
@@ -119,9 +100,7 @@ final class Orders
         return ['orders' => count($this->by_trade_no), 'given' => count($given), 'opening' => $opening];
     }
 
-    /**
-     * @param iterable<OldCommission> $commissions
-     */
+    /** @param iterable<OldCommission> $commissions */
     public function addCommissions(iterable $commissions): int
     {
         $rows = [];
@@ -150,11 +129,9 @@ final class Orders
     }
 
     /**
-     * The last order of the plan that each user has got. One for a while does not explain a plan without end, or the reverse.
+     * @param array<int, OldUser> $users
      *
-     * @param array<int, OldUser> $users by id
-     *
-     * @return array<int, int> user id => order id
+     * @return array<int, int>
      */
     private function running(OldSite $site, array $users): array
     {
@@ -211,9 +188,6 @@ final class Orders
         $this->invoice($order, $id, $name, $type);
     }
 
-    /**
-     * An order for a plan that nobody paid for: the administrator or a gift card gave it.
-     */
     private function give(OldUser $user, int $id): void
     {
         $product = $user->plan_id === null
@@ -241,25 +215,17 @@ final class Orders
         $this->invoices[] = self::invoiceRow($id, $user->id, 'product', [['旧站开通', '0.00']], '0.00', 'paid_admin', $this->now, $this->now);
     }
 
-    /**
-     * Of the plans of a user the last one that he paid for renews, whether it has started or not.
-     */
     private function renews(int $user_id, int $plan_id, ?OldOpening $opening): bool
     {
         return isset($this->renewing[$user_id]) && $this->shop->isRenewable($plan_id)
             && ($opening !== null || ! isset($this->followed[$user_id]));
     }
 
-    /**
-     * @param array<string, mixed> $row
-     * @param int|null $days of a plan, null for anything else
-     * @param OldUser|null $user whose plan runs by this order
-     * @param OldOpening|null $opening null when the user has got what he paid for
-     */
+    /** @param array<string, mixed> $row */
     private function write(array $row, int $paid_at, ?int $days, ?OldUser $user, ?OldOpening $opening = null): void
     {
         $runs = $user !== null && $days !== null;
-        // A plan ends its days after update_time: this puts the end where the old site had it.
+        // A plan ends its days after update_time.
         $starts_at = $runs && $user->expires_at !== null ? $user->expires_at - $days * self::DAY : $paid_at;
 
         $this->orders[] = [
@@ -321,9 +287,7 @@ final class Orders
     }
 
     /**
-     * An invoice has the number of its order.
-     *
-     * @param list<array{string, string}> $lines name and price
+     * @param list<array{string, string}> $lines
      *
      * @return array<string, mixed>
      */

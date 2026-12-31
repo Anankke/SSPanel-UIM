@@ -103,7 +103,6 @@ jobs:
           for file in ${{ steps.changed.outputs.all_changed_files }}; do
             if [ -f "$file" ]; then
               echo "Checking: $file"
-              # Use PHP to compile the template and catch syntax errors
               if ! php -r "
                 require 'vendor/autoload.php';
                 \$smarty = new \Smarty\Smarty();

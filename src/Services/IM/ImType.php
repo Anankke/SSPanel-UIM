@@ -27,9 +27,7 @@ enum ImType: int
         return $map;
     }
 
-    /**
-     * @return list<self> the services users can bind an account of
-     */
+    /** @return list<self> */
     public static function configured(): array
     {
         return array_values(array_filter(self::cases(), static fn (self $type): bool => match ($type) {

@@ -9,7 +9,7 @@ beforeEach(function () {
     $this->site->install();
     $this->note = BASE_PATH . '/storage/maintenance';
     $this->announce = fn (string $text): bool => $this->site->db->table('announcement')->insert(['content' => $text]);
-    $this->announcements = fn (): array => $this->site->db->table('announcement')->pluck('content')->all();
+    $this->announcements = fn (): array => $this->site->db->table('announcement')->orderBy('id')->pluck('content')->all();
     ($this->announce)('before');
     preg_match('/备份完成：(.+)/', $this->site->xcat('Backup')[1], $match);
     $this->backup = $match[1] ?? '';

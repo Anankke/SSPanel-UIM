@@ -20,9 +20,6 @@ use Illuminate\Database\SQLiteConnection;
 use PDO;
 use Psr\Http\Message\RequestInterface;
 
-/**
- * A V2Board or Xboard site: node tables in memory, and what it answers to back ends and clients.
- */
 final class OldPanel implements OldSite
 {
     public const TOKEN = 'old-server-token';
@@ -35,9 +32,7 @@ final class OldPanel implements OldSite
      */
     public array $answers = [];
 
-    /**
-     * @var array<int, OldUser>
-     */
+    /** @var array<int, OldUser> */
     public array $users = [];
 
     public string $path = '/api/v1/client/subscribe';
@@ -48,10 +43,9 @@ final class OldPanel implements OldSite
     }
 
     /**
-     * @param string $type as the table is called after v2_server_
-     * @param array<string, mixed> $row arrays become JSON
-     * @param array<string, mixed> $config what UniProxy/config gives for it
-     * @param array<string, mixed>|null $proxy what a Clash subscription has for it, {uuid} stands for that of the user
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $config
+     * @param array<string, mixed>|null $proxy
      */
     public function addNode(string $type, array $row, array $config = [], ?array $proxy = null): void
     {
@@ -65,9 +59,6 @@ final class OldPanel implements OldSite
         $this->answers[(self::TYPES[$type] ?? $type) . ':' . $row['id']] = self::answers($row, $row['group_id'], $config, $proxy);
     }
 
-    /**
-     * As addNode, for an Xboard.
-     */
     public function addXboardNode(string $type, array $row, array $config = [], ?array $proxy = null): void
     {
         $count = $this->db->getSchemaBuilder()->hasTable('v2_server') ? $this->db->table('v2_server')->count() : 0;
@@ -129,9 +120,7 @@ final class OldPanel implements OldSite
         return [];
     }
 
-    /**
-     * @return list<OldNode>
-     */
+    /** @return list<OldNode> */
     public function nodes(): array
     {
         return $this->nodeRows()->all();
@@ -270,9 +259,7 @@ final class OldPanel implements OldSite
         return new Response(200, [], json_encode(str_ends_with($path, '/user') ? ['users' => $this->usersOf($node['group_ids'])] : $node['config']));
     }
 
-    /**
-     * @param list<int> $group_ids
-     */
+    /** @param list<int> $group_ids */
     private function usersOf(array $group_ids): array
     {
         return array_values(array_map(static fn (OldUser $user): array => [
@@ -297,9 +284,6 @@ final class OldPanel implements OldSite
         return $proxies;
     }
 
-    /**
-     * What V2Board 1.7.4 has for all three, which is the type of a node and nothing of how to get there.
-     */
     private function lines(OldUser $user, callable $line): string
     {
         $lines = array_map(static fn (array $proxy): string => in_array($proxy['type'], ['vmess', 'trojan'], true)
@@ -329,9 +313,7 @@ final class OldPanel implements OldSite
         } . ',fast-open=true,udp-relay=true,tag=' . $proxy['name']));
     }
 
-    /**
-     * @param list<string> $columns
-     */
+    /** @param list<string> $columns */
     private function ensureTable(string $table, array $columns): void
     {
         $schema = $this->db->getSchemaBuilder();

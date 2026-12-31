@@ -55,9 +55,9 @@ Use R2 mode for client downloads.
 
 ## 升级 | Upgrade
 
-在放 `compose.yaml` 的目录里运行，`<新版本号>` 换成要升到的版本，例如 `26.6.0`。`.env` 里没写 `SSPANEL_VERSION` 或写着 `latest` 的升到最新版。报错时用 `docker compose logs init` 看原因，修好后再运行一次 `docker compose up -d`，见[文档站](https://docs.sspanel.io/docs/installation/docker-install#升级)。
+在放 `compose.yaml` 的目录里运行，`<新版本号>` 换成要升到的版本。`.env` 里没写 `SSPANEL_VERSION` 或写着 `latest` 的升到最新版。报错时用 `docker compose logs init` 看原因，修好后再运行一次 `docker compose up -d`，见[文档站](https://docs.sspanel.io/docs/installation/docker-install#升级)。
 
-In the directory of `compose.yaml`, with the version to upgrade to, such as `26.6.0`, in place of `<新版本号>`. Without `SSPANEL_VERSION` in `.env`, or with `latest`, the site goes to the latest. If it fails, `docker compose logs init` shows why; fix that and run `docker compose up -d` again, see the [documentation](https://docs.sspanel.io/docs/installation/docker-install#升级).
+In the directory of `compose.yaml`, with the version to upgrade to in place of `<新版本号>`. Without `SSPANEL_VERSION` in `.env`, or with `latest`, the site goes to the latest. If it fails, `docker compose logs init` shows why; fix that and run `docker compose up -d` again, see the [documentation](https://docs.sspanel.io/docs/installation/docker-install#升级).
 
 ```bash
 sed -i '/^[^#]*SSPANEL_VERSION *=[^#a-z]*[0-9<]/s/=.*/=<新版本号>/' .env && docker compose pull && docker compose up -d

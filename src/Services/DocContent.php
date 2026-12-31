@@ -17,9 +17,6 @@ use function strtr;
 use function time;
 use function urlencode;
 
-/**
- * A document as one user sees it, with the variables and the marks that V2Board has for its articles.
- */
 final class DocContent
 {
     // A part that is not closed ends with the document, so that it never shows what was to be hidden.

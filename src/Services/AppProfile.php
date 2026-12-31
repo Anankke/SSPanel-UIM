@@ -51,14 +51,10 @@ use const JSON_UNESCAPED_UNICODE;
 use const PHP_EOL;
 use const TOKEN_PARSE;
 
-/**
- * @phpstan-type Statement array{text: string, code: string, variable: string|null}
- */
+/** @phpstan-type Statement array{text: string, code: string, variable: string|null} */
 final class AppProfile
 {
-    /**
-     * Of each a site has either the default or its own. Clash rules name the groups, so those two go together.
-     */
+    // Clash rules name the groups, so those two go together.
     private const PARTS = [
         'V2RayJson' => ['V2RayJson_Config'],
         'sing-box' => ['SingBox_Config'],
@@ -67,7 +63,7 @@ final class AppProfile
     ];
     private const DEFAULTS = 'config/appprofile.example.php';
     private const OWN = '/config/appprofile.php';
-    /** The Docker image has no git: its build puts all versions of the defaults here. */
+    // The Docker image has no git: its build puts all versions of the defaults here.
     private const HISTORY = '/config/appprofile.history';
     private const BLOCKS = [
         T_IF, T_ELSE, T_ELSEIF, T_FOR, T_FOREACH, T_WHILE, T_DO, T_SWITCH, T_TRY, T_CATCH, T_FINALLY, T_DECLARE,
@@ -114,9 +110,6 @@ PHP;
     {
     }
 
-    /**
-     * One of the templates as this site uses it, loaded on the first call.
-     */
     public static function get(string $variable): mixed
     {
         if (! isset($_ENV[$variable])) {
@@ -126,9 +119,6 @@ PHP;
         return $_ENV[$variable];
     }
 
-    /**
-     * Whether this site has a template that has no default.
-     */
     public static function has(string $variable): bool
     {
         self::get('Clash_Config');
@@ -137,10 +127,7 @@ PHP;
     }
 
     /**
-     * A copy of the defaults, or of some parts of them, is not reached by any upgrade. This takes out of the site's own file
-     * what it never changed: the parts that are the same as in any version there was.
-     *
-     * @return array{followed: list<string>, kept: list<string>}|null null if nothing was taken out
+     * @return array{followed: list<string>, kept: list<string>}|null
      *
      * @throws RuntimeException
      */
@@ -225,11 +212,6 @@ PHP;
         return ['followed' => array_keys($followed), 'kept' => array_keys($kept)];
     }
 
-    /**
-     * What config/appprofile.php has to be for the site to have these templates instead of what it has now.
-     *
-     * @param string $statements assign all variables of them
-     */
     public function with(string $statements): string
     {
         $variables = array_column($this->statements('<?php ' . $statements), 'variable');
@@ -244,11 +226,7 @@ PHP;
         return ($own === '' ? $this->header() : '<?php' . PHP_EOL . $own . PHP_EOL) . PHP_EOL . $statements;
     }
 
-    /**
-     * Where the templates in $_ENV are not the default: a unified diff from the default to them.
-     *
-     * @return array<string, string> by part
-     */
+    /** @return array<string, string> */
     public function differences(): array
     {
         $before = $_ENV;
@@ -277,11 +255,7 @@ PHP;
         return $differences;
     }
 
-    /**
-     * Run after an upgrade has replaced the files.
-     *
-     * @return list<string> the parts whose default is another one now, while the site keeps its own
-     */
+    /** @return list<string> */
     public function missedUpdates(): array
     {
         $before = $this->evaluate($this->statements($this->shippedAt('ORIG_HEAD'))) ?? [];
@@ -297,9 +271,7 @@ PHP;
         }));
     }
 
-    /**
-     * In the Docker image config/appprofile.php is a link into the data volume, and nothing else in config/ can be written.
-     */
+    // In the Docker image it is a link into the data volume, and nothing else in config/ can be written.
     public function path(): string
     {
         return realpath($this->root . self::OWN) ?: $this->root . self::OWN;
@@ -318,11 +290,7 @@ PHP;
             : var_export(realpath($this->root . '/' . self::DEFAULTS), true));
     }
 
-    /**
-     * The settings that the template files read, from $_ENV like in the days when .config.php held them.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function parameters(): array
     {
         $parameters = ['jsdelivr_url' => Config::obtain('jsdelivr_url')];
@@ -341,17 +309,13 @@ PHP;
         return is_file($this->root . self::OWN) ? (string) file_get_contents($this->root . self::OWN) : '';
     }
 
-    /**
-     * @param array<mixed> $templates
-     */
+    /** @param array<mixed> $templates */
     private function toText(array $templates): string
     {
         return json_encode($templates, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
     }
 
-    /**
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function shippedVersions(): array
     {
         $versions = glob($this->root . self::HISTORY . '/*.php');
@@ -372,9 +336,7 @@ PHP;
         );
     }
 
-    /**
-     * @return list<Statement>
-     */
+    /** @return list<Statement> */
     private function statements(string $source): array
     {
         $tokens = array_values(array_filter(
@@ -420,9 +382,7 @@ PHP;
         return trim($text) === '' ? $statements : [...$statements, self::statement($text, $code)];
     }
 
-    /**
-     * @param list<PhpToken> $tokens
-     */
+    /** @param list<PhpToken> $tokens */
     private function goesOn(int $kind, array $tokens, int $index): bool
     {
         do {
@@ -432,9 +392,7 @@ PHP;
         return isset($tokens[$index]) && $tokens[$index]->is($kind === T_DO ? T_WHILE : self::NEXT_BLOCKS);
     }
 
-    /**
-     * @return Statement
-     */
+    /** @return Statement */
     private static function statement(string $text, string $code): array
     {
         preg_match('/^\$_ENV\[([\'"])(\w+)\1\]=(?!=)/', $code, $match);
@@ -562,9 +520,7 @@ PHP;
         }
     }
 
-    /**
-     * @return array{array<string, mixed>|null, array<string, mixed>|null}
-     */
+    /** @return array{array<string, mixed>|null, array<string, mixed>|null} */
     private function run(string $code): array
     {
         $file = $this->temporary($code);
@@ -605,9 +561,7 @@ PHP;
         return $file;
     }
 
-    /**
-     * @param list<Statement> $statements
-     */
+    /** @param list<Statement> $statements */
     private function code(array $statements): string
     {
         $code = '<?php ';

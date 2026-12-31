@@ -9,6 +9,7 @@ use App\Services\ImageUpgrade;
 beforeEach(function () {
     require_once BASE_PATH . '/app/predefine.php';
     DB::init();
+    DB::connection()->beginTransaction();
     $directory = BASE_PATH . '/storage/backups';
     is_dir($directory) || mkdir($directory, 0700);
     $this->path = 'storage/backups/test-' . bin2hex(random_bytes(4)) . '.zip';
@@ -18,6 +19,7 @@ beforeEach(function () {
 afterEach(function () {
     ImageUpgrade::finish();
     ImageUpgrade::forget();
+    DB::connection()->rollBack();
     unlink(BASE_PATH . '/' . $this->path);
 });
 
@@ -45,7 +47,6 @@ it('restores the backup of an upgrade that is finished or has begun', function (
 });
 
 it('leaves the database alone if this upgrade has not begun to change it', function () {
-    // The record is that of an earlier try, after which the site was open on the old version again.
     ImageUpgrade::begin($this->path, '26.4.0');
     ImageUpgrade::finish();
 

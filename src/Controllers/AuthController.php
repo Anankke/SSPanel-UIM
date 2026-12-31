@@ -86,7 +86,7 @@ final class AuthController extends BaseController
                 ]);
         }
 
-        $time = $rememberMe ? 86400 * Config::obtain('rememberMeDuration') : 3600; // Cookie 过期时间
+        $time = $rememberMe ? 86400 * Config::obtain('rememberMeDuration') : 3600;
 
         Auth::login($user->id, $time);
         Login::succeeded($user);

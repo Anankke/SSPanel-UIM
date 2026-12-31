@@ -18,16 +18,12 @@ use function str_starts_with;
 use function strlen;
 use function trim;
 
-/**
- * 在 Workerman 里听 PushNotice 说的话。phpredis 一听就占住整个进程，所以自己说 Redis 的协议
- */
+// phpredis 一听就占住整个进程，所以自己说 Redis 的协议
 final class PushSubscription
 {
     private const RETRY_AFTER = 3;
 
-    /**
-     * @param Closure(): void $heard 有变，或者刚接上，之前说的可能没听到
-     */
+    /** @param Closure(): void $heard */
     public function __construct(private readonly Closure $heard)
     {
         $this->connect();

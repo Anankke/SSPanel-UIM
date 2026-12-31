@@ -12,11 +12,7 @@ use function array_values;
 use function json_encode;
 use const JSON_THROW_ON_ERROR;
 
-/**
- * 某一刻的用户表。给的都是编好的 JSON，几百个节点共用一张表时只编一次
- *
- * @phpstan-type PushedUser array{id: int, uuid: string, speed_limit: int, device_limit: int}
- */
+/** @phpstan-type PushedUser array{id: int, uuid: string, speed_limit: int, device_limit: int} */
 final class UserTable
 {
     private ?string $json = null;
@@ -24,9 +20,7 @@ final class UserTable
     /** @var WeakMap<self, array{add: ?string, remove: ?string}> */
     private WeakMap $changes;
 
-    /**
-     * @param array<int, PushedUser> $users 键是用户 ID
-     */
+    /** @param array<int, PushedUser> $users */
     public function __construct(public readonly array $users)
     {
         $this->changes = new WeakMap();
@@ -37,17 +31,13 @@ final class UserTable
         return $this->json ??= json_encode(array_values($this->users), JSON_THROW_ON_ERROR);
     }
 
-    /**
-     * @return array{add: ?string, remove: ?string} 从 $old 变过来要加上或改掉的、要去掉的，没有就是 null
-     */
+    /** @return array{add: ?string, remove: ?string} */
     public function changesFrom(self $old): array
     {
         return $this->changes[$old] ??= $this->compare($old);
     }
 
-    /**
-     * @return array{add: ?string, remove: ?string}
-     */
+    /** @return array{add: ?string, remove: ?string} */
     private function compare(self $old): array
     {
         $added = [];

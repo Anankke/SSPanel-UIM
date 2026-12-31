@@ -188,7 +188,7 @@ final class PayPal extends Base
         ) {
             $this->postPayment(
                 $webhook_data['resource']['invoice_id'],
-                $webhook_data['resource']['amount']['value'],
+                $webhook_data['resource']['amount']['value'] ?? '',
                 $webhook_data['resource']['amount']['currency_code']
             );
 
@@ -206,9 +206,7 @@ final class PayPal extends Base
         return View::getSmarty()->fetch('gateway/paypal.tpl');
     }
 
-    /**
-     * @throws Throwable
-     */
+    /** @throws Throwable */
     private function connect(): PayPalClient
     {
         $pp = new PayPalClient($this->gateway_config);

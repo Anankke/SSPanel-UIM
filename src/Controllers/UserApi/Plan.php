@@ -20,9 +20,6 @@ use function round;
 use function strtotime;
 use function time;
 
-/**
- * What a user has now, the way V2Board tells it.
- */
 final readonly class Plan
 {
     // Clients take 0 for no plan.
@@ -32,9 +29,6 @@ final readonly class Plan
     {
     }
 
-    /**
-     * Returns null for a user who cannot use any node.
-     */
     public static function of(User $user): ?self
     {
         if ($user->class < 0 || ($user->class === 0 && ! Config::obtain('free_node_access'))) {
@@ -54,9 +48,6 @@ final readonly class Plan
         return $user->class <= 0 ? null : (int) strtotime($user->class_expire);
     }
 
-    /**
-     * Only what is sold for a time that V2Board has a name for can be shown.
-     */
     public static function forSale(Product $product): bool
     {
         return $product->type === 'tabp' && $product->status === 1 && array_filter(
@@ -107,9 +98,7 @@ final readonly class Plan
         return $at === null ? null : max((int) ceil(($at - time()) / 86400), 0);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function toArray(): array
     {
         $product = Product::query()->find($this->id());

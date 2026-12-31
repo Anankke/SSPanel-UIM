@@ -26,14 +26,8 @@ use function preg_match;
 use function syslog;
 use const LOG_WARNING;
 
-/**
- * PPanel 的节点接口，给 ppanel-node 用。它先要 protobuf，配置接口回了 JSON 它就全程用 JSON
- */
 final class PPanel extends BaseController
 {
-    /**
-     * GET /v2/server/{id}
-     */
     public function config(ServerRequest $request, Response $response): ResponseInterface
     {
         $node = $request->getAttribute('nodeAuth')->node;
@@ -57,9 +51,6 @@ final class PPanel extends BaseController
         ]);
     }
 
-    /**
-     * GET /v1/server/user
-     */
     public function users(ServerRequest $request, Response $response): ResponseInterface
     {
         $node = $request->getAttribute('nodeAuth')->node;
@@ -83,23 +74,16 @@ final class PPanel extends BaseController
         return ResponseHelper::jsonWithEtag($request, $response, ['users' => $users]);
     }
 
-    /**
-     * GET /v1/server/alivelist
-     */
     public function alive(ServerRequest $request, Response $response): ResponseInterface
     {
         $alive = NodeService::aliveCounts();
-        // 别的后端报过不带用户的 IP；表里有一个 0，ppanel-node 就整张不收
+        // 表里有用户 0，ppanel-node 就整张不收
         unset($alive[0]);
 
         return $response->withJson(['alive' => (object) $alive]);
     }
 
-    /**
-     * POST /v1/server/push
-     *
-     * 不比对 protocol：节点换了协议后，原来那个协议剩下的流量还会带着旧名字报上来
-     */
+    // 不比对 protocol：节点换了协议，剩下的流量还带着旧名字报上来
     public function traffic(ServerRequest $request, Response $response): ResponseInterface
     {
         $deltas = [];
@@ -116,7 +100,6 @@ final class PPanel extends BaseController
             $deltas[] = new TrafficDelta($uid, $up, $down);
         }
 
-        // 没收到确认的一批会用同一个编号重发
         $report_id = $request->getHeaderLine('Idempotency-Key');
         NodeService::recordTraffic(
             $request->getAttribute('nodeAuth')->node,
@@ -127,9 +110,6 @@ final class PPanel extends BaseController
         return self::success($response);
     }
 
-    /**
-     * POST /v1/server/online
-     */
     public function online(ServerRequest $request, Response $response): ResponseInterface
     {
         $ips = [];
@@ -150,11 +130,7 @@ final class PPanel extends BaseController
         return self::success($response);
     }
 
-    /**
-     * POST /v1/server/device
-     *
-     * 回错误会让节点有一阵子不放任何新 IP 进来，所以出了错也只拒这一个。ttl_seconds 内节点不再问，不能超过在线窗口
-     */
+    // 回错误，节点会有一阵子不放任何新 IP 进来，所以出了错也只拒这一个
     public function device(ServerRequest $request, Response $response): ResponseInterface
     {
         $body = json_decode((string) $request->getBody(), true);
@@ -172,17 +148,11 @@ final class PPanel extends BaseController
         return $response->withJson(['allowed' => $allowed, 'ttl_seconds' => NodeService::ALIVE_WINDOW]);
     }
 
-    /**
-     * POST /v1/server/status
-     */
     public function status(ServerRequest $request, Response $response): ResponseInterface
     {
         return self::success($response);
     }
 
-    /**
-     * 照着配置会起一个客户端连不上的监听、而 ppanel-node 自己不报错的情况；这句话会原样出现在它的日志里
-     */
     private static function unsupported(NodeSpec $spec): ?string
     {
         if ($spec->protocol() === 'mieru') {
@@ -204,9 +174,7 @@ final class PPanel extends BaseController
         return null;
     }
 
-    /**
-     * ppanel-node 会把收到的密钥当文本再编一次 Base64，而 JSON 带不了不是 UTF-8 的字节
-     */
+    // ppanel-node 会把它当文本再编一次 Base64
     private static function serverKey(NodeSpec $spec): ?string
     {
         $key = base64_decode($spec->ssServerKey(), true);
@@ -214,11 +182,7 @@ final class PPanel extends BaseController
         return $key !== false && preg_match('//u', $key) === 1 ? $key : null;
     }
 
-    /**
-     * 十六进制规则匹配的是数据包，ppanel-node 只能按域名拦
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private static function block(): array
     {
         $rules = [];
@@ -230,9 +194,7 @@ final class PPanel extends BaseController
         return $rules;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function listener(Node $node, NodeSpec $spec): array
     {
         $listener = ['type' => $spec->protocol(), 'port' => $spec->listenPort(), 'enable' => true];
@@ -272,9 +234,7 @@ final class PPanel extends BaseController
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function vlessEncryption(NodeSpec $spec): array
     {
         $decryption = $spec->protocol() === 'vless' ? $spec->vlessDecryption() : null;
@@ -288,9 +248,7 @@ final class PPanel extends BaseController
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private static function security(Node $node, NodeSpec $spec): array
     {
         if ($spec->security() === 'reality') {
@@ -312,7 +270,7 @@ final class PPanel extends BaseController
         $certificate = $spec->certificate();
 
         return [
-            // 证书是站长自己放的文件时，给了 sni 它会先核对，对不上就不启动
+            // 给了 sni，它会先核对站长自己放的证书，对不上就不启动
             'sni' => $certificate['mode'] === 'file' ? '' : $spec->certificateName($node),
             'cert_mode' => $certificate['mode'],
             'cert_dns_provider' => $certificate['dns_provider'],
@@ -320,9 +278,7 @@ final class PPanel extends BaseController
         ];
     }
 
-    /**
-     * @return array<int, mixed> 请求体里没有这个数组时是一个空行，由逐行的检查拒掉
-     */
+    /** @return array<int, mixed> */
     private static function rows(ServerRequest $request, string $key): array
     {
         $rows = json_decode((string) $request->getBody(), true)[$key] ?? null;

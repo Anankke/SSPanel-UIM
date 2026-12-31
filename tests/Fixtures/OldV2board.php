@@ -12,9 +12,6 @@ use function in_array;
 use function preg_match;
 use function touch;
 
-/**
- * The tables of a V2Board site, in memory: a column for every key of the rows, null where a row does not have it.
- */
 final class OldV2board
 {
     private const TABLES = [
@@ -40,10 +37,7 @@ final class OldV2board
 
     public readonly Connection $db;
 
-    /**
-     * @param array<string, list<string>> $more tables and columns that only the fork has
-     * @param string $file for one that is not in memory
-     */
+    /** @param array<string, list<string>> $more */
     public function __construct(array $more = [], string $file = ':memory:')
     {
         if ($file !== ':memory:') {

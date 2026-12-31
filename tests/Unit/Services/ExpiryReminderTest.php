@@ -27,7 +27,6 @@ beforeEach(function () {
         $order = new Order();
         $order->fill(['user_id' => $user->id, 'product_type' => 'tabp', 'price' => 1, ...$fields])->save();
     };
-    // The addresses that get a mail
     $this->run = function (string $when = 'now'): array {
         ob_start();
         ExpiryReminder::send($when === 'now' ? $this->now : $this->now->modify($when));

@@ -19,18 +19,13 @@ use function is_writable;
 use function readlink;
 use const BASE_PATH;
 
-/**
- * Puts the templates of the old site where this one looks for its own.
- */
 final readonly class Templates
 {
     public function __construct(private string $root = BASE_PATH)
     {
     }
 
-    /**
-     * @return list<string> what the administrator has to know
-     */
+    /** @return list<string> */
     public function add(OldTemplates $old): array
     {
         $notes = [];

@@ -10,14 +10,9 @@ use function implode;
 use function preg_replace;
 use function str_contains;
 
-/**
- * The nodes as Quantumult X writes them in its own profile. It knows links of Shadowsocks only.
- */
 final class QuantumultX extends Base
 {
-    /**
-     * @param User $user
-     */
+    /** @param User $user */
     public function getContent($user): string
     {
         $lines = [];
@@ -40,9 +35,9 @@ final class QuantumultX extends Base
     }
 
     /**
-     * @param array<string, mixed> $proxy as Clash has it
+     * @param array<string, mixed> $proxy
      *
-     * @return array<string, bool|string>|null null if the client cannot connect to it
+     * @return array<string, bool|string>|null
      */
     private static function server(array $proxy): ?array
     {
@@ -135,9 +130,8 @@ final class QuantumultX extends Base
         return ['over-tls' => true, 'tls-host' => $proxy['sni'], ...self::verification($proxy)];
     }
 
+    // The same option is the name in the TLS handshake and the Host header.
     /**
-     * The same option says whom the client asks for in the TLS handshake and in the header.
-     *
      * @param array<string, mixed> $proxy
      * @param array<string, bool|string> $server
      *
@@ -169,9 +163,8 @@ final class QuantumultX extends Base
         return $obfuscation === null ? null : [...$server, ...$obfuscation, ...$has_tls ? self::verification($proxy) : []];
     }
 
+    // Without the option the client takes any certificate.
     /**
-     * Without the option the client takes any certificate.
-     *
      * @param array<string, mixed> $proxy
      *
      * @return array<string, string>
@@ -186,9 +179,7 @@ final class QuantumultX extends Base
             : ['tls-verification' => $proxy['skip-cert-verify'] ?? false ? 'false' : 'true'];
     }
 
-    /**
-     * @param array<string, bool|string> $server
-     */
+    /** @param array<string, bool|string> $server */
     private static function render(array $server): string
     {
         $parts = [];

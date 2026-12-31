@@ -9,7 +9,7 @@
 
 declare(strict_types=1);
 
-// While update.sh replaces the files below. It gets through itself, to see whether the new version works.
+// Before the files below, which update.sh may be replacing.
 $maintenance = __DIR__ . '/../storage/maintenance';
 
 if (is_file($maintenance)) {
@@ -20,7 +20,7 @@ if (is_file($maintenance)) {
         exit('网站正在升级，请几分钟后再来。');
     }
 
-    // With opcache.validate_timestamps=0 PHP-FPM would go on with the files from before the upgrade.
+    // With opcache.validate_timestamps=0 PHP-FPM would keep the files from before the upgrade.
     if (function_exists('opcache_reset')) {
         opcache_reset();
     }

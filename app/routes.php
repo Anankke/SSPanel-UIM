@@ -42,7 +42,6 @@ return static function (Slim\App $app): void {
         $group->get('/', App\Controllers\UserController::class . ':index');
         // 签到
         $group->post('/checkin', App\Controllers\UserController::class . ':checkin');
-        // 用等级天数换流量
         $group->post('/trade_days', App\Controllers\UserController::class . ':tradeDays');
         // 公告
         $group->get('/announcement', App\Controllers\UserController::class . ':announcement');
@@ -246,7 +245,6 @@ return static function (Slim\App $app): void {
         // 返利日志
         $group->get('/payback', App\Controllers\Admin\PaybackController::class . ':index');
         $group->post('/payback/ajax', App\Controllers\Admin\PaybackController::class . ':ajax');
-        // 提现申请
         $group->get('/withdrawal', App\Controllers\Admin\WithdrawalController::class . ':index');
         $group->post('/withdrawal/ajax', App\Controllers\Admin\WithdrawalController::class . ':ajax');
         $group->post('/withdrawal/{id:[0-9]+}/pay', App\Controllers\Admin\WithdrawalController::class . ':pay');
@@ -366,7 +364,6 @@ return static function (Slim\App $app): void {
         $group->get('/func/ping', App\Controllers\WebAPI\FuncController::class . ':ping');
     })->add(new NodeToken());
 
-    // PPanel 节点接口
     $app->group('', static function (RouteCollectorProxy $group): void {
         $group->get('/v2/server/{id:[0-9]+}', App\Controllers\NodeApi\PPanel::class . ':config');
         $group->get('/v1/server/user', App\Controllers\NodeApi\PPanel::class . ':users');
@@ -377,7 +374,6 @@ return static function (Slim\App $app): void {
         $group->post('/v1/server/status', App\Controllers\NodeApi\PPanel::class . ':status');
     })->add(new PPanelToken());
 
-    // V2Board 一系的节点接口：v2node、V2bX、Xboard-Node
     $app->group('/api', static function (RouteCollectorProxy $group): void {
         $group->get('/v1/server/UniProxy/config', App\Controllers\NodeApi\UniProxy::class . ':config');
         $group->get('/v1/server/UniProxy/user', App\Controllers\NodeApi\UniProxy::class . ':user');
@@ -395,7 +391,6 @@ return static function (Slim\App $app): void {
         $group->post('/status', App\Controllers\NodeApi\UniProxy::class . ':status');
     })->add(new MachineToken());
 
-    // soga-v1 节点接口
     $app->group('/api/v1', static function (RouteCollectorProxy $group): void {
         $group->get('/node', App\Controllers\NodeApi\SogaV1::class . ':config');
         $group->get('/users', App\Controllers\NodeApi\SogaV1::class . ':users');
@@ -407,7 +402,6 @@ return static function (Slim\App $app): void {
         $group->post('/status', App\Controllers\NodeApi\SogaV1::class . ':status');
     })->add(new SogaToken());
 
-    // V2Board 用户接口
     $app->group('/api/v1', static function (RouteCollectorProxy $group): void {
         $group->get('/guest/comm/config', App\Controllers\UserApi\ConfigController::class . ':guest');
         $group->post('/passport/auth/login', App\Controllers\UserApi\PassportController::class . ':login');
@@ -453,14 +447,14 @@ return static function (Slim\App $app): void {
             $group->post('/ticket/withdraw', App\Controllers\UserApi\InviteController::class . ':withdraw');
         })->add(new UserApiToken());
 
-        // 浏览器先发 OPTIONS；没做的地址也要带跨域头，页面才读得到 404
+        // 没做的地址也要带跨域头，页面才读得到 404
         $group->any(
             '/{area:guest|passport|user|client}/{path:.*}',
             App\Controllers\UserApi\ConfigController::class . ':missing'
         );
     })->add(new BodyLimit())->add(new UserApi());
 
-    // 旧站的订阅路径，Xboard 的令牌在路径里。写成变量：静态路径和上面哪条撞上，FastRoute 就抛错，整个站都打不开
+    // 路径要写成变量：静态路径和上面哪条撞上，FastRoute 就抛错，整个站都打不开
     $old_subscribe_path = trim((string) Config::obtain('v2board_subscribe_path'), '/');
     $token_in_path = str_ends_with($old_subscribe_path, '/{token}') ? '/{token}' : '';
     $old_subscribe_path = substr($old_subscribe_path, 0, strlen($old_subscribe_path) - strlen($token_in_path));

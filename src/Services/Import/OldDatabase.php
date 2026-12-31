@@ -27,26 +27,16 @@ use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 use const SQLITE3_OPEN_READWRITE;
 
-/**
- * Tells from the files and the database of an old site what it runs.
- */
 final class OldDatabase
 {
-    // What .env.example of the old site has.
     private const NO_MAIL_HOST = 'smtp.mailtrap.io';
     private const PORTS = ['mysql' => '3306', 'pgsql' => '5432'];
-    // Where the header of a SQLite file says whether it goes with a -wal.
     private const WAL_FLAG = 18;
     private const TEMPLATES = ['clash.yaml', 'surge.conf', 'surfboard.conf', 'stash.yaml', 'sing-box.json', 'sing-box.old.json'];
     // What the nodes of Xboard look like has not changed since.
     private const LAST_XBOARD_MIGRATION = '2026_04_22_000001_normalize_trojan_tls_settings';
 
-    /**
-     * @param string $directory holds .env, and either config/v2board.php and the resources/rules/custom.* that there are or,
-     * for an Xboard on SQLite, its database. All may also lie next to .env
-     *
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     public static function open(string $directory): OldSite
     {
         $env = self::readEnv($directory . '/.env');
@@ -97,8 +87,6 @@ final class OldDatabase
     }
 
     /**
-     * What .env says about mail counts as long as nobody has filled that in on the site.
-     *
      * @param array<string, mixed> $config
      * @param array<string, string> $env
      *
@@ -124,9 +112,7 @@ final class OldDatabase
         return [...$config, ...$mail];
     }
 
-    /**
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private static function templates(string $directory): array
     {
         $templates = [];
@@ -184,11 +170,8 @@ final class OldDatabase
         return $manager->getConnection();
     }
 
-    /**
-     * A copy of its own, so that what an old site that runs writes meanwhile does not get in between.
-     *
-     * @throws ImportRefused
-     */
+    // The old site may still be running and writing.
+    /** @throws ImportRefused */
     private static function snapshot(string $file): string
     {
         if (is_file($file . '-shm') && ! is_file($file . '-wal')) {
@@ -196,7 +179,6 @@ final class OldDatabase
                 . basename($file) . ' 和旁边的 -wal、-shm 三个文件重新拷一次');
         }
 
-        // One that was closed properly has none either, so this does not tell for sure.
         if (! is_file($file . '-wal') && file_get_contents($file, false, null, self::WAL_FLAG, 1) === "\x02") {
             echo '注意：旧站的 ' . basename($file) . ' 旁边没有 ' . basename($file) . '-wal。拷的时候旧站那边要是有这个文件，请一起拷来重新跑，不然会少最近的改动；那边也没有的，不用管' . PHP_EOL;
         }

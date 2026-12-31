@@ -26,9 +26,7 @@ final class People
     public const NEVER = '2099-12-31 00:00:00';
     private const ROWS_AT_ONCE = 200;
 
-    /**
-     * @param list<OldUser> $users
-     */
+    /** @param list<OldUser> $users */
     public function __construct(private readonly array $users, private readonly Access $access, private readonly int $now)
     {
     }
@@ -69,9 +67,7 @@ final class People
         }
     }
 
-    /**
-     * @param array<int, non-empty-list<string>> $codes user id => codes, the one to show first
-     */
+    /** @param array<int, non-empty-list<string>> $codes */
     public function addInviteCodes(array $codes): void
     {
         $first = $others = [];
@@ -97,9 +93,7 @@ final class People
         Rows::add(InviteCode::class, $others);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function row(OldUser $user, int $port): array
     {
         $access = $user->group_id !== null && $user->hasAccess($this->now)
@@ -119,7 +113,6 @@ final class People
             'u' => $user->up,
             'd' => $user->down,
             'transfer_enable' => $user->traffic,
-            // The old site has told him already.
             'traffic_notified' => (int) ($user->up + $user->down > $user->traffic * 0.8),
             'class' => $access['class'],
             'class_expire' => $user->expires_at === null ? self::NEVER : date('Y-m-d H:i:s', $user->expires_at),

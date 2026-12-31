@@ -115,6 +115,15 @@ it('shows an announcement in the group the way it is written', function (string 
     'no tags' => ['5 < 6 & *7*', '5 < 6 & *7*'],
 ]);
 
+it('shows the start of a long announcement and where the rest is', function () {
+    $this->post('/admin/announcement', ['status' => 1, 'sort' => 0, 'email_notify' => 'false', 'email_notify_class' => 0, 'content' => '<p>' . str_repeat('公告🎉', 3000) . '</p>']);
+    [[$text, $formats]] = TelegramApiSpy::shown();
+    $address = 'https://test.example.com/user/announcement';
+
+    expect($text)->toMatch('/^新公告：\n\n(公告🎉){900,}.{0,2}……\n\n查看全文：\n' . preg_quote($address, '/') . '$/u')
+        ->and($formats)->toBe([['text_link ' . $address, $address]]);
+});
+
 it('keeps an announcement that is not published to itself', function () {
     foreach ([0, 1, 2] as $status) {
         $this->post('/admin/announcement', ['status' => $status, 'sort' => 0, 'email_notify' => 'false', 'email_notify_class' => 0, 'content' => 'added ' . $status]);

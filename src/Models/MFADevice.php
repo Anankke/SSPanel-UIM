@@ -7,14 +7,14 @@ namespace App\Models;
 use Illuminate\Database\Query\Builder;
 
 /**
- * @property string $id 凭证ID
- * @property int $userid 用户ID
- * @property string $name 设备名称
- * @property string $rawid 设备ID
- * @property string $body 内容
- * @property string $created_at 创建时间
- * @property string $used_at 上次使用时间
- * @property string $type 设备类型
+ * @property string $id
+ * @property int $userid
+ * @property string $name
+ * @property string $rawid
+ * @property string $body
+ * @property string $created_at
+ * @property string $used_at
+ * @property string $type
  *
  * @mixin Builder
  */

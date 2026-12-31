@@ -42,9 +42,7 @@ final class Cryptomus extends Base
         $this->cryptomus['cryptomus_currency'] = Exchange::currency(Config::obtain('cryptomus_currency'));
     }
 
-    /**
-     * 法币和加密货币都行，所以问它自己；问不到时说不准，当作收
-     */
+    // 问不到时说不准，当作收
     public static function takes(string $currency, ClientInterface $client = new Client(['timeout' => 5])): bool
     {
         if (preg_match('/^[A-Z0-9]+$/', $currency) !== 1) {
@@ -165,7 +163,7 @@ final class Cryptomus extends Base
         $success = isset($data['is_final']) && $data['is_final'] && ($data['status'] === 'paid' || $data['status'] === 'paid_over');
         if ($success) {
 //            $orderId = preg_replace('/^sspanel(?:_upd)?_/', '', $data['order_id'] ?? '');
-            $this->postPayment($additionalData['tradeno'], $data['amount'], $data['currency']);
+            $this->postPayment($additionalData['tradeno'], $data['amount'] ?? '', $data['currency']);
 
             return $response->withJson([
                 'ret' => 1,

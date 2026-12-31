@@ -11,6 +11,7 @@ declare(strict_types=1);
 use App\Models\Config;
 use App\Models\Node;
 use App\Models\User;
+use App\Services\DB;
 use App\Services\Node\NodeSpec;
 use App\Services\Subscribe;
 
@@ -30,6 +31,7 @@ function clashTrojanNode(string $name, int $class = 0): Node
 }
 
 beforeEach(function (): void {
+    DB::connection()->beginTransaction();
     $this->env = $_ENV;
     $_ENV['Clash_Config'] = ['external-controller' => '127.0.0.1:9090'];
     $_ENV['Clash_Group_Indexes'] = [];
@@ -44,6 +46,7 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    DB::connection()->rollBack();
     $_ENV = $this->env;
 });
 

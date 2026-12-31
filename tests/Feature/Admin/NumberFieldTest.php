@@ -86,7 +86,6 @@ it('keeps the rates by time of day', function () {
     $id = ($this->send)('/admin/node', ['rate_ranges' => "00:00-07:59 0.5\n19:00-23:59 2"] + $form)['node_id'];
     $save = fn (array $fields): string => json_decode((string) $this->put('/admin/node/' . $id, $fields + $form)->getBody(), true)['msg'];
 
-    // As a page that was open before there were ranges
     expect($save([]))->toBe('修改成功')
         ->and(DynamicRate::ranges(Node::find($id))->text())->toBe("00:00-07:59 0.5\n19:00-23:59 2")
         ->and($save(['rate_ranges' => '']))->toBe('动态倍率选了按时段，至少要写一个时段')

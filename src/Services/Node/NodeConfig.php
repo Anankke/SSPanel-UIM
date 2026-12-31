@@ -20,9 +20,6 @@ use const JSON_PRESERVE_ZERO_FRACTION;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 
-/**
- * 保存节点时替站长补上 custom_config 里能自己定的，填了的不动
- */
 final class NodeConfig
 {
     public static function complete(int $sort, string $raw): string
@@ -55,9 +52,7 @@ final class NodeConfig
             : (string) json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
     }
 
-    /**
-     * ppanel-node 只能用文本的 Base64
-     */
+    // ppanel-node 只能用文本的 Base64
     private static function serverKey(stdClass $config): void
     {
         $length = is_string($config->method ?? '') ? (new NodeSpec((array) $config, 1))->ssServerKeyLength() : 0;
@@ -86,9 +81,6 @@ final class NodeConfig
         $config->{'reality-opts'} = $options;
     }
 
-    /**
-     * 旧写法是 enable；没写开不开时，填了 ports 就是要开
-     */
     private static function portHopping(mixed $hop): void
     {
         if (! $hop instanceof stdClass) {

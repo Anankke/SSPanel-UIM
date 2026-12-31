@@ -19,16 +19,9 @@ use const BASE_PATH;
 use const PHP_BINARY;
 use const PHP_EOL;
 
-/**
- * Runs what is due and keeps in scheduled_job how it went, one row for each job there is.
- */
 final class Schedule
 {
-    /**
-     * @param list<Job> $jobs in the order to run them
-     *
-     * @return bool whether all that ran went well
-     */
+    /** @param list<Job> $jobs */
     public static function run(array $jobs, DateTimeImmutable $now): bool
     {
         $ok = true;
@@ -53,9 +46,6 @@ final class Schedule
         return $ok;
     }
 
-    /**
-     * In the process that start() made.
-     */
     public static function download(Job $job, DateTimeImmutable $now): void
     {
         $row = ScheduledJob::query()->where('name', $job->name);
@@ -69,12 +59,10 @@ final class Schedule
         }
     }
 
-    /**
-     * Takes the slot before the job runs: the next cron run may start while this one is still at it.
-     */
+    // Takes the slot before the job runs: the next cron run may start while this one is still at it.
     private static function claim(Job $job, string $slot): bool
     {
-        // A job seen for the first time waits for its next slot, the panel may have done this one before the update.
+        // Skip the current scheduled slot if the old version may already have run it.
         $last = ScheduledJob::query()->firstOrCreate(
             ['name' => $job->name],
             ['slot' => $job->every_run || $job->download ? '' : $slot, 'started_at_s' => 0, 'succeeded_at_s' => time(), 'error' => '']

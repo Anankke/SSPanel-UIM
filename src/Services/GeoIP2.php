@@ -27,7 +27,7 @@ final class GeoIP2
     public const JOB = 'geoip_update';
 
     private const EDITIONS = ['GeoLite2-City', 'GeoLite2-Country'];
-    /** Not in git, which would put the shipped databases back with every upgrade. In the data volume of a Docker site. */
+    // Not in git, which would put the shipped databases back with every upgrade.
     private const DOWNLOADED = BASE_PATH . '/storage/geoip';
 
     private Reader $city_reader;
@@ -52,11 +52,7 @@ final class GeoIP2
         return self::isConfigured() && Config::obtain('maxmind_account_id') !== '';
     }
 
-    /**
-     * When the older of the two was made.
-     *
-     * @throws Exception
-     */
+    /** @throws Exception */
     public static function builtAt(): int
     {
         return min(array_map(
@@ -65,12 +61,8 @@ final class GeoIP2
         ));
     }
 
-    /**
-     * Asks MaxMind for the date of each database, which does not count towards its 30 downloads a day, and downloads only a
-     * newer one. That is unpacked beside the old one and renamed over it.
-     *
-     * @throws Exception
-     */
+    // Asking MaxMind for the date does not count towards its 30 downloads a day.
+    /** @throws Exception */
     public static function update(): void
     {
         if (! is_dir(self::DOWNLOADED) && ! mkdir(self::DOWNLOADED)) {

@@ -71,7 +71,6 @@ function vlessSubBase64Url(string $raw): string
     return rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
 }
 
-/** Fixed REALITY X25519 private key (32 bytes of 0x11), the public key is derived with libsodium. */
 function vlessSubPrivateKey(): string
 {
     return vlessSubBase64Url(str_repeat("\x11", 32));
@@ -149,7 +148,7 @@ function vlessSubVmessConfig(): string
     return '{"offset_port_node":"443","security":"tls","network":"ws","host":"vmess.example.com","path":"/"}';
 }
 
-/** @return array{0: array, 1: array} the parsed share link parts and its query */
+/** @return array{0: array, 1: array} */
 function vlessSubParseLink(string $content, string $name): array
 {
     foreach (array_filter(explode(PHP_EOL, $content)) as $line) {
@@ -178,13 +177,11 @@ function vlessSubVmessNames(string $content): array
 
 beforeEach(function () {
     $this->vlessEnvBackup = $_ENV;
-    // The subscription templates are not part of the test config, load the shipped example profile.
     \App\Services\AppProfile::get('SingBox_Config');
 
     $this->vlessNodes = [];
     $this->vlessUser = vlessSubCreateUser();
 
-    // V2Ray subscriptions are gated by this switch, make sure the row exists and is on.
     $this->vlessConfigRow = Config::where('item', 'enable_v2_sub')->first();
     $this->vlessConfigCreated = false;
     $this->vlessConfigOriginal = null;
@@ -479,7 +476,6 @@ describe('VLESS subscription with unusable nodes', function () {
         );
         $this->vlessNodes[] = vlessSubCreateNode($this->vlessVmess, 'vmess.example.com', vlessSubVmessConfig());
 
-        // Skipped nodes are logged with error_log(), keep that out of the test output and inspect it.
         $this->vlessLogFile = tempnam(sys_get_temp_dir(), 'vlesslog');
         $this->vlessLogOriginal = (string) ini_get('error_log');
         ini_set('error_log', $this->vlessLogFile);

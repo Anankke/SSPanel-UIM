@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 const TELEGRAM_CALLBACK_GROUP = -1001234567890;
 
-// A separate process, because ImControllerTest replaces Telegram\Bot\Api with a spy in this one.
+// In a process of its own, because ImControllerTest replaces Telegram\Bot\Api in this one.
 function telegramCallback(int $chat, string $data, int $bound = 42, array $settings = [], array $env = []): array
 {
     $process = proc_open(

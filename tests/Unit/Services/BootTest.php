@@ -17,7 +17,6 @@ afterEach(function () {
 });
 
 it('reports the page of an error', function (string $path, string $query, string $reported) {
-    // What the SDK takes from a request. It takes nothing on the command line.
     $event = Event::createEvent()->setRequest([
         'url' => 'https://panel.example.com' . $path . $query,
         'method' => 'POST',

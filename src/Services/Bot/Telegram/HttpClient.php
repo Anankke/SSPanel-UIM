@@ -10,14 +10,10 @@ use Telegram\Bot\Exceptions\TelegramSDKException;
 use Telegram\Bot\HttpClients\GuzzleHttpClient;
 use function preg_replace;
 
-/**
- * 建 Api 时都要传这个客户端
- */
+// 建 Api 时都要传这个客户端
 final class HttpClient extends GuzzleHttpClient
 {
-    /**
-     * @throws TelegramSDKException
-     */
+    /** @throws TelegramSDKException */
     public function send(
         string $url,
         string $method,

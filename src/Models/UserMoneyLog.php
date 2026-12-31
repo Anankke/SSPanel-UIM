@@ -9,14 +9,14 @@ use Illuminate\Database\Query\Builder;
 use function time;
 
 /**
- * @property int $id 记录ID
- * @property int $user_id 用户ID
- * @property string $purse 变动的是余额还是佣金
- * @property float $before 变动前的数
- * @property float $after 变动后的数
- * @property float $amount 变动总额
- * @property string $remark 备注
- * @property int $create_time 创建时间
+ * @property int $id
+ * @property int $user_id
+ * @property string $purse
+ * @property float $before
+ * @property float $after
+ * @property float $amount
+ * @property string $remark
+ * @property int $create_time
  *
  * @mixin Builder
  */

@@ -22,13 +22,9 @@ use function str_replace;
 use function trim;
 use function var_export;
 
-/**
- * A sing-box template of wyx2685 or Xboard, with {nodes} or {nodes:/regex/} where the nodes go.
- */
 final class SingBoxTemplate
 {
     private const GROUPS = ['selector', 'urltest'];
-    // What sing-box 1.14, the oldest that the subscriptions here are for, refuses.
     private const GONE_OUTBOUNDS = ['block', 'dns'];
     private const GONE_IN_INBOUNDS = [
         'sniff' => 0, 'sniff_timeout' => 0, 'sniff_override_destination' => 0, 'domain_strategy' => 0,
@@ -38,10 +34,9 @@ final class SingBoxTemplate
     private const GONE_IN_ROUTES = ['geoip' => 0, 'geosite' => 0, 'source_geoip' => 0];
 
     /**
-     * @param Closure(array<string, mixed>): (list<string>|null) $nodes_of what the old site adds to a group, null if there
-     *     is no word for it here
+     * @param Closure(array<string, mixed>): (list<string>|null) $nodes_of
      *
-     * @return array<string, mixed>|null null if it does not fit here
+     * @return array<string, mixed>|null
      */
     public static function read(string $json, Closure $nodes_of): ?array
     {
@@ -69,11 +64,7 @@ final class SingBoxTemplate
         return $config;
     }
 
-    /**
-     * The nodes that match one pattern and not the other, as Xboard reads them: with delimiters of their own or without.
-     *
-     * @return list<string>|null null if a pattern cannot go into another
-     */
+    /** @return list<string>|null */
     public static function matching(string $include, string $exclude): ?array
     {
         if ($include === '' && $exclude === '') {
@@ -90,9 +81,7 @@ final class SingBoxTemplate
         return ['{nodes:~^' . ($exclude === '' ? '' : '(?!.*' . $unwanted . ')') . ($include === '' ? '' : '(?=.*' . $wanted . ')') . '~us}'];
     }
 
-    /**
-     * @param array<string, mixed> $config
-     */
+    /** @param array<string, mixed> $config */
     public static function toPhp(array $config): string
     {
         return "\$_ENV['SingBox_Config'] = " . var_export($config, true) . ";\n\n";
@@ -114,7 +103,6 @@ final class SingBoxTemplate
             $pattern = str_replace('~', '\~', $pattern);
         }
 
-        // It tells by a warning too that this is no pattern.
         set_error_handler(static fn (): bool => true);
 
         try {
@@ -124,9 +112,7 @@ final class SingBoxTemplate
         }
     }
 
-    /**
-     * @param array<string, mixed> $config
-     */
+    /** @param array<string, mixed> $config */
     private static function isOutdated(array $config): bool
     {
         $rules = [...$config['route']['rules'] ?? [], ...$config['dns']['rules'] ?? []];
@@ -142,9 +128,7 @@ final class SingBoxTemplate
             || $has($config['dns']['rules'] ?? [], ['outbound' => 0]);
     }
 
-    /**
-     * An empty object says nothing, and would come out as an empty list.
-     */
+    // An empty object would come out as an empty list.
     private static function toArrays(mixed $value): mixed
     {
         if (! is_array($value) && ! $value instanceof stdClass) {

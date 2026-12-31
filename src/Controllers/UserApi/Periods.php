@@ -9,9 +9,6 @@ use App\Services\Purchase\Period;
 use function array_fill_keys;
 use function array_keys;
 
-/**
- * V2Board names the lengths a plan is sold for, we count the days.
- */
 final class Periods
 {
     public const RESET = 'reset_price';
@@ -47,11 +44,8 @@ final class Periods
         return null;
     }
 
-    /**
-     * Themes offer a price that is missing, and hide one that is null.
-     *
-     * @return array<string, int|null>
-     */
+    // Themes offer a price that is missing, and hide one that is null.
+    /** @return array<string, int|null> */
     public static function prices(?Product $product): array
     {
         $prices = array_fill_keys([...array_keys(self::DAYS), 'onetime_price', self::RESET], null);

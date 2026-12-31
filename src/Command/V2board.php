@@ -162,9 +162,7 @@ EOL;
         exit(1);
     }
 
-    /**
-     * @throws ImportRefused unless the data came from an import and the administrator gives it up
-     */
+    /** @throws ImportRefused */
     private static function askToStartOver(): EarlierImport
     {
         $earlier = EarlierImport::find()
@@ -177,9 +175,7 @@ EOL;
         return trim((string) fgets(STDIN)) === 'y' ? $earlier : throw new ImportRefused('没有动新站的库');
     }
 
-    /**
-     * @throws ImportRefused
-     */
+    /** @throws ImportRefused */
     private static function startOver(EarlierImport $agreed, ClosedSite $closed): void
     {
         try {
@@ -207,9 +203,6 @@ EOL;
         return DB::schema()->getTables(DB::schema()->getCurrentSchemaListing()) !== [];
     }
 
-    /**
-     * Else Ctrl-C or a lost connection would leave everything as it is halfway.
-     */
     private static function stopInOrder(string $message): void
     {
         if (! function_exists('pcntl_signal') || ! function_exists('pcntl_async_signals')) {

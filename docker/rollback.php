@@ -2,10 +2,6 @@
 
 declare(strict_types=1);
 
-// Goes back to the version and the database from before the last upgrade, also when that has failed. .env is on the host,
-// so the command line gives it to this container, and root to write it:
-// docker compose run --rm -u root -v "$PWD/.env:/.env" init php docker/rollback.php && docker compose up -d
-
 use App\Services\Boot;
 use App\Services\DB;
 use App\Services\ImageUpgrade;
@@ -110,7 +106,6 @@ if ($backup !== null) {
     }
 
     (new UpgradeBackups())->goBackTo($backup);
-    // Closed until the other version starts.
     Maintenance::close(Maintenance::WHOLE, '', '请运行 docker compose up -d');
 }
 

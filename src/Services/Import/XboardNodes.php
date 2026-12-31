@@ -20,14 +20,11 @@ use function is_array;
 use function json_decode;
 use function json_encode;
 
-/**
- * The one node table of Xboard as the tables that V2Board has.
- */
 final class XboardNodes
 {
     private const PROTOCOLS = ['hysteria' => 'hysteria2'];
     private const REALITY = 2;
-    // What config/app.php of Xboard says: its nodes have times without a zone, and keys are made from them.
+    // Xboard has times without a zone, and makes keys from them.
     private const TIME_ZONE = 'Asia/Shanghai';
     private const HALF_A_YEAR = 182 * 86400;
 
@@ -51,7 +48,7 @@ final class XboardNodes
                 $row->own_key = ['deployment' => 'xboard/machine-' . $server->machine_id, 'verifier' => hash('sha256', $token)];
             }
 
-            // Asked for a number, Xboard looks for a node with that code first, and back ends need not say the protocol.
+            // Xboard looks for a node with that code first, and back ends need not say the protocol.
             if ($code !== '') {
                 $row->also_asked_as = [$protocol . ':' . $code, ...isset($codes[$code]) ? [] : [':' . $code]];
                 $codes[$code] = true;
@@ -64,9 +61,6 @@ final class XboardNodes
         return new V2boardNodes($tables);
     }
 
-    /**
-     * Its times are those of Shanghai, and ours are those of this site.
-     */
     public static function hasSameClock(int $now): bool
     {
         [$here, $there] = [new DateTimeZone(date_default_timezone_get()), new DateTimeZone(self::TIME_ZONE)];
@@ -82,9 +76,7 @@ final class XboardNodes
         return true;
     }
 
-    /**
-     * @return array<string, string> name of a node => its ranges that begin after their end, which Xboard never applies
-     */
+    /** @return array<string, string> */
     public static function deadRanges(Connection $db): array
     {
         $dead = [];
@@ -173,8 +165,6 @@ final class XboardNodes
     }
 
     /**
-     * As Xboard gives it to the back end.
-     *
      * @param array<mixed> $config
      *
      * @return array<mixed>
@@ -186,9 +176,7 @@ final class XboardNodes
         return $mode === null || $mode === 'none' ? [] : ['cert_mode' => $mode] + array_diff_key($config, ['mode' => 0]);
     }
 
-    /**
-     * @return array<mixed>
-     */
+    /** @return array<mixed> */
     private static function decode(?string $json): array
     {
         $value = json_decode((string) $json, true);

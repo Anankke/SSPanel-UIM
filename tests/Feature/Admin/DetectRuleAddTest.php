@@ -50,7 +50,6 @@ it('refuses a rule that nodes cannot use or that cuts everyone', function (?stri
     'a header every request has' => ['(?i)\nhost:', '命中普通的 HTTP 请求'],
     'the start of every TLS connection' => ['^\x16\x03\x01', '命中普通的 TLS 握手'],
     'bytes outside ASCII' => ['[^\x00-\x7F]', '命中普通的 TLS 握手'],
-    // PCRE takes the rest, Go's regexp does not or reads it otherwise
     'lookahead' => ['迅雷(?!a)', '从第 3 个字符起的「(?!a)」'],
     'backreference' => ['(a)\1', '从第 4 个字符起的「\1」'],
     'possessive quantifier' => ['a++', '从第 3 个字符起的「+」'],

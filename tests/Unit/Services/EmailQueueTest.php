@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\EmailQueue;
 use App\Services\DB;
 use Tests\Fixtures\LabDatabase;
 use Tests\Fixtures\MailLab;
@@ -9,9 +10,6 @@ use Tests\Fixtures\MailLab;
 const EMAIL_QUEUE_LAB = 'sspanel_test_mail_lab';
 const EMAIL_QUEUE_DAY = 86400;
 
-/**
- * Fresh mails to these addresses, as the "queue" of a job.
- */
 function emailQueueTo(string ...$addresses): array
 {
     return array_fill_keys(array_map(static fn (string $name): string => $name . '@example.com', $addresses), 0);
@@ -31,9 +29,6 @@ function emailQueueLabRows(): array
     return $rows;
 }
 
-/**
- * Runs both situations for every driver once, side by side.
- */
 function emailQueueOutcome(string $situation, string $driver): array
 {
     static $outcomes = null;
@@ -120,7 +115,6 @@ it('gets to the mails behind any number of refused ones', function () {
 });
 
 it('tries a mail again after five minutes and then ever later, nine times until it is dropped', function () {
-    // The server takes the mail and closes the connection without a word, so every try is one more mail to the user.
     $port = $this->lab->serve(['type' => 'smtp', 'hangup' => 'DATA END']);
     $outcome = $this->lab->run([
         MailLab::job('smtp', $port, ['queue' => emailQueueTo('user'), 'rounds' => 300, 'gap' => 300]),
@@ -286,6 +280,19 @@ it('drops and logs malformed addresses', function () {
         ->and($outcome['log'][0]['message'])->toContain('no-at-sign');
 });
 
+it('lets one process have a mail', function () {
+    DB::init();
+    $mail = new EmailQueue();
+    $mail->add('one@example.com', 'Lab', 'test.tpl', ['text' => '字']);
+
+    try {
+        expect(race(array_fill(0, RACERS, ['hold', 0, $mail->id, $mail->array])))->toBe(1)
+            ->and($mail->refresh()->due())->toBeGreaterThan(time());
+    } finally {
+        $mail->delete();
+    }
+});
+
 describe('several processes on one queue', function () {
     beforeEach(function () {
         LabDatabase::drop(EMAIL_QUEUE_LAB);
@@ -297,7 +304,7 @@ describe('several processes on one queue', function () {
     });
 
     it('does not lose the mail when the process dies between sending and deleting', function () {
-        // The server has taken the mail and does not answer the QUIT after it, so the process is still in Mail::send().
+        // Without an answer to QUIT the process is still in Mail::send() after the server has taken the mail.
         $first = $this->lab->serve(['type' => 'smtp', 'replies' => ['QUIT' => null]]);
         $job = MailLab::job('smtp', $first, ['database' => EMAIL_QUEUE_LAB, 'queue' => emailQueueTo('one', 'two')]);
         $this->lab->killAt($job, $first, 'delivered one@example.com');

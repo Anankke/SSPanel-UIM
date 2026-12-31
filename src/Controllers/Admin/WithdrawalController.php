@@ -34,9 +34,7 @@ final class WithdrawalController extends BaseController
         ],
     ];
 
-    /**
-     * @throws Exception
-     */
+    /** @throws Exception */
     public function index(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
         return $response->write(

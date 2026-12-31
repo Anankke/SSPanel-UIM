@@ -71,9 +71,6 @@ final class RateController extends BaseController
         ]);
     }
 
-    /**
-     * 图上只有每个整点的，时段不在整点变的要写出来
-     */
     private static function ranges(Node $node): string
     {
         $ranges = $node->is_dynamic_rate && $node->dynamic_rate_type === DynamicRate::RANGES ? DynamicRate::ranges($node)->ranges : [];

@@ -86,9 +86,6 @@ function purchaseOrder(User $user, string $status, array $attributes = []): Orde
     ]);
 }
 
-/**
- * What the user buys after this has to wait.
- */
 function purchaseRunningPlan(User $user): Order
 {
     $user->update(['class' => 1, 'class_expire' => Tools::toDateTime(time() + 30 * 86400)]);
