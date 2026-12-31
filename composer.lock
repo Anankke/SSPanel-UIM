@@ -719,16 +719,16 @@
         },
         {
             "name": "beberlei/assert",
-            "version": "v3.3.3",
+            "version": "v3.3.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/beberlei/assert.git",
-                "reference": "b5fd8eacd8915a1b627b8bfc027803f1939734dd"
+                "reference": "f193f4613c7d7fbcee2c05e4daff4061d49c040e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/beberlei/assert/zipball/b5fd8eacd8915a1b627b8bfc027803f1939734dd",
-                "reference": "b5fd8eacd8915a1b627b8bfc027803f1939734dd",
+                "url": "https://api.github.com/repos/beberlei/assert/zipball/f193f4613c7d7fbcee2c05e4daff4061d49c040e",
+                "reference": "f193f4613c7d7fbcee2c05e4daff4061d49c040e",
                 "shasum": ""
             },
             "require": {
@@ -780,9 +780,9 @@
             ],
             "support": {
                 "issues": "https://github.com/beberlei/assert/issues",
-                "source": "https://github.com/beberlei/assert/tree/v3.3.3"
+                "source": "https://github.com/beberlei/assert/tree/v3.3.4"
             },
-            "time": "2024-07-15T13:18:35+00:00"
+            "time": "2026-06-10T19:47:05+00:00"
         },
         {
             "name": "brick/math",
@@ -3284,20 +3284,20 @@
         },
         {
             "name": "nikolaposa/rate-limit",
-            "version": "3.2.0",
+            "version": "3.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nikolaposa/rate-limit.git",
-                "reference": "80a1badf8157c6f206074defd752bd00f9cf08e9"
+                "reference": "5a1d8b245d67a7526d8af649c17520b7161f0d6c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nikolaposa/rate-limit/zipball/80a1badf8157c6f206074defd752bd00f9cf08e9",
-                "reference": "80a1badf8157c6f206074defd752bd00f9cf08e9",
+                "url": "https://api.github.com/repos/nikolaposa/rate-limit/zipball/5a1d8b245d67a7526d8af649c17520b7161f0d6c",
+                "reference": "5a1d8b245d67a7526d8af649c17520b7161f0d6c",
                 "shasum": ""
             },
             "require": {
-                "beberlei/assert": "^3.2",
+                "beberlei/assert": "^3.3",
                 "php": "^8.1"
             },
             "require-dev": {
@@ -3308,13 +3308,15 @@
                 "phpstan/phpstan-beberlei-assert": "^1.1",
                 "phpstan/phpstan-phpunit": "^1.3",
                 "phpunit/phpunit": "^10.5",
-                "predis/predis": "^1.1"
+                "predis/predis": "^1.1",
+                "psr/simple-cache": "^1.0"
             },
             "suggest": {
                 "ext-apcu": "In order to use ApcuRateLimiter",
                 "ext-memcached": "In order to use MemcachedRateLimiter",
                 "ext-redis": "In order to use RedisRateLimiter",
-                "predis/predis": "In order to use PredisRateLimiter"
+                "predis/predis": "In order to use PredisRateLimiter",
+                "psr/simple-cache": "In order to use Psr16RateLimiter"
             },
             "type": "library",
             "extra": {
@@ -3345,9 +3347,9 @@
             ],
             "support": {
                 "issues": "https://github.com/nikolaposa/rate-limit/issues",
-                "source": "https://github.com/nikolaposa/rate-limit/tree/3.2.0"
+                "source": "https://github.com/nikolaposa/rate-limit/tree/3.3.0"
             },
-            "time": "2024-05-17T14:39:51+00:00"
+            "time": "2026-06-24T07:30:17+00:00"
         },
         {
             "name": "openai-php/client",
