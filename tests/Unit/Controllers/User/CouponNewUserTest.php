@@ -160,3 +160,18 @@ it('accepts an unrestricted coupon whether or not the user has orders', function
     'returning user' => [true],
     'new user' => [false],
 ]);
+
+it('takes a coupon with a colon in its code', function () {
+    $user = couponTestUser(false);
+    $product = couponTestProduct();
+    $coupon = couponTestCoupon('0');
+    $coupon->code = 'mocha: x';
+    $coupon->save();
+
+    $checked = couponTestCheck($user, $coupon, $product);
+    $result = couponTestBuy($user, $coupon, $product);
+
+    expect($checked['ret'])->toBe(1)
+        ->and($result->hasHeader('HX-Redirect'))->toBeTrue()
+        ->and((new Order())->where('user_id', $user->id)->value('coupon'))->toBe('mocha: x');
+});

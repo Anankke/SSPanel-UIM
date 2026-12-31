@@ -42,7 +42,7 @@ final class PassportController extends Base
 
     public function register(ServerRequest $request, Response $response): ResponseInterface
     {
-        $email = self::email($request);
+        $email = self::newEmail($request);
         $user = SignUp::register(
             $request,
             explode('@', $email)[0],
@@ -62,7 +62,7 @@ final class PassportController extends Base
         $ip = $_SERVER['REMOTE_ADDR'];
 
         match (self::input($request, 'isforget')) {
-            '0' => EmailCode::sendToNewAddress($email, $ip),
+            '0' => EmailCode::sendToNewAddress(self::newEmail($request), $ip),
             '1' => EmailCode::sendForPasswordReset($email, $ip),
             default => EmailCode::send($email, $ip),
         };
@@ -87,6 +87,11 @@ final class PassportController extends Base
     }
 
     private static function email(ServerRequest $request): string
+    {
+        return strtolower(trim(self::input($request, 'email')));
+    }
+
+    private static function newEmail(ServerRequest $request): string
     {
         return strtolower(trim((string) (new AntiXSS())->xss_clean(self::input($request, 'email'))));
     }

@@ -195,7 +195,7 @@ final class OrderController extends BaseController
             $invoice = Purchase::create(
                 $this->user->id,
                 (int) $this->antiXss->xss_clean($request->getParam('product_id')),
-                UserCoupon::canonical($this->antiXss->xss_clean($request->getParam('coupon'))),
+                UserCoupon::canonical($request->getParam('coupon')),
                 (bool) $request->getParam('auto_renew'),
                 $days === null ? null : (int) $days
             );

@@ -17,7 +17,7 @@ final class CouponController extends BaseController
 {
     public function check(ServerRequest $request, Response $response, array $args): ResponseInterface
     {
-        $code = UserCoupon::canonical($this->antiXss->xss_clean($request->getParam('coupon')));
+        $code = UserCoupon::canonical($request->getParam('coupon'));
         $product = (new Product())->find((int) $this->antiXss->xss_clean($request->getParam('product_id')));
         $days = $request->getParam('days');
         $period = $product?->period($days === null ? null : (int) $days);

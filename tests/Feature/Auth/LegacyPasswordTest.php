@@ -53,3 +53,13 @@ it('leaves it alone when the password is wrong', function () {
     expect(($this->login)('wrong horse')['ret'])->toBe(0)
         ->and($this->account->fresh()->pass)->toBe($stored);
 });
+
+it('signs in a user whose address has an equals sign', function () {
+    siteSetting('enable_v2board_api', true);
+    $this->account->email = 'srcdoc=' . $this->account->email;
+    $this->account->save();
+    $form = ['email' => $this->account->email, 'password' => 'correct horse'];
+
+    expect($this->post('/auth/login', $form)->getHeaderLine('HX-Redirect'))->toBe('/user')
+        ->and($this->post('/api/v1/passport/auth/login', $form)->getStatusCode())->toBe(200);
+});

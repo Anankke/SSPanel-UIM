@@ -60,7 +60,7 @@ final class AuthController extends BaseController
         }
 
         $rememberMe = $request->getParam('remember_me') === 'true' ? 1 : 0;
-        $email = strtolower(trim($this->antiXss->xss_clean(self::input($request, 'email'))));
+        $email = strtolower(trim(self::input($request, 'email')));
 
         try {
             $user = Login::byPassword($email, self::input($request, 'password'));

@@ -44,7 +44,7 @@ final class PasswordController extends BaseController
             }
         }
 
-        $email = strtolower(trim($this->antiXss->xss_clean(self::input($request, 'email'))));
+        $email = strtolower(trim(self::input($request, 'email')));
 
         if ($email === '') {
             return ResponseHelper::error($response, '未填写邮箱');
