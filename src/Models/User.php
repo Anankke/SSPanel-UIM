@@ -294,7 +294,7 @@ final class User extends Model
             $this->renewConnection();
             $this->save();
             $this->removeLink();
-        });
+        }, 3);
     }
 
     /**
@@ -339,7 +339,7 @@ final class User extends Model
                 ->where('im_value', $value)
                 ->where('id', '!=', $this->id)
                 ->update(['im_type' => ImType::None->value, 'im_value' => '']);
-            $this->bindIM($type, $value);
+            self::query()->findOrFail($this->id)->bindIM($type, $value);
         }, 3);
     }
 

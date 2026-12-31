@@ -228,7 +228,7 @@ final class NodeCredential
     private static function revoke(Builder $query, int $now): array
     {
         return DB::connection()->transaction(static function () use ($query, $now): array {
-            [$already, $active] = $query->orderBy('id')->lockForUpdate()->get(['id', 'revoked_at'])
+            [$already, $active] = (clone $query)->orderBy('id')->lockForUpdate()->get(['id', 'revoked_at'])
                 ->partition(static fn (object $row): bool => $row->revoked_at !== null);
             $ids = $active->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all();
 
@@ -243,7 +243,7 @@ final class NodeCredential
                 'revoked' => $ids,
                 'already_revoked' => $already->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all(),
             ];
-        });
+        }, 3);
     }
 
     /** @return array<string, mixed> */

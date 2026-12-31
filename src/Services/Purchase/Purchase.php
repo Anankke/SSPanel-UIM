@@ -19,6 +19,7 @@ use App\Services\Purse;
 use App\Services\Reward;
 use App\Services\Wallet;
 use App\Utils\Tools;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 use function bccomp;
@@ -430,6 +431,9 @@ final class Purchase
         foreach ($orders->orderBy('id')->pluck('id') as $id) {
             try {
                 self::activate($id);
+            } catch (DeadlockException $e) {
+                // Only comes when the caller has a transaction, and that is undone.
+                throw $e;
             } catch (Throwable) {
                 continue;
             }

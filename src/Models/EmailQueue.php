@@ -98,11 +98,11 @@ final class EmailQueue extends Model
 
     public function hold(int $until): bool
     {
-        return $this->getConnection()->transaction(function () use ($until): bool {
+        $held = $this->getConnection()->transaction(function () use ($until): ?string {
             $row = self::findLocked($this->id);
 
             if ($row?->array !== $this->array) {
-                return false;
+                return null;
             }
 
             $array = (object) json_decode($this->array);
@@ -111,9 +111,12 @@ final class EmailQueue extends Model
                 'due' => $until,
                 'error' => $array->_retry->error ?? '',
             ];
-            $this->array = json_encode($array);
+            $row->update(['array' => json_encode($array)]);
 
-            return $row->update(['array' => $this->array]);
-        });
+            return $row->array;
+        }, 3);
+        $this->array = $held ?? $this->array;
+
+        return $held !== null;
     }
 }

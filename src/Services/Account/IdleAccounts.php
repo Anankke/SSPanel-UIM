@@ -58,7 +58,7 @@ final class IdleAccounts
             $user?->kill();
 
             return $user?->email;
-        });
+        }, 3);
 
         if ($email !== null) {
             /** @var string $site */

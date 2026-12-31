@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\Connection;
 use PDO;
 use RuntimeException;
 use function chgrp;
@@ -42,6 +43,7 @@ final class DB extends Manager
 {
     public static function init(): void
     {
+        Connection::resolverFor('sqlsrv', static fn (mixed ...$with): Connection => new SqlServerConnection(...$with));
         $db = new DB();
 
         $db->addConnection(self::getConfig());

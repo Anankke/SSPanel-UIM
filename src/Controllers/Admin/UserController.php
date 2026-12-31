@@ -309,7 +309,7 @@ final class UserController extends BaseController
                     $label = Purse::LABELS[$purse];
                     self::adjust($id, Purse::from($purse), $delta, (string) $request->getParam($purse . '_remark'));
                 }
-            });
+            }, 3);
         } catch (LogicException) {
             return $response->withJson([
                 'ret' => 0,

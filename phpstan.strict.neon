@@ -75,6 +75,7 @@ parameters:
         - src/Services/Release.php
         - src/Services/Schedule
         - src/Services/SqlServerBackup.php
+        - src/Services/SqlServerConnection.php
         - src/Services/SqlServerStatement.php
         - src/Services/Subscribe/AnyTls.php
         - src/Services/Subscribe/Client.php

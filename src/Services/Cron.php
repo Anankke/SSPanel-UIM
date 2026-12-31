@@ -277,9 +277,10 @@ final class Cron
             }
 
             DB::connection()->transaction(static function () use ($email, $retry): void {
-                $retry?->save();
-                $email->delete();
-            });
+                // Undone and run again, a model does not know that it is not saved or deleted yet.
+                $retry?->replicate()->save();
+                (new EmailQueue())->where('id', $email->id)->delete();
+            }, 3);
         }
 
         if ($malformed !== []) {
@@ -646,7 +647,7 @@ final class Cron
                 DroppedEmail::record($emails);
 
                 return $emails->pluck('to_email')->all();
-            });
+            }, 3);
             array_push($dropped, ...$emails);
         }
 

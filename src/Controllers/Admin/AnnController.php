@@ -121,7 +121,7 @@ final class AnnController extends BaseController
         }
 
         $is_saved = DB::connection()->transaction(static function () use ($ann, $email_notify, $email_notify_class, $text): bool {
-            if (! $ann->save()) {
+            if (! $ann->replicate()->save()) {
                 return false;
             }
 
@@ -136,7 +136,7 @@ final class AnnController extends BaseController
             }
 
             return true;
-        });
+        }, 3);
 
         if (! $is_saved) {
             return $response->withJson([
