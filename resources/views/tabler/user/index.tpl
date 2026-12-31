@@ -277,7 +277,7 @@
                                         <i class="ti ti-chevron-down ms-1"></i>
                                     </button>
                                     <div class="collapse mt-2" id="connection-info">
-                                        <div class="p-3 bg-light rounded">
+                                        <div class="p-3 rounded" style="background: var(--tblr-bg-surface-secondary);">
                                             <div class="table-responsive">
                                                 <table class="table table-sm mb-0">
                                                     <tbody>

@@ -586,6 +586,27 @@ it('follows the color scheme of the system only when told to', function (string 
     }
 })->with('themes');
 
+it('does not force the Tabler navbar dark in light mode', function () {
+    $user = $GLOBALS['user'] = themeUser('tabler');
+    $user->is_dark_mode = 0;
+
+    foreach (['/user', '/admin'] as $page) {
+        $body = (string) $this->get($page)->getBody();
+
+        expect($body)->not->toContain('<header class="navbar navbar-expand-md navbar-overlap d-print-none" data-bs-theme="dark">', $page)
+            ->and($body)->not->toContain('<body data-bs-theme="dark">', $page);
+    }
+});
+
+it('uses theme surfaces for Tabler connection details', function () {
+    $GLOBALS['user'] = themeUser('tabler');
+
+    $body = (string) $this->get('/user')->getBody();
+
+    expect($body)->toContain('background: var(--tblr-bg-surface-secondary);')
+        ->and($body)->not->toContain('p-3 bg-light rounded');
+});
+
 it('keeps the dark styles in the stylesheet that the mode turns on', function () {
     foreach (glob(BASE_PATH . '/public/theme/material/css/*.css') as $file) {
         expect(str_contains(file_get_contents($file), '.dark'))->toBe(basename($file) === 'dark.css', $file);
