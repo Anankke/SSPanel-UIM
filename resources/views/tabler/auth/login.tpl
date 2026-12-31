@@ -55,7 +55,7 @@
                         登录
                     </button>
                     <button class="btn btn-primary w-100" id="webauthnLogin" onclick="authenticate('/auth/webauthn')">
-                        使用WebAuthn登录
+                        使用通行密钥登录
                     </button>
                 </div>
             </div>
