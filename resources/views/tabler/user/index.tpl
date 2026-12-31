@@ -785,26 +785,28 @@
         const recommendations = clientRecommendations[os] || clientRecommendations["Windows"] || [];
 
         if (recommendedContainer) {
+            recommendedContainer.innerHTML = '';
             recommendations.forEach(function(client) {
                 recommendedContainer.insertAdjacentHTML('beforeend', generateClientHtml(client, true));
             });
         }
-        
+
         if (accordionContainer) {
+            accordionContainer.innerHTML = '';
             Object.keys(clientRecommendations).forEach(function(platform) {
                 const clients = clientRecommendations[platform];
                 const platformId = 'platform-' + platform.toLowerCase();
                 const icon = platformIcons[platform] || CONFIG.BUTTONS.download.icon.replace('ti-', 'ti-device-');
-                
+
                 const accordionHtml = `
                     <div class="accordion-item">
                         <h2 class="accordion-header">
-                            <button class="accordion-button collapsed" type="button" 
+                            <button class="accordion-button collapsed" type="button"
                                     data-bs-toggle="collapse" data-bs-target="#${platformId}">
                                 <i class="ti ${icon} me-2"></i> ${platform}
                             </button>
                         </h2>
-                        <div id="${platformId}" class="accordion-collapse collapse" 
+                        <div id="${platformId}" class="accordion-collapse collapse"
                              data-bs-parent="#platform-accordion">
                             <div class="accordion-body">
                                 <div class="row g-3">
@@ -813,7 +815,7 @@
                             </div>
                         </div>
                     </div>`;
-                    
+
                 accordionContainer.insertAdjacentHTML('beforeend', accordionHtml.trim());
             });
         }
