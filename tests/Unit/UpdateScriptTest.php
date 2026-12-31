@@ -123,7 +123,7 @@ describe('a site on a release without xcat Backup', function () {
 
     it('goes back when Ctrl-C also ends what reads its output', function () {
         [$code] = ($this->signal)('set -o pipefail; { ' . $this->upgrade . '; } 2>&1 | cat', 'Migration latest', SIGINT);
-        usleep(1500000);
+        ($this->bash)('flock storage/update.lock true');
 
         expect($code)->toBe(130)->and(($this->state)())->toBe($this->old);
     });
