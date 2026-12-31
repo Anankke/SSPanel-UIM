@@ -244,11 +244,13 @@
                                         <li class="active">
                                             <a data-toggle="tab" href="#sub_center_general"><i class="icon icon-lg">star</i>&nbsp;General</a>
                                         </li>
+                                        {if $public_setting['display_clients']|default:true}
                                         {foreach $clientData as $platform => $clients}
                                             <li>
                                                 <a data-toggle="tab" href="#sub_center_{$platform}" data-platform="{$platform}"><i class="icon icon-lg">{$platform_icons[$platform]|default:'devices'}</i>&nbsp;{$platform}</a>
                                             </li>
                                         {/foreach}
+                                        {/if}
                                     </ul>
                                 </nav>
                                 <div class="tab-content">
@@ -263,6 +265,8 @@
                                             {function name=sub_format format='' title=''}
                                                 <button type="button" class="copy btn-dl" data-clipboard-text="{$UniversalSub}/{$format}{$only}"><i class="material-icons icon-sm">send</i> {$title}</button>
                                             {/function}
+                                            {sub_format format='clash' title='Clash'}
+                                            {sub_format format='singbox' title='sing-box'}
                                             {sub_format format='surge' title='Surge'}
                                             {sub_format format='surfboard' title='Surfboard'}
                                             {sub_format format='quantumultx' title='Quantumult X'}
@@ -285,6 +289,7 @@
                                         <p>UUID：<code class="spoiler" tabindex="0">{$user->uuid}</code></p>
                                         <p>加密方式：<code>{$user->method}</code></p>
                                     </div>
+                                    {if $public_setting['display_clients']|default:true}
                                     {foreach $clientData as $platform => $clients}
                                         <div class="tab-pane fade" id="sub_center_{$platform}">
                                             {foreach $clients as $client}
@@ -307,6 +312,7 @@
                                             {/foreach}
                                         </div>
                                     {/foreach}
+                                    {/if}
                                 </div>
                                 {/if}
                             </div>

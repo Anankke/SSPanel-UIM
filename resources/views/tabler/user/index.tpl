@@ -210,6 +210,7 @@
                                 </p>
                             </div>
 
+                            {if $public_setting['display_clients']|default:true}
                             <div class="recommended-section p-3 bg-primary-lt rounded mb-3">
                                 <h4 class="mb-3">
                                     <i class="ti ti-rocket"></i> 
@@ -228,14 +229,24 @@
                                 </button>
                             </div>
                             
-                            <div class="collapse mt-3" id="all-platforms">
+                            {/if}
+
+                            <div class="{if $public_setting['display_clients']|default:true}collapse {/if}mt-3" id="all-platforms">
+                                {if $public_setting['display_clients']|default:true}
                                 <div class="accordion" id="platform-accordion">
                                 </div>
-                                
+                                {/if}
+
                                 <div class="mt-3 p-3 bg-secondary-lt rounded">
                                     <h5 class="mb-2">高级订阅格式</h5>
                                     <div class="small text-muted mb-2">如果您需要特定格式的订阅链接：</div>
                                     <div class="d-flex flex-wrap gap-2">
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/clash{$only}">
+                                            Clash
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/singbox{$only}">
+                                            Sing-Box
+                                        </button>
                                         <button class="btn btn-sm btn-outline-secondary copy" data-clipboard-text="{$UniversalSub}/surge{$only}">
                                             Surge
                                         </button>
@@ -303,7 +314,6 @@
                                         </div>
                                     </div>
                                 </div>
-                                
                             </div>
                             {/if}
                         </div>
@@ -763,39 +773,40 @@
     }
     
     function initClientSelector() {
-        const detectedOs = document.getElementById('detected-os');
-        if (!detectedOs) return;
+        const osEl = document.getElementById('detected-os');
+        const recommendedContainer = document.getElementById('recommended-clients');
+        const accordionContainer = document.getElementById('platform-accordion');
+
+        if (!osEl && !recommendedContainer && !accordionContainer) return;
 
         const os = detectOS();
-        detectedOs.textContent = os;
-        
-        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"];
-        const recommendedContainer = document.getElementById('recommended-clients');
-        
+        if (osEl) osEl.textContent = os;
+
+        const recommendations = clientRecommendations[os] || clientRecommendations["Windows"] || [];
+
         if (recommendedContainer) {
+            recommendedContainer.innerHTML = '';
             recommendations.forEach(function(client) {
-                const clientHtml = generateClientHtml(client, true);
-            recommendedContainer.insertAdjacentHTML('beforeend', clientHtml);
+                recommendedContainer.insertAdjacentHTML('beforeend', generateClientHtml(client, true));
             });
         }
-        
-        const accordionContainer = document.getElementById('platform-accordion');
-        
+
         if (accordionContainer) {
+            accordionContainer.innerHTML = '';
             Object.keys(clientRecommendations).forEach(function(platform) {
                 const clients = clientRecommendations[platform];
                 const platformId = 'platform-' + platform.toLowerCase();
                 const icon = platformIcons[platform] || CONFIG.BUTTONS.download.icon.replace('ti-', 'ti-device-');
-                
+
                 const accordionHtml = `
                     <div class="accordion-item">
                         <h2 class="accordion-header">
-                            <button class="accordion-button collapsed" type="button" 
+                            <button class="accordion-button collapsed" type="button"
                                     data-bs-toggle="collapse" data-bs-target="#${platformId}">
                                 <i class="ti ${icon} me-2"></i> ${platform}
                             </button>
                         </h2>
-                        <div id="${platformId}" class="accordion-collapse collapse" 
+                        <div id="${platformId}" class="accordion-collapse collapse"
                              data-bs-parent="#platform-accordion">
                             <div class="accordion-body">
                                 <div class="row g-3">
@@ -804,7 +815,7 @@
                             </div>
                         </div>
                     </div>`;
-                    
+
                 accordionContainer.insertAdjacentHTML('beforeend', accordionHtml.trim());
             });
         }

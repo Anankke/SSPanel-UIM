@@ -47,7 +47,7 @@
             "savePath": "public/clients/",
             "downloads": [
                 {
-                    "sourceName": "cmfa-%tagName1%-meta-universal-release.apk ",
+                    "sourceName": "cmfa-%tagName1%-meta-universal-release.apk",
                     "saveName": "CMFA.apk"
                 }
             ]
@@ -61,6 +61,10 @@
                 {
                     "sourceName": "SFA-%tagName1%-universal.apk",
                     "saveName": "SFA.apk"
+                },
+                {
+                    "sourceName": "SFW-%tagName1%-x64.exe",
+                    "saveName": "SFW.exe"
                 },
                 {
                     "sourceName": "SFM-%tagName1%-Universal.pkg",

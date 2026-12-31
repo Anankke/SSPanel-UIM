@@ -8,6 +8,7 @@
 
 <div class="tab-pane fade active in" id="display">
     {include file='admin/setting/select.tpl' id='display_detect_log' label='显示用户审计记录'}
+    {include file='admin/setting/select.tpl' id='display_clients' label='显示客户端'}
     {include file='admin/setting/select.tpl' id='display_docs' label='显示文档'}
     {include file='admin/setting/select.tpl' id='display_docs_only_for_paid_user' label='文档仅付费用户可见'}
 </div>

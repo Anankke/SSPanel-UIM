@@ -90,6 +90,18 @@
       }
     },
     {
+      "name": "SFW",
+      "description": "sing-box 官方 Windows 客户端",
+      "format": "singbox",
+      "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
+      "platforms": {
+        "Windows": {
+          "ext": "exe",
+          "file": "SFW"
+        }
+      }
+    },
+    {
       "name": "SFM",
       "description": "sing-box 官方 Mac 客户端",
       "format": "singbox",
@@ -171,11 +183,13 @@
     },
     {
       "name": "SFI",
-      "description": "sing-box 官方 iOS 客户端，App Store 已下架，装过的还能导入",
+      "description": "sing-box 官方 iOS 客户端，需一个非中国大陆地区的 Apple 账户",
       "format": "singbox",
       "importUrl": "sing-box://import-remote-profile?url={sub}/singbox#{name}",
       "platforms": {
-        "iOS": {}
+        "iOS": {
+          "storeUrl": "https://apps.apple.com/app/sing-box-mt/id6785326793"
+        }
       }
     }
   ],
