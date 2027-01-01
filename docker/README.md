@@ -35,7 +35,7 @@ docker compose exec web php xcat Tool createAdmin admin@example.com 'your-passwo
 | `SERVER_NAME` | `SSPANEL_BASE_URL` 的域名 / host of `SSPANEL_BASE_URL` | 几个域名用逗号隔开；`:80` 表示只提供 HTTP / Several separated by commas; `:80` serves plain HTTP only |
 | `SSPANEL_KEY`、`SSPANEL_MU_KEY` | 首次启动随机生成 / generated on first start | Cookie 密钥与节点通信密钥 / Cookie key and node API key |
 | `SSPANEL_DB_DRIVER` | `mariadb` | `mariadb`、`mysql`、`pgsql`、`sqlite` 或 [`sqlsrv`](https://docs.sspanel.io/docs/installation/docker-install#sql-server)，见[用别的数据库](https://docs.sspanel.io/docs/installation/docker-install#用别的数据库) / See [other databases](https://docs.sspanel.io/docs/installation/docker-install#用别的数据库) |
-| `SSPANEL_DB_HOST`、`SSPANEL_DB_PORT`、`SSPANEL_DB_DATABASE`、`SSPANEL_DB_USERNAME` | `mariadb`、`3306`（PostgreSQL `5432`，SQL Server `1433`）、`sspanel`（SQLite `/data/sspanel/sspanel.sqlite`）、`sspanel` | 外部数据库时修改 / Change for an external database |
+| `SSPANEL_DB_HOST`、`SSPANEL_DB_PORT`、`SSPANEL_DB_DATABASE`、`SSPANEL_DB_USERNAME` | `mariadb`、`3306`（PostgreSQL `5432`，SQL Server `1433`）、`sspanel`（SQLite 可填绝对路径或相对于项目根目录的相对路径，Docker 默认 `/data/sspanel/sspanel.sqlite`）、`sspanel` | 外部数据库时修改 / Change for an external database |
 | `SSPANEL_REDIS_HOST`、`SSPANEL_REDIS_PORT`、`SSPANEL_REDIS_PASSWORD` | `redis`、`6379`、空 empty | 外部 Redis 时修改 / Change for an external Redis |
 
 `SSPANEL_KEY` 这类也可以写成 `SSPANEL_KEY_FILE`，指向容器里的一个文件。
