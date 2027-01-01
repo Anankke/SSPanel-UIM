@@ -18,7 +18,10 @@ use function is_dir;
 use function is_writable;
 use function posix_geteuid;
 use function posix_getpwuid;
+use function preg_match;
+use function str_starts_with;
 use function touch;
+use const BASE_PATH;
 use const PHP_INT_MAX;
 
 // PHPStan only sees these, and the rules of phpstan.neon only apply, when they are declared.
@@ -58,10 +61,20 @@ final class DB extends Manager
 
     public static function createSqliteFile(): void
     {
-        $file = $_ENV['db_database'];
+        if (self::getConfig()['driver'] !== 'sqlite') {
+            return;
+        }
+
+        $file = self::sqlitePath();
+        $_ENV['db_database'] = $file;
         $directory = dirname($file);
 
-        if (self::getConfig()['driver'] !== 'sqlite' || file_exists($file)) {
+        if (
+            $file === ''
+            || $file === ':memory:'
+            || str_starts_with($file, 'file:')
+            || file_exists($file)
+        ) {
             return;
         }
 
@@ -91,6 +104,8 @@ final class DB extends Manager
         $driver = $_ENV['db_driver'] ?? 'mariadb';
 
         if ($driver === 'sqlite') {
+            $_ENV['db_database'] = self::sqlitePath();
+
             return [
                 'driver' => 'sqlite',
                 'database' => $_ENV['db_database'],
@@ -129,6 +144,26 @@ final class DB extends Manager
             'port' => $_ENV['db_port'],
             ...self::driverOptions($driver),
         ];
+    }
+
+    /**
+     * Resolve SQLite relative paths from the project root, not the caller's working directory.
+     */
+    public static function sqlitePath(): string
+    {
+        $file = (string) ($_ENV['db_database'] ?? '');
+
+        if (
+            $file === ''
+            || $file === ':memory:'
+            || str_starts_with($file, 'file:')
+            || str_starts_with($file, '/')
+            || preg_match('~^[A-Za-z]:[\\\\/]~', $file) === 1
+        ) {
+            return $file;
+        }
+
+        return BASE_PATH . '/' . $file;
     }
 
     private static function driverOptions(string $driver): array

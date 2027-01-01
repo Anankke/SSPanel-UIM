@@ -47,3 +47,17 @@ it('says who has to be able to write where when it cannot', function () {
     expect($code)->toBe(1)
         ->and($output)->toContain('目录 /nowhere')->toContain('用户 ' . posix_getpwuid(posix_geteuid())['name']);
 });
+
+it('creates a SQLite file at a project-relative path', function () {
+    mkdir($this->root . '/data');
+    $cwd = getcwd();
+    chdir($this->root . '/config');
+
+    try {
+        $result = ($this->xcat)('data/site.sqlite', 'Migration', 'new');
+        expect($result[0])->toBe(0)
+            ->and(is_file($this->root . '/data/site.sqlite'))->toBeTrue();
+    } finally {
+        chdir($cwd);
+    }
+});

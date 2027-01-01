@@ -66,6 +66,49 @@ it('takes the driver from db_driver and uses mariadb without one', function (boo
         ->and(DB::getConfig()['driver'])->toBe('mariadb');
 })->with(['one host' => false, 'read/write split' => true]);
 
+it('resolves SQLite paths from the project root', function () {
+    $_ENV['db_driver'] = 'sqlite';
+    $_ENV['db_database'] = 'storage/database.sqlite';
+    $_ENV['db_prefix'] = '';
+
+    expect(DB::getConfig()['database'])->toBe(BASE_PATH . '/storage/database.sqlite')
+        ->and(DB::sqlitePath())->toBe(BASE_PATH . '/storage/database.sqlite');
+
+    $_ENV['db_database'] = '/tmp/database.sqlite';
+    expect(DB::sqlitePath())->toBe('/tmp/database.sqlite');
+
+    $_ENV['db_database'] = ':memory:';
+    expect(DB::sqlitePath())->toBe(':memory:')
+        ->and(DB::getConfig()['database'])->toBe(':memory:');
+});
+
+it('preserves special SQLite paths without creating files', function (string $path) {
+    $_ENV['db_driver'] = 'sqlite';
+    $_ENV['db_database'] = $path;
+    $_ENV['db_prefix'] = '';
+
+    DB::createSqliteFile();
+
+    expect(DB::getConfig()['database'])->toBe($path);
+})->with(['', ':memory:', 'file:memory?mode=memory']);
+
+it('preserves absolute SQLite paths', function (string $path) {
+    $_ENV['db_driver'] = 'sqlite';
+    $_ENV['db_database'] = $path;
+    $_ENV['db_prefix'] = '';
+
+    expect(DB::getConfig()['database'])->toBe($path);
+})->with(['/tmp/database.sqlite', 'C:\\database.sqlite', 'C:/database.sqlite']);
+
+it('does not change database names for non-SQLite drivers', function () {
+    $_ENV['db_driver'] = 'pgsql';
+    $_ENV['db_database'] = 'sspanel_test';
+
+    DB::createSqliteFile();
+
+    expect($_ENV['db_database'])->toBe('sspanel_test');
+});
+
 it('gets config with read/write split disabled', function () {
     $_ENV['enable_db_rw_split'] = false;
     $_ENV['db_host'] = 'localhost';

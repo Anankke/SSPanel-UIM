@@ -24,11 +24,11 @@ $_ENV['muKey'] = 'ChangeMe';           // 节点通信密钥，php xcat Migratio
 // db_host 例: localhost（可解析的主机名）, 127.0.0.1（IP 地址）
 // db_socket 例：/var/run/mysqld/mysqld.sock（需使用绝对地址）
 // db_driver 可选 mariadb、mysql、pgsql、sqlite、sqlsrv（SQL Server）
-// sqlite 只填 db_database：数据库文件的绝对路径，由 php xcat Migration new 建；目录要先建好，网站和定时任务的用户都要能写
+// sqlite 只填 db_database：数据库文件的绝对路径或相对于项目根目录的路径，由 php xcat Migration new 建；目录要先建好，网站和定时任务的用户都要能写
 $_ENV['db_driver'] = 'mariadb';
 $_ENV['db_host'] = '';
 $_ENV['db_socket'] = '';
-$_ENV['db_database'] = 'sspanel'; // 数据库名
+$_ENV['db_database'] = 'sspanel'; // 数据库名；sqlite 下可填绝对或相对文件路径
 $_ENV['db_username'] = 'root';    // 数据库用户名
 $_ENV['db_password'] = 'sspanel'; // 用户密码
 $_ENV['db_port'] = '3306';        // 端口

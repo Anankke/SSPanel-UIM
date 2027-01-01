@@ -1,3 +1,4 @@
+storage/*.sqlite
 *~
 .idea
 .htaccess
